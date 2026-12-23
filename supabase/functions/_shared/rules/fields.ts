@@ -13,6 +13,7 @@ export function text(v: unknown, name: string, max: number, required = false): s
   if (s.length > max) throw field(`${name} is too long. Keep it under ${max} characters.`)
   if (restricted(s)) throw new ApiError(422, 'E11', 'This looks like an identity, card, account or medical detail. Remove it and save again.')
   const kind = sensitive(s)
+  if (kind === 'identity') throw new ApiError(422, 'E11', 'This looks like an identity number. Remove it and save again.')
   if (kind) throw new ApiError(422, 'E11', `This looks like a ${kind} detail about a person. Remove it and save again.`)
   return s
 }

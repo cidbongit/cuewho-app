@@ -108,7 +108,7 @@ export async function handle(req: Request, deps: Deps, routes: Route[]): Promise
       const epoch = acct[0]?.epoch ?? 1
       await sql.query(
         `insert into operations(id, owner_id, command, key_digest, payload_digest, epoch, state, expires_at, result, created_at, updated_at)
-         values($1::uuid, $2::uuid, $3, $4, $5, $6::bigint, 'done', $7::timestamptz, $8::jsonb, $9::timestamptz, $9::timestamptz)`,
+         values($1::uuid, $2::uuid, $3, $4, $5, $6::bigint, 'done', $7::timestamptz, $8::text::jsonb, $9::timestamptz, $9::timestamptz)`,
         [deps.uuid(), who.subject, route.name, keyDigest, payloadDigest, epoch,
           new Date(now.getTime() + 86_400_000).toISOString(), JSON.stringify(result), now.toISOString()])
       return result

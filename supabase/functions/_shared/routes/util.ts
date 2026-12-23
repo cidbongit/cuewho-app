@@ -33,7 +33,7 @@ export const sent = (body: Record<string, unknown>, key: string) => Object.proto
  */
 export type Sets = Record<string, [string | ((placeholder: string) => string), unknown]>
 /** For a text[] column: bind the list as JSON and unpack it in SQL, which every driver handles the same way. */
-export const asTextArray = (ph: string) => `array(select jsonb_array_elements_text(${ph}::jsonb))`
+export const asTextArray = (ph: string) => `array(select jsonb_array_elements_text(${ph}::text::jsonb))`
 export async function edit(sql: Sql, table: string, rowId: string, version: number, sets: Sets, returning = ''): Promise<any> {
   const cols = Object.keys(sets)
   if (!cols.length) throw field('Nothing to change.')

@@ -13,6 +13,9 @@ test.each([
   ['Speaks Yoruba and Hausa', null], ['Met at the church hall in Jos', null], ['She works at the Ministry of Health', null],
   ['Send the deck on Friday', null], ['Kemi is Edo State commissioner', null], ['He is a pastor in Abuja', null],
   ['Met Sade Bello at the Lagos summit. I promised to send the deck on Friday.', null],
+  ['Lovely chat.\nhe is a member of\nthe APC and he is a devout\n  Muslim', 'faith'], ['he is a member of\n\tthe  APC', 'politics'],
+  ['He\'s a Muslim', 'faith'], ['She’s Igbo', 'ethnicity'], ['Her NIN is 12345678901', 'identity'], ['BVN: 22334455667', 'identity'],
+  ['Call him on 08031234567 after 4pm', null], ['Reach her on +234 803 123 4567', null],
 ])('sensitive("%s") is %s', (...args: any[]) => { const [t, v] = args; expect(sensitive(t as string)).toBe(v) })
 
 const code = (fn: () => unknown) => { try { fn(); return 'ok' } catch (e: any) { return `${e.status} ${e.code}` } }

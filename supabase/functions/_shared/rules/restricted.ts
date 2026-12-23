@@ -6,16 +6,20 @@
 import { demoRules } from './demo-rules.js'
 
 const demo = demoRules('2000-01-01')
-export const restricted = (text: string): boolean => demo.restricted(text)
+/** Line breaks and runs of spaces are flattened first, so a pasted message cannot slip a phrase past the lists. */
+const flat = (text: string) => text.replace(/\s+/g, ' ')
+export const restricted = (text: string): boolean => demo.restricted(flat(text))
 
-export type Sensitive = 'health' | 'faith' | 'ethnicity' | 'politics'
+export type Sensitive = 'identity' | 'health' | 'faith' | 'ethnicity' | 'politics'
 const LISTS: [Sensitive, RegExp][] = [
+  ['identity', /\b(?:nin|bvn)\b\D{0,20}\d{6,}/i],
   ['health', /\b(?:diagnos(?:is|ed)|hiv|aids|cancer|diabet(?:es|ic)|pregnan(?:t|cy)|miscarriage|depress(?:ion|ed)|mental health|in therapy|rehab|on medication|disabilit(?:y|ies)|sickle cell|hospitali[sz]ed)\b/i],
-  ['faith', /\b(?:(?:is|are|was|being|as) (?:a |an )?(?:devout |practising |born.again )?(?:muslim|christian|catholic|pentecostal|anglican|atheist|traditionalist)|his faith|her faith|their faith|religio(?:n|us beliefs?))\b/i],
-  ['ethnicity', /\b(?:(?:is|are|was|being) (?:a |an )?(?:yoruba|igbo|hausa|fulani|ijaw|tiv|efik|kanuri|urhobo)\b|tribe|tribal|ethnic(?:ity| group)?)\b/i],
+  ['faith', /(?:\b(?:is|are|was|being|as)|['’]s) (?:a |an )?(?:devout |practising |born.again )?(?:muslim|christian|catholic|pentecostal|anglican|atheist|traditionalist)\b|\b(?:his faith|her faith|their faith|religio(?:n|us beliefs?))\b/i],
+  ['ethnicity', /(?:\b(?:is|are|was|being)|['’]s) (?:a |an )?(?:yoruba|igbo|hausa|fulani|ijaw|tiv|efik|kanuri|urhobo)\b|\b(?:tribe|tribal|ethnic(?:ity| group)?)\b/i],
   ['politics', /\b(?:(?:member|supporter|chieftain|card.carrier) of (?:the )?(?:apc|pdp|lp|labour party|nnpp|adc)|votes? for|voted for|political (?:leaning|views|affiliation))\b/i],
 ]
 export function sensitive(text: string): Sensitive | null {
-  for (const [kind, re] of LISTS) if (re.test(text)) return kind
+  const t = flat(text)
+  for (const [kind, re] of LISTS) if (re.test(t)) return kind
   return null
 }

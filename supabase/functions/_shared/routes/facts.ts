@@ -17,7 +17,7 @@ export async function createFact(ctx: Ctx, personId: string, b: Record<string, u
   const observedOn = sent(b, 'observedOn') && b.observedOn ? isoDate(b.observedOn, 'The date', { notAfter: ctx.today }) : ctx.today
   const rows = await ctx.sql.query<{ id: string; version: number; searchable: boolean }>(
     `insert into facts(id, owner_id, person_id, kind, body, source_kind, source_ref, provenance, observed_on, tags, searchable, created_at, updated_at)
-     values($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, 'entered', $8::date, array(select jsonb_array_elements_text($9::jsonb)), false, $10::timestamptz, $10::timestamptz)
+     values($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, 'entered', $8::date, array(select jsonb_array_elements_text($9::text::jsonb)), false, $10::timestamptz, $10::timestamptz)
      returning id, version::int as version, searchable`,
     [ctx.uuid(), ctx.accountId, personId, kind, body, sourceKind, sourceRef, observedOn, JSON.stringify(tagList(b.tags)), ctx.now.toISOString()])
   return rows[0]
@@ -37,6 +37,8 @@ export const factRoutes: Route[] = [
     let kind = now[0].kind, disputed = now[0].disputed, reworded = false
     if (sent(b, 'kind')) sets.kind = ['', kind = oneOf(b.kind, 'the kind of detail', FACT_KINDS)]
     if (sent(b, 'body')) { const v = text(b.body, 'The detail', LIMITS.factBody, true); reworded = v !== now[0].body; sets.body = ['', v] }
+    if (sent(b, 'sourceKind')) sets.source_kind = ['', text(b.sourceKind, 'Source', 100, true)]
+    if (sent(b, 'sourceRef')) sets.source_ref = ['', text(b.sourceRef, 'Source reference', LIMITS.short) || null]
     if (sent(b, 'observedOn')) sets.observed_on = ['::date', isoDate(b.observedOn, 'The date', { notAfter: ctx.today })]
     if (sent(b, 'tags')) sets.tags = [asTextArray, JSON.stringify(tagList(b.tags))]
     if (sent(b, 'disputed')) { if (typeof b.disputed !== 'boolean') throw field('Check disputed.'); sets.disputed = ['::boolean', disputed = b.disputed] }

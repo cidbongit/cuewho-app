@@ -42,6 +42,11 @@ test('a person can be blocked', async () => {
   await k.call('A', 'PATCH', '/people/' + ada, { version: 2, body: { state: 'blocked' } })
   expect((await k.call('A', 'GET', '/people/' + ada)).json.data.person).toMatchObject({ state: 'blocked', version: 3, city: 'Abuja' })
 })
+test('a phone number with its country code is accepted', async () => {
+  const r = await k.call('A', 'POST', '/people', { body: { displayName: 'Phone Holder', noticeRef: 'Met', phoneE164: '+2348030000000', email: 'Holder@Example.test' } })
+  expect(r.status).toBe(201)
+  expect((await k.call('A', 'GET', '/people/' + r.json.data.id)).json.data.person).toMatchObject({ phoneE164: '+2348030000000', email: 'holder@example.test' })
+})
 test('bad fields are refused', async () => {
   const bad = async (body: object) => (await k.call('A', 'POST', '/people', { body })).json.error?.code
   expect(await bad({ displayName: 'x'.repeat(121), noticeRef: 'Met' })).toBe('E00')
@@ -71,8 +76,8 @@ test('the list pages through everything in a stable order', async () => {
   const first = await k.call('A', 'GET', '/people?limit=2')
   expect(first.json.data.items.length).toBe(2); expect(first.json.data.next).toBeTruthy()
   const rest = await k.call('A', 'GET', '/people?limit=2&cursor=' + first.json.data.next)
-  expect(rest.json.data.items.length).toBe(1); expect(rest.json.data.next).toBeNull()
+  expect(rest.json.data.items.length).toBe(2); expect(rest.json.data.next).toBeNull()
   const ids = [...first.json.data.items, ...rest.json.data.items].map((p: any) => p.id)
-  expect(new Set(ids).size).toBe(3); expect([...ids].sort()).toEqual(ids)
+  expect(new Set(ids).size).toBe(4); expect([...ids].sort()).toEqual(ids)
   expect((await k.call('A', 'GET', '/people?limit=9999')).status).toBe(422)
 })

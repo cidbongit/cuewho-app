@@ -4,22 +4,15 @@
 import postgres from 'npm:postgres@3.4.5'
 import { handle } from '../_shared/http.ts'
 import { routes } from '../_shared/routes/index.ts'
-import type { Db, Deps, Sql } from '../_shared/types.ts'
+import { pgDb } from '../_shared/pg.ts'
+import type { Db, Deps } from '../_shared/types.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? ''
 const API_KEY = Deno.env.get('SUPABASE_PUBLISHABLE_KEY') ?? Deno.env.get('SUPABASE_ANON_KEY') ?? ''
 // Transaction-mode pooling needs prepared statements off.
 const pg = postgres(Deno.env.get('CUE_DB_URL') ?? '', { prepare: false, max: 4, idle_timeout: 20, connect_timeout: 10, onnotice: () => {} })
 
-const db: Db = {
-  tx: (accountId, fn) => pg.begin(async tx => {
-    await tx.unsafe('set local search_path = cue, pg_catalog')
-    // The account is set for this transaction only, as a bound parameter, and only after the token was verified.
-    await tx.unsafe(`select set_config('cue.account_id', $1, true)`, [accountId ?? ''])
-    const sql: Sql = { query: (text, params = []) => tx.unsafe(text, params as never[]) as unknown as Promise<never[]> }
-    return fn(sql)
-  }) as Promise<never>,
-}
+const db: Db = pgDb(pg as never)
 
 /** Refuse to serve unless the database login is the restricted one: not an owner, no superuser, no row-rule bypass. */
 let safe: Promise<boolean> | null = null

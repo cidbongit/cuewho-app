@@ -31,7 +31,11 @@ export function personColumns(body: Record<string, unknown>, creating: boolean):
   opt('organisation', 'organisation', 'Organisation'); opt('roleTitle', 'role_title', 'Role'); opt('city', 'city', 'City')
   opt('relationship', 'relationship', 'Relationship'); opt('metAt', 'met_at', 'Where you met')
   if (sent(body, 'email')) { const v = text(body.email, 'Email', LIMITS.short); if (v && !EMAIL.test(v)) throw field('Check the email address.'); c.email = ['', v.toLowerCase() || null] }
-  if (sent(body, 'phoneE164')) { const v = text(body.phoneE164, 'Phone', 20); if (v && !PHONE.test(v)) throw field('Write the phone number with its country code, like +2348030000000.'); c.phone_e164 = ['', v || null] }
+  if (sent(body, 'phoneE164')) { // a phone number is a long run of digits by nature, so it is checked by its own shape, not by the free-text rules
+    const v = body.phoneE164 == null ? '' : typeof body.phoneE164 === 'string' ? body.phoneE164.trim() : '?'
+    if (v && !PHONE.test(v)) throw field('Write the phone number with its country code, like +2348030000000.')
+    c.phone_e164 = ['', v || null]
+  }
   if (sent(body, 'tie')) { if (![0, 1, 2].includes(body.tie as number)) throw field('Check how you know them.'); c.tie = ['::smallint', body.tie] }
   return c
 }

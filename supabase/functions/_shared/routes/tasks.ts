@@ -16,7 +16,7 @@ export async function createTask(ctx: Ctx, personId: string, t: Record<string, u
   const dueOn = t.dueOn == null || t.dueOn === '' ? null : isoDate(t.dueOn, 'The due date', {})
   const rows = await ctx.sql.query<{ id: string; version: number; status: string; direction: string; dueOn: string | null; personId: string }>(
     `insert into tasks(id, owner_id, person_id, direction, action, summary, tags, due_on, created_at, updated_at)
-     values($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, array(select jsonb_array_elements_text($7::jsonb)), $8::date, $9::timestamptz, $9::timestamptz)
+     values($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, array(select jsonb_array_elements_text($7::text::jsonb)), $8::date, $9::timestamptz, $9::timestamptz)
      returning id, version::int as version, status, direction, ${DAY('due_on')} as "dueOn", person_id as "personId"`,
     [ctx.uuid(), ctx.accountId, personId, direction, action, summary, JSON.stringify(tagList(t.tags)), dueOn, ctx.now.toISOString()])
   return rows[0]

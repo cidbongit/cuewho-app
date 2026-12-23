@@ -68,6 +68,13 @@ test('topics and wording change in one step, with one version bump', async () =>
   expect(f).toMatchObject({ tags: ['timing', 'calls'], body: 'Prefers calls after 5pm', version: 2 })
   expect((await k.call('A', 'PATCH', '/facts/' + note, { version: 2, body: {} })).status).toBe(422)
 })
+test('the source and its reference can be corrected', async () => {
+  const r = await k.call('A', 'PATCH', '/facts/' + note, { version: 2, body: { sourceKind: 'Email', sourceRef: 'https://example.test/thread/1' } })
+  expect(r.json.data).toMatchObject({ id: note, version: 3 })
+  const f = (await k.call('A', 'GET', '/people/' + ada)).json.data.facts.find((x: any) => x.id === note)
+  expect(f).toMatchObject({ sourceKind: 'Email', sourceRef: 'https://example.test/thread/1' })
+  expect((await k.call('A', 'PATCH', '/facts/' + note, { version: 3, body: { sourceKind: '' } })).status).toBe(422)
+})
 test('the list shows only the caller’s evidence', async () => {
   expect((await k.call('A', 'GET', '/facts')).json.data.items.map((f: any) => f.id).sort()).toEqual([fact, note].sort())
   expect((await k.call('B', 'GET', '/facts')).json.data).toEqual({ items: [], next: null })

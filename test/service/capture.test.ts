@@ -60,6 +60,7 @@ test('keeping both saves the second person and the promise', async () => {
 test('a sensitive detail inside an ordinary pasted message is refused by the service itself', async () => {
   await refused({ sourceKind: 'pasted', personId: ada, fact: { body: 'Great meeting you at the summit. By the way he is a member of the APC, so mind the timing. Send the deck on Friday.' }, task: promise }, '422 E11')
   await refused({ personId: ada, task: { ...promise, summary: 'Send her the card number 4111111111111111' } }, '422 E11')
+  await refused({ sourceKind: 'pasted', personId: ada, fact: { body: 'Thanks for today.\nBy the way he is a member of\nthe APC.\nSend the deck.' } }, '422 E11')
 })
 test('a capture must name one person and at least one thing to save', async () => {
   await refused({ personId: ada, person: { displayName: 'Two Ways', noticeRef: 'Met' }, task: promise }, '422 E00')
