@@ -57,6 +57,15 @@ const rows=await owner`select count(*)::int n from cue.people where owner_id=${A
 r=await call(8791,'GET','/people/'+pid,{tok:TOK_A}); check('A reads the person',r.status===200,String(r.status))
 r=await call(8791,'GET','/people/'+pid,{tok:TOK_B}); check("B asking for A's person gets 404 E14",r.status===404&&r.json?.error?.code==='E14',`${r.status} ${r.json?.error?.code}`)
 r=await call(8791,'GET','/people',{tok:TOK_B}); check("B's list is empty",r.status===200&&JSON.stringify(r.json?.data).includes('[]')&&!JSON.stringify(r.json).includes('Kemi'),String(r.status))
+// Release 2A: a meeting through the production driver (its event, place and note come back as an object, not text)
+const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos'}).format(new Date())
+const met=await call(8791,'POST','/meetings',{tok:TOK_A,body:{personId:pid,metOn:today,event:'Smoke Forum',venue:'Abuja',note:'A private note'}}); check('a meeting saves',met.status===201,String(met.status)+' '+JSON.stringify(met.json?.error??''))
+r=await call(8791,'GET','/people/'+pid,{tok:TOK_A}); { const line=(r.json?.data?.events??[]).find(e=>e.id===met.json?.data?.id); check('and reads back with its event, place and note as an object',line?.meeting?.event==='Smoke Forum'&&line?.meeting?.venue==='Abuja'&&line?.meeting?.note==='A private note'&&line?.summary==='Smoke Forum · Abuja',JSON.stringify(line?.meeting)) }
+r=await call(8791,'PATCH','/meetings/'+met.json?.data?.id,{tok:TOK_B,version:met.json?.data?.version,body:{note:'planted'}}); check("B editing A's meeting gets 404 E14",r.status===404&&r.json?.error?.code==='E14',`${r.status} ${r.json?.error?.code}`)
+r=await call(8791,'PATCH','/meetings/'+met.json?.data?.id,{tok:TOK_A,version:met.json?.data?.version,body:{venue:'Lagos'}}); check('A edits the meeting',r.status===200,String(r.status)+' '+JSON.stringify(r.json?.error??''))
+r=await call(8791,'POST','/erase',{tok:TOK_A,body:{kind:'meeting',id:met.json?.data?.id}}); check('A deletes the meeting and gets a receipt',r.status===200&&/^[0-9A-F]{4}-[0-9A-F]{4}$/.test(r.json?.data?.code??''),String(r.status)+' '+JSON.stringify(r.json?.error??''))
+r=await call(8791,'POST','/people',{tok:TOK_A,body:{displayName:'Card Person',noticeRef:'n',website:'example.org',workAddress:'12 Marina Road',source:'card'}}); const cardPid=r.json?.data?.id
+r=await call(8791,'GET','/people/'+cardPid,{tok:TOK_A}); check('a person from a card keeps the website, work address and source',r.json?.data?.person?.source==='card'&&r.json?.data?.person?.website==='example.org'&&r.json?.data?.person?.workAddress==='12 Marina Road',JSON.stringify(r.json?.data?.person??r.json?.error))
 r=await call(8791,'OPTIONS','/people',{origin:'https://test.cuewho.com'}); check('the test site origin is allowed',r.headers.get('access-control-allow-origin')==='https://test.cuewho.com',String(r.headers.get('access-control-allow-origin')))
 r=await call(8791,'OPTIONS','/people',{origin:'https://evil.example'}); check('another origin is not',r.headers.get('access-control-allow-origin')===null)
 // Release 1B: one question and one shortlist change, through the real entry under Deno.
