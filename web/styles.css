@@ -242,3 +242,10 @@ html:has(#personalLayer){scroll-padding-top:calc(var(--headH) + 10px)}
 .infotip{display:block;margin-top:6px;padding:9px 12px;border-radius:10px;background:#f6f5fc;color:#4d4963;font-size:.86rem;font-weight:400;line-height:1.45}
 .infotip[hidden]{display:none}
 #personalLayer #vKeyboard{margin:0}
+/* "A new version of CueWho is available": shown until the member reloads. In the empty middle of the top bar on a wide
+   screen; on a narrow one, above the bottom tabs and clear of where a toast appears. */
+#newVersion{position:fixed;top:calc(11px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:45;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:8px 8px 8px 16px;border-radius:14px;background:#211b38;color:#fff;font-size:.92rem;line-height:1.35;box-shadow:0 8px 30px #170d3c35}
+#newVersion[hidden]{display:none}
+#newVersion button{flex:none;min-height:38px;padding:0 14px;border:0;border-radius:10px;background:#fff;color:#211b38;font:inherit;font-weight:600;cursor:pointer}
+#newVersion button:focus-visible{outline:2px solid #b9a8ff;outline-offset:2px}
+@media (max-width:900px){#newVersion{top:auto;bottom:calc(142px + env(safe-area-inset-bottom))}}

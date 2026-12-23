@@ -4,6 +4,7 @@ import { BUILD, SIGNED_IN } from './stage.js'
 import { createApi } from './api.js'
 import { createServiceStore } from './store.js'
 import { createAuth } from '#auth'
+import { watchVersion } from './version.js'
 
 const mount = document.getElementById('platform'), userButton = document.getElementById('platUser')
 const platformAccount = (html, action, description) => {
@@ -40,6 +41,20 @@ const api = personal(scoped, platformAccount, { stage: { BUILD, SIGNED_IN }, sto
 // A reload: show a neutral page while the kept sign-in is checked, then the member's own page or the sign-in page.
 api.opening()
 auth.signedIn().then(yes => yes ? api.enter() : api.gate(), () => api.gate())
+// A tab left open is told when a newer build is published. It is never reloaded for the member.
+const newer = document.createElement('div')
+newer.id = 'newVersion'; newer.hidden = true; newer.setAttribute('role', 'status')
+newer.innerHTML = '<span>A new version of CueWho is available.</span><button type="button">Reload</button>'
+newer.querySelector('button').onclick = () => location.reload()
+document.body.append(newer)
+watchVersion({
+  running: document.querySelector('script[src^="app."]')?.getAttribute('src') ?? null,
+  fetchFn: (url, init) => fetch(url, init),
+  show: () => { newer.hidden = false },
+  visible: () => document.visibilityState === 'visible',
+  onVisible: fn => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fn() }),
+  every: (fn, ms) => setInterval(fn, ms),
+})
 document.getElementById('platBrand').onclick = () => api.home()
 document.getElementById('platCapture').onclick = () => api.take('capture')
 document.getElementById('platGuide').onclick = () => api.guide()
