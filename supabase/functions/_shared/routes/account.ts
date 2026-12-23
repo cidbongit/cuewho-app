@@ -1,0 +1,35 @@
+// The member's own account. The id is the verified sign-in identity; nothing here accepts an id from the client.
+import type { Route } from '../types.ts'
+import { ApiError, field } from '../errors.ts'
+import { LIMITS, text } from '../rules/fields.ts'
+import { edit, sent } from './util.ts'
+
+export const NOTICE_VERSION = 'founder-test-2026-12'
+const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", reminders, status, version::int as version`
+
+export const accountRoutes: Route[] = [
+  { method: 'GET', path: '/account', name: 'account.read', open: true, run: async ctx => {
+    const rows = await ctx.sql.query(`select ${SELECT} from accounts where id = $1::uuid`, [ctx.accountId])
+    if (!rows.length) throw new ApiError(404, 'E01', 'No account yet.')
+    return { status: 200, data: rows[0] }
+  } },
+  { method: 'POST', path: '/account', name: 'account.create', open: true, run: async (ctx, _p, raw) => {
+    const body = raw as Record<string, unknown>
+    const displayName = text(body.displayName, 'Your name', LIMITS.displayName, true)
+    if (body.adult !== true) throw field('Confirm that you are 18 or over.')
+    if (body.noticeVersion !== NOTICE_VERSION) throw field('Read and accept the current notice.')
+    const had = await ctx.sql.query<{ id: string; version: number }>('select id, version::int as version from accounts where id = $1::uuid', [ctx.accountId])
+    if (had.length) return { status: 200, data: had[0] }
+    const rows = await ctx.sql.query(
+      `insert into accounts(id, subject_key, display_name, notice_version, accepted_at, status, created_at, updated_at)
+       values($1::uuid, $1::text, $2, $3, $4::timestamptz, 'active', $4::timestamptz, $4::timestamptz) returning id, version::int as version`,
+      [ctx.accountId, displayName, NOTICE_VERSION, ctx.now.toISOString()])
+    return { status: 201, data: rows[0] }
+  } },
+  { method: 'PATCH', path: '/account', name: 'account.edit', edit: true, run: async (ctx, _p, raw, version) => {
+    const body = raw as Record<string, unknown>, sets: Record<string, [string, unknown]> = {}
+    if (sent(body, 'displayName')) sets.display_name = ['', text(body.displayName, 'Your name', LIMITS.displayName, true)]
+    if (sent(body, 'reminders')) { if (typeof body.reminders !== 'boolean') throw field('Check reminders.'); sets.reminders = ['::boolean', body.reminders] }
+    return { status: 200, data: await edit(ctx.sql, 'accounts', ctx.accountId, version!, sets) }
+  } },
+]
