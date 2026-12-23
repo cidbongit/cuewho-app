@@ -31,7 +31,7 @@ const start=(extra,port)=>{ const p=spawn(DENO,['run','--allow-net','--allow-env
 const up=async port=>{ for(let i=0;i<150;i++){ try{ await fetch(`http://127.0.0.1:${port}/api/v1/health`); return true }catch{ await new Promise(r=>setTimeout(r,200)) } } return false }
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a<b?-1:1)):x)
 const results=[]; const check=(name,ok,detail='')=>{ results.push(ok); console.log((ok?'PASS ':'FAIL ')+name+(detail?'  '+detail:'')) }
-const call=async(port,method,path,{tok,body,key=randomUUID(),origin}={})=>{ const h={}; if(tok)h.authorization='Bearer '+tok; if(origin)h.origin=origin
+const call=async(port,method,path,{tok,body,key=randomUUID(),origin,version}={})=>{ const h={}; if(tok)h.authorization='Bearer '+tok; if(origin)h.origin=origin; if(version!=null)h['if-match']='"'+version+'"'
   if(method!=='GET'&&method!=='OPTIONS'){h['idempotency-key']=key;h['content-type']='application/json'}
   const r=await fetch(`http://127.0.0.1:${port}/api/v1${path}`,{method,headers:h,body:body?JSON.stringify(body):undefined}); let j=null; try{j=await r.json()}catch{}; return {status:r.status,json:j,headers:r.headers} }
 
@@ -54,7 +54,19 @@ r=await call(8791,'GET','/people/'+pid,{tok:'tok-B'}); check("B asking for A's p
 r=await call(8791,'GET','/people',{tok:'tok-B'}); check("B's list is empty",r.status===200&&JSON.stringify(r.json?.data).includes('[]')&&!JSON.stringify(r.json).includes('Kemi'),String(r.status))
 r=await call(8791,'OPTIONS','/people',{origin:'https://test.cuewho.com'}); check('the test site origin is allowed',r.headers.get('access-control-allow-origin')==='https://test.cuewho.com',String(r.headers.get('access-control-allow-origin')))
 r=await call(8791,'OPTIONS','/people',{origin:'https://evil.example'}); check('another origin is not',r.headers.get('access-control-allow-origin')===null)
-const log=svc.out(); check('the log holds no names, note text, passwords or addresses',!/Kemi|supermarket|Founder|samples/i.test(log)&&!log.includes(svcPw)&&!log.includes(ownerPw)&&!log.includes('postgresql://'), log.split('\n').filter(Boolean).slice(-2).join(' | ').slice(0,300))
+// Release 1B: one question and one shortlist change, through the real entry under Deno.
+const ask={brief:'Who can advise on retail?',helpType:'advice',rankMode:'fit',priority:-1,needs:[{label:'Retail',required:['retail'],optional:[]}],filters:{cities:'',location:'Any',exclude:'',avoid:'',focus:'',funding:false,mixedMoney:false,explain:''}}
+r=await call(8791,'PATCH','/facts/'+made.json?.data?.fact?.id,{tok:'tok-A',version:made.json?.data?.fact?.version,body:{kind:'experience',searchable:true}}); check('the member confirms the detail so it can support a question',r.status===200,String(r.status)+' '+JSON.stringify(r.json?.error??''))
+const qKey=randomUUID(), asked=await call(8791,'POST','/requests',{tok:'tok-A',body:ask,key:qKey}); check('a question is answered and stored',asked.status===201&&asked.json?.data?.status==='ready',String(asked.status)+' '+JSON.stringify(asked.json?.error??asked.json?.data??''))
+const askedAgain=await call(8791,'POST','/requests',{tok:'tok-A',body:ask,key:qKey}); check('the same question sent twice returns the stored shortlist, not a second revision',askedAgain.status===201&&askedAgain.json?.data?.id===asked.json?.data?.id&&(await owner`select count(*)::int n from cue.requests where owner_id=${A}`)[0].n===1)
+const rid=asked.json?.data?.id; r=await call(8791,'GET','/requests/'+rid,{tok:'tok-A'}); const cards=r.json?.data?.cards??[]
+check('the shortlist names the person whose saved detail supports it',r.status===200&&cards.length===1&&cards[0].personId===pid&&cards[0].slot===1,`${r.status} ${cards.length}`)
+r=await call(8791,'PATCH','/requests/'+rid,{tok:'tok-A',key:randomUUID(),version:r.json?.data?.version,body:{saved:{[pid]:true},review:{useful:true,newValue:false},drafts:{[pid]:{whatsapp:{body:'Hi Kemi, could we talk on Friday?'}}}}}); check('a shortlist change saves (bookmark, draft, review)',r.status===200,String(r.status)+' '+JSON.stringify(r.json?.error??''))
+r=await call(8791,'GET','/requests/'+rid,{tok:'tok-A'}); check('and reads back',r.json?.data?.cards?.[0]?.saved===true&&r.json?.data?.cards?.[0]?.drafts?.whatsapp?.body==='Hi Kemi, could we talk on Friday?'&&r.json?.data?.review?.useful===true,JSON.stringify(r.json?.data?.review??''))
+r=await call(8791,'GET','/requests/'+rid,{tok:'tok-B'}); check("B asking for A's shortlist gets 404 E14",r.status===404&&r.json?.error?.code==='E14',`${r.status} ${r.json?.error?.code}`)
+r=await call(8791,'GET','/requests',{tok:'tok-B'}); check("B's list of questions is empty",r.status===200&&!JSON.stringify(r.json).includes('retail'),String(r.status))
+r=await call(8791,'POST','/requests',{tok:'tok-A',key:randomUUID(),body:{...ask,brief:'Who do I know?',needs:[]}}); check('a question with no needs is refused and not stored',r.status===422&&(await owner`select count(*)::int n from cue.requests where owner_id=${A}`)[0].n===1,String(r.status))
+const log=svc.out(); check('the log holds no names, note text, passwords or addresses',!/Kemi|supermarket|Founder|samples|retail|Friday/i.test(log)&&!log.includes(svcPw)&&!log.includes(ownerPw)&&!log.includes('postgresql://'), log.split('\n').filter(Boolean).slice(-2).join(' | ').slice(0,300))
 svc.kill('SIGTERM')
 // Fail closed: hand the service an owner login and it must refuse everything.
 const bad=start({CUE_DB_URL:ownerUrl},8792); await up(8792)
