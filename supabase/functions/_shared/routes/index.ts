@@ -6,4 +6,5 @@ import { linkRoutes } from './links.ts'
 import { captureRoutes } from './capture.ts'
 import { taskRoutes } from './tasks.ts'
 import { eventRoutes } from './events.ts'
-export const routes: Route[] = [...accountRoutes, ...peopleRoutes, ...factRoutes, ...linkRoutes, ...captureRoutes, ...taskRoutes, ...eventRoutes]
+import { projectRoutes } from './projects.ts'
+export const routes: Route[] = [...accountRoutes, ...peopleRoutes, ...factRoutes, ...linkRoutes, ...captureRoutes, ...taskRoutes, ...eventRoutes, ...projectRoutes]
