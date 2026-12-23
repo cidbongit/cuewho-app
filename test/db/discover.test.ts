@@ -28,20 +28,23 @@ beforeAll(async () => {
 afterAll(() => t.close())
 
 const TABLES = ['projects', 'requests', 'needs', 'recommendations', 'citations', 'drafts', 'feedback']
+const READABLE = TABLES.filter(t => t !== 'citations')
 
-test('the service login may read and insert in all seven, update five, and delete in none', async () => {
+// Since release 1C (migration 4) the service no longer reads the evidence table: nothing in it did.
+test('the service login may insert in all seven, read six, update five, and delete in none', async () => {
   const rows = await t.owner.query<{ t: string; p: string }>(
     `select c.relname t, a.privilege_type p from pg_class c cross join lateral aclexplode(c.relacl) a join pg_roles r on r.oid=a.grantee
      where c.relnamespace='cue'::regnamespace and r.rolname='cue_service' and c.relname = any($1) order by 1,2`, [TABLES])
   const got = Object.fromEntries(TABLES.map(n => [n, rows.filter(r => r.t === n).map(r => r.p).join(',')]))
   expect(got).toEqual({ projects: 'INSERT,SELECT,UPDATE', requests: 'INSERT,SELECT,UPDATE', needs: 'INSERT,SELECT', recommendations: 'INSERT,SELECT,UPDATE',
-    citations: 'INSERT,SELECT', drafts: 'INSERT,SELECT,UPDATE', feedback: 'INSERT,SELECT,UPDATE' })
+    citations: 'INSERT', drafts: 'INSERT,SELECT,UPDATE', feedback: 'INSERT,SELECT,UPDATE' })
 })
 test('the owner of the rows sees them', async () => {
-  for (const name of TABLES) expect((await t.db.tx(A, s => s.query(`select id from ${name}`))).length, name).toBe(1)
+  for (const name of READABLE) expect((await t.db.tx(A, s => s.query(`select id from ${name}`))).length, name).toBe(1)
+  await expect(t.db.tx(A, s => s.query('select id from citations'))).rejects.toThrow(/permission denied/)
 })
 test('another account sees none of them and can change none of them', async () => {
-  for (const name of TABLES) {
+  for (const name of READABLE) {
     expect(await t.db.tx(B, s => s.query(`select id from ${name}`)), name).toEqual([])
     if (!['needs', 'citations'].includes(name)) expect(await t.db.tx(B, s => s.query(`update ${name} set updated_at = now() returning id`)), name).toEqual([])
   }

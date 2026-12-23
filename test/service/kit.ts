@@ -35,5 +35,5 @@ export async function kit(opts: { accounts?: boolean; routes?: Route[] } = {}) {
     const text = await res.text()
     return { status: res.status, json: text ? JSON.parse(text) : null, headers: res.headers }
   }
-  return { call, logs, owner: t.owner as Sql, setNow: (d: Date) => { now = d }, now: () => now, close: t.close }
+  return { call, logs, db: t.db, owner: t.owner as Sql, setNow: (d: Date) => { now = d }, now: () => now, close: t.close }
 }
