@@ -37,7 +37,7 @@ if (__DEV__) {
   if (as) { let ended = () => {}; auth = { token: async () => `test:${as}:${session}`, refresh: async () => false, signedIn: async () => true, signOut: async () => {}, forget() {}, set ended(fn) { ended = fn }, get ended() { return ended } } }
 }
 const store = createServiceStore(createApi(__API_BASE__, auth))
-const api = personal(scoped, platformAccount, { stage: { BUILD, SIGNED_IN }, store, auth })
+const api = personal(scoped, platformAccount, { stage: { BUILD, SIGNED_IN }, store, auth, reader: __READER__ })
 // A reload: show a neutral page while the kept sign-in is checked, then the member's own page or the sign-in page.
 api.opening()
 auth.signedIn().then(yes => yes ? api.enter() : api.gate(), () => api.gate())

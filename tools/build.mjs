@@ -9,9 +9,12 @@ const KEY = process.env.CUEWHO_PUBLISHABLE_KEY ?? ''
 if (!dev && !KEY) { console.error('Set CUEWHO_PUBLISHABLE_KEY to the project\'s publishable key before building for test.cuewho.com.'); process.exit(1) }
 const OUT = process.env.CUEWHO_OUT || 'web/dist'
 rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true })
+// The card reader: three files named by their content, fetched only when a member opens Scan. Never part of the app script.
+const hashed = (from, file) => { const [stem, ext] = file.split('.'), bytes = readFileSync(from), name = `${stem}.${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.${ext}`; writeFileSync(`${OUT}/${name}`, bytes); return name }
+const READER = { worker: hashed('web/reader/reader.js', 'reader.js'), core: hashed('web/reader/reader-core.bin', 'reader-core.bin'), eng: hashed('web/reader/reader-eng.bin', 'reader-eng.bin') }
 await build({ entryPoints: ['web/src/main.js'], bundle: true, format: 'esm', outfile: OUT + '/app.js', target: 'es2022', legalComments: 'none',
   define: { __DEV__: String(dev), __API_BASE__: JSON.stringify(dev ? '/api/v1' : SUPABASE + '/functions/v1/api/v1'),
-    __SUPABASE_URL__: JSON.stringify(SUPABASE), __SUPABASE_KEY__: JSON.stringify(KEY) },
+    __SUPABASE_URL__: JSON.stringify(SUPABASE), __SUPABASE_KEY__: JSON.stringify(KEY), __READER__: JSON.stringify(READER) },
   alias: { '#auth': dev ? './web/src/auth-dev.js' : './web/src/auth.js' }, minifySyntax: true, minify: !dev })
 copyFileSync('web/styles.css', OUT + '/styles.css')
 copyFileSync('web/site.htaccess', OUT + '/.htaccess') // response headers the page cannot set for itself (no framing, no indexing, caching)

@@ -1,0 +1,8 @@
+The card reader in this folder is third-party open-source software, unmodified apart from how it is loaded.
+
+- Tesseract OCR engine, https://github.com/tesseract-ocr/tesseract, Apache License 2.0
+- tesseract.js-core (the engine built for browsers), https://github.com/naptha/tesseract.js-core, Apache License 2.0
+- English language data (tessdata_fast), https://github.com/tesseract-ocr/tessdata_fast, Apache License 2.0
+- Leptonica image library (inside the engine), http://www.leptonica.org, BSD 2-Clause License
+
+Apache License 2.0: http://www.apache.org/licenses/LICENSE-2.0
