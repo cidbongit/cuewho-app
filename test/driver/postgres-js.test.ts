@@ -87,4 +87,13 @@ test.skipIf(!BIN)('a question is matched, stored and read back through the produ
   expect(read.json.data.needs).toEqual([{ label: 'Mentoring', required: ['mentoring'], optional: [] }])
   expect(read.json.data.filters).toMatchObject({ unaided: [seed.uuid('p9')], omit: [], location: 'Any' })
   expect((await call('GET', '/requests')).json.data.items.length).toBe(1)
+  const [first, second] = top.map((c: any) => c.personId)
+  const changed = await call('PATCH', '/requests/' + asked.json.data.id, { order: [second, first], custom: true, saved: { [first]: true }, ratings: { [second]: 'relevant' },
+    drafts: { [first]: { whatsapp: { body: 'Hi Tunde' }, email: { subject: 'A question', body: 'Hi Tunde' } } }, review: { useful: true, newValue: false } }, undefined, 1)
+  expect(changed.status).toBe(200); expect(changed.json.data).toMatchObject({ version: 2, status: 'ready' })
+  const again = (await call('GET', '/requests/' + asked.json.data.id)).json.data
+  expect(again.cards.filter((c: any) => c.slot).sort((a: any, b: any) => a.slot - b.slot).map((c: any) => c.personId)).toEqual([second, first])
+  expect(again.cards.find((c: any) => c.personId === first)).toMatchObject({ saved: true, drafts: { whatsapp: { subject: '', body: 'Hi Tunde' }, email: { subject: 'A question', body: 'Hi Tunde' } } })
+  expect(again).toMatchObject({ review: { useful: true, newValue: false }, filters: { custom: true } })
+  expect((await call('PATCH', '/requests/' + asked.json.data.id, { drafts: { [first]: { email: null } } }, undefined, 2)).status).toBe(200)
 })

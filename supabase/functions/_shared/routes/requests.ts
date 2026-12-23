@@ -2,14 +2,14 @@
 // with the people found, the evidence used and the versions of that evidence. Nothing here reads anyone else's rows:
 // every query runs under the member's account context.
 import type { Ctx, Route } from '../types.ts'
-import { ApiError, field, notFound } from '../errors.ts'
-import { oneOf, question } from '../rules/fields.ts'
+import { ApiError, changed, field, notFound } from '../errors.ts'
+import { draftText, oneOf, question } from '../rules/fields.ts'
 import { loadShape } from '../rules/shape.ts'
 import { RULE_VERSION, coreFor, isStale, runMatch, type Core } from '../rules/match.ts'
 import type { DemoCfg, DemoNeed } from '../rules/demo-core.d.ts'
 import { LABELS, label } from '../labels.js'
 import { isUuid } from '../http.ts'
-import { TS, id, page } from './util.ts'
+import { TS, edit, id, page, sent, type Sets } from './util.ts'
 
 export const HELP = Object.keys(LABELS.help), MODES = Object.keys(LABELS.mode)
 const LOCATIONS = ['Any', 'Only', 'Prefer'] as const
@@ -156,5 +156,77 @@ export const requestRoutes: Route[] = [
       }
     }
     return { status: 201, data: { id: requestId, version: 1, familyId, revision, status } }
+  } },
+  { method: 'PATCH', path: '/requests/:id', name: 'requests.edit', edit: true, run: async (ctx, params, raw, version) => {
+    const b = raw as Record<string, unknown>, rid = id(params.id)
+    const rows = await ctx.sql.query<any>(`select ${REQUEST} from requests where id = $1::uuid`, [rid])
+    if (!rows.length) throw notFound()
+    const KEYS = ['order', 'omit', 'custom', 'rankMode', 'priority', 'cities', 'saved', 'prepared', 'ratings', 'drafts', 'review']
+    if (!KEYS.some(key => sent(b, key))) throw field('Nothing to change.')
+    if (rows[0].version !== version) throw changed() // told first, before anything about the change itself is judged
+    const now = ctx.now.toISOString(), current = (await readRequests(ctx, rows))[0]
+    if (current.status === 'stale' && KEYS.some(key => key !== 'review' && sent(b, key))) throw field('The evidence has changed. Run the question again.')
+    const cardOf = new Map<string, any>(current.cards.map((c: any) => [c.personId, c]))
+    const card = (v: unknown) => { const c = cardOf.get(id(v)); if (!c) throw notFound(); return c }
+    const perPerson = (v: unknown, what: string): [any, unknown][] => {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) throw field(`Check ${what}.`)
+      return Object.entries(v).map(([pid, value]) => [card(pid), value])
+    }
+    const flag = (v: unknown, what: string) => { if (typeof v !== 'boolean') throw field(`Check ${what}.`); return v }
+
+    // The request row itself. It is always written, so every change to a shortlist moves its version on.
+    const filters = { ...current.filters }, sets: Sets = {}
+    let order: string[] = current.cards.filter((c: any) => c.slot).sort((x: any, y: any) => x.slot - y.slot).map((c: any) => c.personId)
+    const reorder = sent(b, 'order') || sent(b, 'omit')
+    if (sent(b, 'omit')) { if (!Array.isArray(b.omit)) throw field('Check the dismissed calls.'); filters.omit = [...new Set(b.omit.map(p => card(p).personId))] }
+    if (sent(b, 'order')) {
+      if (!Array.isArray(b.order) || b.order.length > REQUEST_LIMITS.slots) throw field('A shortlist holds up to three calls.')
+      order = b.order.map(p => card(p).personId)
+      if (new Set(order).size !== order.length) throw field('Each person can appear once.')
+    }
+    if (order.some(p => filters.omit.includes(p))) throw field('A dismissed call cannot stay in the order.')
+    if (sent(b, 'custom')) filters.custom = flag(b.custom, 'the order')
+    if (sent(b, 'cities')) filters.cities = question(b.cities, 'The preferred city', REQUEST_LIMITS.cities)
+    if (sent(b, 'rankMode')) sets.rank_mode = ['', oneOf(b.rankMode, 'the order', MODES)]
+    if (sent(b, 'priority')) {
+      if (!Number.isInteger(b.priority) || (b.priority as number) < -1 || (b.priority as number) >= current.needs.length) throw field('Check the priority.')
+      sets.priority = ['::smallint', (b.priority as number) < 0 ? null : (b.priority as number) + 1]
+    }
+    sets.filters = [json, JSON.stringify(filters)]
+    const status = order.length ? 'ready' : 'empty'
+    if (reorder) sets.status = ['', status]
+    const saved = await edit(ctx.sql, 'requests', rid, version!, sets)
+
+    if (reorder) {
+      // Slots are unique per shortlist, so they are all released before any is taken again.
+      await ctx.sql.query('update recommendations set slot = null where request_id = $1::uuid and slot is not null', [rid])
+      for (const [i, p] of order.entries()) await ctx.sql.query('update recommendations set slot = $2::smallint where id = $1::uuid', [cardOf.get(p).id, i + 1])
+    }
+    if (sent(b, 'saved')) for (const [c, v] of perPerson(b.saved, 'the saved calls'))
+      await ctx.sql.query('update recommendations set saved_at = $2::timestamptz where id = $1::uuid', [c.id, flag(v, 'the saved calls') ? now : null])
+    if (sent(b, 'prepared')) for (const [c, v] of perPerson(b.prepared, 'the prepared calls'))
+      await ctx.sql.query('update recommendations set prepared_at = $2::timestamptz where id = $1::uuid', [c.id, flag(v, 'the prepared calls') ? now : null])
+    if (sent(b, 'ratings')) for (const [c, v] of perPerson(b.ratings, 'the ratings'))
+      await ctx.sql.query('update recommendations set feedback = $2 where id = $1::uuid', [c.id, v === null ? null : oneOf(v, 'the rating', Object.keys(LABELS.rating))])
+    if (sent(b, 'drafts')) for (const [c, channels] of perPerson(b.drafts, 'the drafts')) {
+      if (!channels || typeof channels !== 'object') throw field('Check the drafts.')
+      for (const [channel, d] of Object.entries(channels as Record<string, any>)) {
+        oneOf(channel, 'the channel', Object.keys(LABELS.channel))
+        const body = d === null ? '' : draftText(d?.body, 'The message', 3000, true), subject = d === null ? '' : draftText(d?.subject, 'The subject', 160, channel === 'email')
+        await ctx.sql.query(`insert into drafts(id, owner_id, recommendation_id, channel, subject, body, template_version, reviewed_at, created_at, updated_at)
+          values($1::uuid, $2::uuid, $3::uuid, $4, nullif($5, ''), $6, $7, $8::timestamptz, $8::timestamptz, $8::timestamptz)
+          on conflict (owner_id, recommendation_id, channel) do update set subject = excluded.subject, body = excluded.body, reviewed_at = excluded.reviewed_at`,
+          [ctx.uuid(), ctx.accountId, c.id, channel, subject, body, RULE_VERSION, now])
+      }
+    }
+    if (sent(b, 'review')) {
+      const v = (b.review ?? {}) as Record<string, unknown>, answer = (x: unknown) => { if (x !== null && typeof x !== 'boolean') throw field('Check the review.'); return x }
+      const useful = sent(v, 'useful') ? answer(v.useful) : current.review.useful, newValue = sent(v, 'newValue') ? answer(v.newValue) : current.review.newValue
+      await ctx.sql.query(`insert into feedback(id, owner_id, request_id, useful, new_value, reviewed_at, created_at, updated_at)
+        values($1::uuid, $2::uuid, $3::uuid, $4::boolean, $5::boolean, $6::timestamptz, $6::timestamptz, $6::timestamptz)
+        on conflict (owner_id, request_id) do update set useful = excluded.useful, new_value = excluded.new_value, reviewed_at = excluded.reviewed_at`,
+        [ctx.uuid(), ctx.accountId, rid, useful, newValue, now])
+    }
+    return { status: 200, data: { id: rid, version: saved.version, status: current.status === 'stale' ? 'stale' : reorder ? status : current.status } }
   } },
 ]
