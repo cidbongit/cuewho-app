@@ -9,7 +9,7 @@ for (const width of [360, 1180]) test(`practice mode works at ${width}px`, async
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/You already know\s*who to call\./)
   await page.getByRole('button', { name: /practice/i }).click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Who should I call first?')
-  const forbidden = /scan|selfie|connections|Teams|my team|Enterprise|Kryterion|Start with who|voice capture|dictat|microphone/i
+  const forbidden = /selfie|connections|Teams|my team|Enterprise|Kryterion|Start with who|voice capture|dictat|microphone/i
   for (const name of ['My network', 'Follow-ups', 'Discover']) {
     await page.locator('#app nav').getByRole('button', { name: new RegExp('^' + name) }).first().click()
     await expect(page.locator('#main')).toBeVisible()
@@ -30,8 +30,11 @@ for (const width of [360, 1180]) test(`practice mode works at ${width}px`, async
   expect(errors).toEqual([])
 })
 
-test('the bundle carries no OCR engine and stays small', () => {
-  const files = readdirSync('web/dist')
-  expect(files.filter(f => /tesseract|\.wasm/i.test(f))).toEqual([])
-  expect(files.reduce((n, f) => n + statSync('web/dist/' + f).size, 0)).toBeLessThan(1_500_000)
+// Until release 2A the site carried no card reader at all. It now ships one, as three files fetched only when a
+// member opens Scan; what every visitor downloads (page, script, stylesheet) must stay small.
+test('what every visitor downloads stays small; the card reader is three separate files', () => {
+  const files = readdirSync('web/dist'), reader = files.filter(f => f.startsWith('reader'))
+  expect(reader).toHaveLength(3)
+  expect(files.filter(f => !f.startsWith('reader')).reduce((n, f) => n + statSync('web/dist/' + f).size, 0)).toBeLessThan(1_500_000)
+  expect(reader.reduce((n, f) => n + statSync('web/dist/' + f).size, 0)).toBeLessThan(3_300_000)
 })

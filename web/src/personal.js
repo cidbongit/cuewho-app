@@ -2,7 +2,7 @@
 import { sensitive } from '../../supabase/functions/_shared/rules/restricted.ts'
 import { toXlsx, toXlsxAll, fileName, XLSX_TYPE } from './export.js'
 export function personal(document, platformAccount, hooks) {
-const {BUILD,SIGNED_IN}=hooks.stage
+const {BUILD,SIGNED_IN}=hooks.stage,READER=hooks.reader||{}
 // Release 1A. live: signed in, with records kept by the service. guard: the save in progress (see dispatch).
 let live=false,liveId='',guard=null,saving=false,lastSource='typed',lastCode={email:'',at:0}
 const SAVE={},LOCAL_ONLY=new Set(['Due prompt shown','Advanced simulation date'])
@@ -503,6 +503,8 @@ const row=(...a)=>`<div class="row">${a.join('')}</div>`,between=(...a)=>`<div c
 const avatar=(p,cls='')=>p?`<span aria-hidden="true" class="avatar ${cls} ${p.face!=null?'portrait':''}" ${p.face!=null?'style="background-position:'+p.face%4*100/3+'% '+Math.floor(p.face/4)*100/3+'%"':''}>${p.face!=null?'':esc(p.name.split(' ').slice(0,2).map(s=>s[0]).join('').toUpperCase())}</span>`:'',phead=(p,sub='',cls='big')=>row(avatar(p,cls),title(p.name,sub||[p.role,p.org,p.city].filter(Boolean).join(' · ')||'No role added'))
 // Release 1C. What to enter, shown from a small mark beside the field (signed in only; practice is the demo as it was).
 // Keyed by the field's label; where one label is used for two different fields, by "name:label".
+// How a person first came in, where it was not typed. Shown on their page; never used to find people.
+const FROM={'Business card':'From a business card','Phone contact':'From your phone contacts','Connections file':'From your connections file'}
 const HELP={
  'Full name':'The name you know them by. A first name and surname is enough.',
  'Role':'Their job or what they do, in a few words. For example: Engineering lead.',
@@ -535,6 +537,12 @@ const HELP={
  'Exclude cities':'Cities to leave out of this search.',
  'Your note':'Write it the way you would say it: who you met, what they offered, what you promised.',
  'What happened?':'What was said or done, in a line or two. It is added to the history with this person.',
+ 'Website':'Their organisation’s website, as printed on the card. For example: example.org.',
+ 'Business address':'The work address on their card. Leave it blank if you do not need it.',
+ 'Event or occasion':'Where you met: the conference, the dinner, the meeting. It helps you place them later.',
+ 'Where':'The venue or the city.',
+ 'metOn:When':'The day you met. It cannot be later than today.',
+ 'What would help you remember them?':'A private note about the meeting. Only you see it, and it is never used to find people.',
 }
 let tipSeq=0
 const INFO='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>'
@@ -1189,6 +1197,7 @@ function personEdit(id='',next,prefill={}){
  let v=vals();if(!v.name||!writing(Object.keys(v).filter(i=>i!=='phone').map(i=>v[i]).join(' ')))return problem('Enter a name and remove any sensitive information.')
  v.tie=Number(v.tie);v.phone=cardPhone(v.phone)
  if(v.phone&&!/^\+[1-9]\d{6,14}$/.test(v.phone))return problem('Include the country code, for example +234 followed by the number.',val('phone'))
+  if(v.website&&(/^(?:javascript|data|file|vbscript):/i.test(v.website)||/\s/.test(v.website)))return problem('Enter a website such as example.org, or leave it empty.',val('website'))
  let dup=duplicates(v,id)
  function finish(){
  let detail=v.detail;delete v.detail;v.basis='Fictional adult · notice 1.1'
@@ -1200,7 +1209,7 @@ function personEdit(id='',next,prefill={}){
  if(dup.length)modal('S07','Possible duplicate',()=>para('Check the meeting and role before choosing. Records are never merged automatically.')+dup.map(z=>wrap(avatar(z)+title(z.name,[z.role,z.place,z.city,z.email,z.phone].filter(Boolean).join(' · '))+ic('ChevronRight'),()=>{closeAll();next?next(z.id):profile(z.id)})).join('')+actionsRow(btn('Cancel',pop),cta('Keep both',finish)))
  else finish()
  }
- modal('S07',id?'Edit person':'Add person',()=>(live?'':hint('Use invented details only. This prototype has no telephone or email integration.'))+input('name','Full name',p.name,'required maxlength="120"')+grid(input('role','Role',p.role,'maxlength="160"'),input('org','Organisation',p.org,'maxlength="160"'))+grid(input('city','City',p.city,'maxlength="80"'),select('tie','Relationship',ties.map((x,i)=>[i,x]),p.tie??1))+input('place','How you met',p.place,'maxlength="160"')+grid(input('email','Email',p.email,'type="email" maxlength="254" autocomplete="off"'),input('phone','Phone with country code',p.phone,'type="tel" maxlength="26" autocomplete="off"'))+(live?'':grid(input('website','Website',p.website,'maxlength="240" inputmode="url"'),input('address','Business address',p.address,'maxlength="240"')))+(!id?textArea('detail','One detail (optional, private)', '','maxlength="2000"')+basisSelect():hint('This correction will retire affected call plans and their drafts.'))+actionsRow(btn('Cancel',back),cta('Save person',save,'Check')),baseActions())
+ modal('S07',id?'Edit person':'Add person',()=>(live?'':hint('Use invented details only. This prototype has no telephone or email integration.'))+input('name','Full name',p.name,'required maxlength="120"')+grid(input('role','Role',p.role,'maxlength="160"'),input('org','Organisation',p.org,'maxlength="160"'))+grid(input('city','City',p.city,'maxlength="80"'),select('tie','Relationship',ties.map((x,i)=>[i,x]),p.tie??1))+input('place','How you met',p.place,'maxlength="160"')+grid(input('email','Email',p.email,'type="email" maxlength="254" autocomplete="off"'),input('phone','Phone with country code',p.phone,'type="tel" maxlength="26" autocomplete="off"'))+(live&&!BUILD.scan?'':grid(input('website','Website',p.website,'maxlength="240" inputmode="url"'),input('address','Business address',p.address,'maxlength="240"')))+(!id?textArea('detail','One detail (optional, private)', '','maxlength="2000"')+basisSelect():hint('This correction will retire affected call plans and their drafts.'))+actionsRow(btn('Cancel',back),cta('Save person',save,'Check')),baseActions())
 }
 function profile(id){
  let p=person(id);if(!p)return toast('Contact unavailable.')
@@ -1210,7 +1219,7 @@ function profile(id){
  }
  modal('S08','Contact',()=>{
  let fs=db.facts.filter(f=>f.pid===id),ls=db.links.filter(l=>l.via===id||l.target===id),ts=db.tasks.filter(t=>t.pid===id&&t.status==='Open'),ev=db.events.filter(e=>e.pid===id)
- return between(phead(p),iconBtn('Edit person',()=>personEdit(id),'Pencil'))+row(tag(p.state,active(p)?'good':'warm'),tag(ties[p.tie]),tag(ago(last(id))+' · last exchange'))+para([p.place,p.email,p.phone,p.website,p.address].filter(Boolean).join(' · ')||'No meeting details yet.')+(active(p)?row(cta('Quick capture',()=>capture(id),'Plus'),btn('Type a note',()=>voiceNote(id),'FileText'),btn('We talked today',()=>ask('Record an exchange?','Use this only for a conversation that took place today.','Record conversation',()=>{if(db.events.some(e=>e.pid===id&&e.kind==='Spoke'&&e.date===day()&&e.summary==='Conversation recorded'))return problem('Already recorded today.');record(id,'Spoke','Conversation recorded');commit('Conversation recorded');refreshPage('Last exchange updated')}),'MessageCircle'),linkBtn('Ask about',()=>beginBrief(fs.find(usable)?.tags[0]?'Who could help with '+fs.find(usable).tags[0]+'?':'','','',id),'Search')):hint('Review privately. No new calls or introductions.'))+
+ return between(phead(p),iconBtn('Edit person',()=>personEdit(id),'Pencil'))+row(tag(p.state,active(p)?'good':'warm'),tag(ties[p.tie]),tag(ago(last(id))+' · last exchange'),FROM[p.entrySource]?tag(FROM[p.entrySource],'','ScanLine'):'')+para([p.place,p.email,p.phone,p.website,p.address].filter(Boolean).join(' · ')||'No meeting details yet.')+(active(p)?row(cta('Quick capture',()=>capture(id),'Plus'),btn('Type a note',()=>voiceNote(id),'FileText'),btn('We talked today',()=>ask('Record an exchange?','Use this only for a conversation that took place today.','Record conversation',()=>{if(db.events.some(e=>e.pid===id&&e.kind==='Spoke'&&e.date===day()&&e.summary==='Conversation recorded'))return problem('Already recorded today.');record(id,'Spoke','Conversation recorded');commit('Conversation recorded');refreshPage('Last exchange updated')}),'MessageCircle'),linkBtn('Ask about',()=>beginBrief(fs.find(usable)?.tags[0]?'Who could help with '+fs.find(usable).tags[0]+'?':'','','',id),'Search')):hint('Review privately. No new calls or introductions.'))+
  meetingList(p)+block('Evidence and notes',row(btn('Add detail',()=>factEdit(id),'Plus')),fs.map(factBox).join('')||para('Save a specific experience, skill or offer to make this person discoverable.'))+
  block('Relationships',linkBtn('Add relationship',()=>linkEdit(id),'Plus'),ls.map(l=>menuRow(linkPhrase(l),fmt(l.date,true)+' · '+l.source,'Link2',()=>linkEdit(id,l.id))).join('')||para('No explicit links.'))+
  block('Open commitments',ts.map(t=>taskRow(t,true)).join('')||para('No open commitments.'))+
@@ -1809,7 +1818,8 @@ function chosenInput(){
 
 
 function scanEntry(){
- return wrap('<i>'+ic('FileText',20)+'</i>'+title('Type a note','Write it as you would say it, then review.')+ic('ChevronRight'),()=>voiceNote(),'vQuick vBar')+wrap('<i>'+ic('Clipboard',20)+'</i>'+title('Paste a message','Review a single message you choose.')+ic('ChevronRight'),()=>voiceNote('',null,'',true),'vQuick vBar')
+ return wrap('<i>'+ic('FileText',20)+'</i>'+title('Type a note','Write it as you would say it, then review.')+ic('ChevronRight'),()=>voiceNote(),'vQuick vBar')+wrap('<i>'+ic('Clipboard',20)+'</i>'+title('Paste a message','Review a single message you choose.')+ic('ChevronRight'),()=>voiceNote('',null,'',true),'vQuick vBar')+
+  (BUILD.scan?`<div class="cw-invite">${wrap(miniCard()+title('Scan business card','Review the details and add how you met.')+ic('ChevronRight'),()=>scanCard('phone'),'cw-invite-main')}<div class="cw-invite-links">${linkBtn('Choose photo',()=>scanCard('file'),'Image')}${live?'':linkBtn('Try sample card',()=>scanCard('sample'),'FlaskConical')+linkBtn('Try blurred card',()=>scanCard('blurred'),'Contrast')}</div></div>`:'')
 }
 function newSurface(w,h){
  let c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h))
@@ -1895,8 +1905,8 @@ function photoEditor(entry={}){
   catch{working=false;update();problem('Unable to prepare this image. Try a smaller JPG or PNG.')}
  }
  return {
-  html:()=>`<section class="cw-photo">${between('<h3>Meeting selfie</h3>',tag('Optional','lav'))}${para('Ask first. Only use a staged photo with consenting adults or the sample.','meta')}${photoInputs('self',true)}<div id="cwPhoto" class="cw-stack">${body()}</div></section>`,
-  bind(){root=$('#cwPhoto')
+  html:()=>!BUILD.selfie?'':`<section class="cw-photo">${between('<h3>Meeting selfie</h3>',tag('Optional','lav'))}${para('Ask first. Only use a staged photo with consenting adults or the sample.','meta')}${photoInputs('self',true)}<div id="cwPhoto" class="cw-stack">${body()}</div></section>`,
+  bind(){root=$('#cwPhoto');if(!root)return
    for(let kind of ['File','Take'])$('#self'+kind).onchange=async e=>{
     let file=e.target.files?.[0];e.target.value='';if(!file)return
     let n=++number;working=true;update()
@@ -1908,13 +1918,16 @@ function photoEditor(entry={}){
   clear(){number++;photo='';sample=false;working=false;root=null}
  }
 }
+// The reader's engine and its English data are two files of this site. They are fetched the first time a card is
+// read and kept for the sitting. The card picture goes only to the worker on this device.
+let readerFiles=null
+function readerParts(){return readerFiles??=Promise.all([READER.core,READER.eng].map(async f=>{let r=await fetch('/'+f);if(!r.ok)throw Error('reader');return r.arrayBuffer()})).catch(e=>{readerFiles=null;throw e})}
 function startCardReader(canvas,sparse,notify){
  let handle,worker,finish,settled=false
  let promise=new Promise(resolve=>finish=value=>{if(settled)return;settled=true;clearTimeout(handle);worker?.terminate();resolve(value)})
  handle=setTimeout(()=>finish({failed:true}),35000)
  try{
-  const script=$('#cwReader').textContent,url=URL.createObjectURL(new Blob([script],{type:'text/javascript'}))
-  try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+  worker=new Worker('/'+READER.worker)
   worker.onerror=e=>{e.preventDefault();finish({failed:true})}
   worker.onmessage=e=>e.data.progress!==undefined?notify(e.data.progress):finish(e.data)
   let w=canvas.width,h=canvas.height,ocr=newSurface(w,h),ctx=ocr.getContext('2d')
@@ -1924,7 +1937,8 @@ function startCardReader(canvas,sparse,notify){
    if(settled)return
    try{
     let photo=await file.arrayBuffer()
-    if(!settled)worker.postMessage({wasm:$('#cwWasm').textContent,english:$('#cwEng').textContent,photo,sparse},[photo])
+    let [wasm,english]=await readerParts()
+    if(!settled)worker.postMessage({wasm,english,photo,sparse},[photo])
    }catch{finish({failed:true})}
   },'image/png')
  }catch{finish({failed:true})}
@@ -1937,6 +1951,7 @@ function meetingsFor(pid){
 const placeFor=p=>p.place||meetingsFor(p.id)[0]?.event||''
 const meetingTerms=p=>meetingsFor(p.id).flatMap(e=>[e.event,e.venue,e.note,fmt(e.date,true)]).join(' ')
 function localInfo(){
+ if(live)return '' // signed in, records are kept by the service, not by this browser
  return para(practice?'Practice clears on refresh or exit. Use the test account to keep an example in this browser.':'Only this browser keeps the test record. Other people who use it may be able to read it.','meta')
 }
 function savePrivateChange(label,update,after){
@@ -1969,12 +1984,12 @@ function keepMeeting(pid,v,photo,mid=''){
 }
 function meetingList(p){
  let moments=meetingsFor(p.id),prior=db.events.some(e=>e.pid===p.id&&e.kind==='Met'&&!e.memory&&e.date<=moments[0]?.date)
- let action=()=>meetingEdit(p.id)
- if(!moments.length)return BUILD.selfie&&active(p)?wrap(tile('Camera','lav')+title('Add meeting selfie','Save a photo, the event and a private note.')+ic('ChevronRight'),action,'rowbtn menu cw-add'):''
- return `<section class="block cw-meetings">${between('<h3>How you met</h3>','')}${moments.map((e,i)=>`<article class="cw-memory">${between(tag((i?'Met again':prior?'Meeting':'First meeting')+' · '+fmt(e.date,true),'lav','CalendarDays'),'')}${BUILD.selfie&&e.photo?wrap(`<img src="${esc(e.photo)}" alt="Open meeting selfie"><span>${ic('Maximize2',16)}${e.photoSample?'Sample selfie':'View selfie'}</span>`,()=>modal('S08','Meeting selfie',()=>`<img class="cw-large" src="${esc(e.photo)}" alt="Meeting selfie with ${esc(p.name)}">`+title(p.name,[e.event,e.venue,fmt(e.date,true)].filter(Boolean).join(' · '))+row(btn('Done',pop),linkBtn('Remove selfie',()=>removeMemory(p.id,e.id,true),'Trash2')),{wide:true}),'cw-view') :''}${title(e.event||'Met in person',e.venue)}${e.note?para(e.note,'cw-note'):''}${between(tag('Private','','LockKeyhole'),e.photo?linkBtn('Remove selfie',()=>removeMemory(p.id,e.id,true),'Trash2'):'')}</article>`).join('')}</section>`
+ let action=()=>meetingEdit(p.id),can=BUILD.meetings&&active(p)
+ if(!moments.length)return can?wrap(tile(BUILD.selfie?'Camera':'CalendarDays','lav')+title(BUILD.selfie?'Add meeting selfie':'Add how you met',BUILD.selfie?'Save a photo, the event and a private note.':'Save the event, the place and a private note.')+ic('ChevronRight'),action,'rowbtn menu cw-add'):''
+ return `<section class="block cw-meetings">${between('<h3>How you met</h3>',can?linkBtn('Add meeting',action,'Plus'):'')}${moments.map((e,i)=>`<article class="cw-memory">${between(tag((i?'Met again':prior?'Meeting':'First meeting')+' · '+fmt(e.date,true),'lav','CalendarDays'),can?iconBtn('Edit meeting',()=>meetingEdit(p.id,e.id),'Pencil'):'')}${BUILD.selfie&&e.photo?wrap(`<img src="${esc(e.photo)}" alt="Open meeting selfie"><span>${ic('Maximize2',16)}${e.photoSample?'Sample selfie':'View selfie'}</span>`,()=>modal('S08','Meeting selfie',()=>`<img class="cw-large" src="${esc(e.photo)}" alt="Meeting selfie with ${esc(p.name)}">`+title(p.name,[e.event,e.venue,fmt(e.date,true)].filter(Boolean).join(' · '))+row(btn('Done',pop),linkBtn('Remove selfie',()=>removeMemory(p.id,e.id,true),'Trash2')),{wide:true}),'cw-view') :''}${title(e.event||'Met in person',e.venue)}${e.note?para(e.note,'cw-note'):''}${between(tag('Private','','LockKeyhole'),!BUILD.selfie||!can?'':e.photo?linkBtn('Remove selfie',()=>removeMemory(p.id,e.id,true),'Trash2'):linkBtn('Add selfie',()=>meetingEdit(p.id,e.id,true),'Camera'))}</article>`).join('')}</section>`
 }
 function removeMemory(id,mid,onlyPhoto){
- ask(onlyPhoto?'Remove selfie?':'Delete meeting?',onlyPhoto?'The date, place and your note will stay with this contact.':'The photo, date and meeting note will be removed. The contact and separate promises will stay.',onlyPhoto?'Remove selfie':'Delete meeting',()=>{
+ ask(onlyPhoto?'Remove selfie?':'Delete meeting?',onlyPhoto?'The date, place and your note will stay with this contact.':live?'The date, the place and your meeting note will be deleted. The contact and separate follow-ups will stay. This cannot be undone. A backup copy can exist for up to seven days, then it is gone too.':'The photo, date and meeting note will be removed. The contact and separate promises will stay.',onlyPhoto?'Remove selfie':'Delete meeting',()=>{
   pop()
   savePrivateChange(onlyPhoto?'Selfie removed':'Meeting removed',()=>{
    let e=db.events.find(t=>t.id===mid&&t.pid===id&&t.memory)
@@ -1982,11 +1997,17 @@ function removeMemory(id,mid,onlyPhoto){
    if(onlyPhoto){delete e.photo;delete e.photoSample}
    else db.events=db.events.filter(t=>t.id!==mid)
    return id
-  },pid=>{profile(pid);toast(onlyPhoto?'Selfie removed':'Meeting deleted')})
+  },pid=>{
+   profile(pid)
+   // Signed in, the receipt is the service's own; it is known when the action runs for real after the save.
+   let receipt=live&&!onlyPhoto&&guard?.phase==='replay'&&guard.receipts?.[0]
+   if(receipt)return modal('S30','Deleted',()=>hint('Receipt '+receipt+' · Meeting deleted. A backup copy can exist for up to seven days, then it is gone too.','good','Check')+btn('Done',pop))
+   toast(onlyPhoto?'Selfie removed':'Meeting deleted')
+  })
  },true)
 }
 function meetingEdit(id,mid='',focusPhoto=false){
- if(!BUILD.selfie)return toast('Meeting photos arrive in a later release.')
+ if(!BUILD.meetings)return toast('Meetings arrive in a later release.')
  let p=person(id),e=mid?db.events.find(z=>z.pid===id&&z.id===mid&&z.memory):{}
  if(!p||!e||!mid&&!active(p))return toast('This contact is unavailable.')
  let photo=photoEditor(e),before
@@ -1998,7 +2019,7 @@ function meetingEdit(id,mid='',focusPhoto=false){
    keepMeeting(id,v,photo.value(),mid);return id
   },pid=>{profile(pid);toast(mid?'Meeting updated':'Meeting saved')})
  }
- modal('S23',mid?'Edit meeting':'Add meeting',()=>phead(p)+meetingFields(photo,e)+localInfo()+actionsRow(btn('Cancel',back),cta('Save meeting',save,'Check'))+(mid?linkBtn('Delete meeting',()=>removeMemory(id,mid,false),'Trash2'):''),{captureSheet:true,after(){photo.bind();before=JSON.stringify(vals());if(focusPhoto)$('#cwPhoto').scrollIntoView({block:'center'})},guard:()=>photo.changed()||JSON.stringify(vals())!==before,cleanup:photo.clear})
+ modal('S23',mid?'Edit meeting':'Add how you met',()=>phead(p)+meetingFields(photo,e)+localInfo()+actionsRow(btn('Cancel',back),cta('Save meeting',save,'Check'))+(mid?linkBtn('Delete meeting',()=>removeMemory(id,mid,false),'Trash2'):''),{captureSheet:true,after(){photo.bind();before=JSON.stringify(vals());if(focusPhoto)$('#cwPhoto')?.scrollIntoView({block:'center'})},guard:()=>photo.changed()||JSON.stringify(vals())!==before,cleanup:photo.clear})
 }
 function reviewDupe(draft,candidates,save){
  function use(p){
@@ -2124,7 +2145,7 @@ function scanCard(action=''){
   else voiceNote('',ctx)
  }
  function renderOffer(){
-  $('#cwVoice',draft).innerHTML=wrap('<i>'+ic('Mic2')+'</i>'+title(review?'Edit meeting note':'Add a voice note',review?'Check the offer and promise before saving.':'Say what they offered and what you promised.'),annotate,'vQuick vBar')+
+  $('#cwVoice',draft).innerHTML=wrap('<i>'+ic('Mic2')+'</i>'+title(review?'Edit meeting note':live?'Add a note':'Add a voice note',review?'Check the offer and promise before saving.':live?'Write what they offered and what you promised.':'Say what they offered and what you promised.'),annotate,'vQuick vBar')+
    (review?box(para(review.offer||'Review the fields below.','ink'),row(tag(review.match?'Matching · '+review.topic:'Private only','lav'),linkBtn('Clear offer',()=>{review=null;renderOffer()},'Trash2'))):'')
  }
 
@@ -2165,8 +2186,8 @@ function scanCard(action=''){
  }
  function controls(){
   if(!source){
-   holder.innerHTML=`<div class="cw-start">${miniCard()}<h3>Scan a business card</h3>${para('Hold the phone level and fill the frame. CueWho will read the card here on your device.')}</div>`
-   buttons.innerHTML=`<div class="cw-camera-actions">${cta('Open camera',camera,'Camera')}${btn('Choose photo',()=>pickPhoto('card','File'),'Image')}</div>`+row(linkBtn('Try sample card',sample,'FlaskConical'),linkBtn('Try blurred card',sampleBlur,'Contrast'),linkBtn('Paste text',()=>paste(),'Clipboard'),draft.hidden?linkBtn('Enter manually',manual,'Pencil'):'')+para('Use a fictional card for this demo. CueWho discards the card image when you leave the draft.','meta')
+   holder.innerHTML=`<div class="cw-start">${miniCard()}<h3>Scan a business card</h3>${para(live?'Hold the phone level and fill the frame. CueWho reads the card on this device and discards the picture when you leave this screen. Nothing is sent until you confirm the details.':'Hold the phone level and fill the frame. CueWho will read the card here on your device.')}</div>`
+   buttons.innerHTML=`<div class="cw-camera-actions">${cta('Open camera',camera,'Camera')}${btn('Choose photo',()=>pickPhoto('card','File'),'Image')}</div>`+row(live?'':linkBtn('Try sample card',sample,'FlaskConical'),live?'':linkBtn('Try blurred card',sampleBlur,'Contrast'),linkBtn('Paste text',()=>paste(),'Clipboard'),draft.hidden?linkBtn('Enter manually',manual,'Pencil'):'')+(live?'':para('Use a fictional card for this demo. CueWho discards the card image when you leave the draft.','meta'))
   }else{
    buttons.innerHTML=`<div class="cw-choices">${linkBtn('Retake',camera,'Camera')}${linkBtn('Choose photo',()=>pickPhoto('card','File'),'Image')}${linkBtn('Rotate',()=>{angle=(angle+1)%4;read(layout)},'RotateCw')}${linkBtn('Trim & sharpen',adjust,'Crop')}</div>${trim||sharpness?para('Trim '+Math.round(trim*100)+'% · Sharpen '+sharpness+'%','meta'):''}`
   }
@@ -2283,7 +2304,7 @@ function scanCard(action=''){
    target.scrollIntoView({block:'start'})
    if(to==='photo')$('button',target)?.focus({preventScroll:true});else val('event',draft).focus({preventScroll:true})
   }
-  raw.innerHTML=`<div class="cw-skip">${linkBtn('Add voice note',annotate,'Mic2')}${linkBtn('Add meeting details',()=>jump('event'),'CalendarDays')}${linkBtn('Add selfie',()=>jump('photo'),'Camera')}</div><details class="cw-printed"><summary>Text read from the card</summary><pre>${esc(text)}</pre>${linkBtn('Edit recognised text',paste,'Pencil')}${para('CueWho keeps only the confirmed fields. The card image and scanned text are discarded.','meta')}</details>`
+  raw.innerHTML=`<div class="cw-skip">${linkBtn(live?'Add a note':'Add voice note',annotate,live?'FileText':'Mic2')}${linkBtn('Add meeting details',()=>jump('event'),'CalendarDays')}${BUILD.selfie?linkBtn('Add selfie',()=>jump('photo'),'Camera'):''}</div><details class="cw-printed"><summary>Text read from the card</summary><pre>${esc(text)}</pre>${linkBtn('Edit recognised text',paste,'Pencil')}${para('CueWho keeps only the confirmed fields. The card image and scanned text are discarded.','meta')}</details>`
   let alt=''
   for(let [k,items] of [['phone',result.phones],['email',result.emails]])if(items.length>1)alt+=title('Choose '+(k==='phone'?'a phone number':'an email'))+row(...items.slice(0,5).map(s=>btn(s,()=>{let f=val(k);f.value=s;f.removeAttribute('data-filled');f.focus()},'Check','chip')))
   choicesBox.hidden=!alt;choicesBox.innerHTML=alt
