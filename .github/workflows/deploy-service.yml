@@ -22,4 +22,5 @@ jobs:
         with:
           version: latest
       # supabase/config.toml already sets verify_jwt = false for this function; the flag says it again in plain sight.
-      - run: supabase functions deploy api --project-ref qfzptzointccxkdfodcs --no-verify-jwt
+      # --yes: the CLI asks for confirmation and a workflow run cannot answer (first run, 23 Dec 2026, stopped there and changed nothing).
+      - run: supabase functions deploy api --project-ref qfzptzointccxkdfodcs --no-verify-jwt --yes
