@@ -42,17 +42,24 @@ const QUESTION = { ready: 'Ready', stale: 'Out of date', empty: 'No one found' }
  * Everything, as sheets a person can read: people by name, stored codes in the screens' words, times in Lagos time.
  * @returns {Array<{name: string, widths: number[], rows: string[][]}>}
  */
+const CAME = { typed: 'Typed', card: 'Business card', phone: 'Phone contact', file: 'Connections file' }
 export function sheetsOf(data) {
   const people = data.people ?? [], who = new Map(people.map(p => [p.id, text(p.displayName)])), name = id => who.get(id) ?? ''
   const projects = data.projects ?? [], project = id => text(projects.find(p => p.id === id)?.title)
   const questions = data.questions ?? []
   const sheets = [
-    { name: 'People', widths: [24, 22, 20, 14, 22, 28, 18, 22, 16, 14, 17],
-      rows: [['Name', 'Organisation', 'Role', 'City', 'Where you met', 'Email', 'Phone', 'How you know them', 'Closeness', 'Status', 'Added'],
-        ...people.map(p => [p.displayName, p.organisation, p.roleTitle, p.city, p.metAt, p.email, p.phoneE164, p.relationship, TIES[p.tie] ?? '', named('state', p.state), lagos(p.createdAt)].map(text))] },
+    { name: 'People', widths: [24, 22, 20, 14, 22, 28, 18, 22, 16, 14, 17, 24, 30, 16],
+      rows: [['Name', 'Organisation', 'Role', 'City', 'Where you met', 'Email', 'Phone', 'How you know them', 'Closeness', 'Status', 'Added', 'Website', 'Work address', 'Came from'],
+        ...people.map(p => [p.displayName, p.organisation, p.roleTitle, p.city, p.metAt, p.email, p.phoneE164, p.relationship, TIES[p.tie] ?? '', named('state', p.state), lagos(p.createdAt), p.website, p.workAddress, CAME[p.source] ?? 'Typed'].map(text))] },
     { name: 'Notes', widths: [24, 14, 60, 12, 24, 16, 12, 10],
       rows: [['Person', 'Type', 'Note', 'Date', 'Tags', 'Source', 'Used for matching', 'Disputed'],
         ...(data.details ?? []).map(f => [name(f.personId), named('fact', f.kind), text(f.body), text(f.observedOn), (f.tags ?? []).join('; '), cap(text(f.sourceKind)), yes(f.searchable), yes(f.disputed)])] },
+    // How you met: every `met` line. One from before release 2A has no event, place or note of its own: what was written shows as the event.
+    { name: 'Meetings', widths: [24, 12, 34, 28, 60],
+      rows: [['Person', 'Date', 'Event or occasion', 'Where', 'Your note'], ...(data.history ?? []).filter(e => e.kind === 'met').map(e => {
+        const m = e.meeting
+        return [name(e.personId), lagos(e.happenedAt).slice(0, 10), text(m ? m.event : e.summary === 'Met in person' ? '' : e.summary), text(m?.venue), text(m?.note)]
+      })] },
     { name: 'Follow-ups', widths: [24, 14, 20, 50, 12, 10, 30, 22, 20, 17],
       rows: [['Person', 'Who owes it', 'Type', 'What', 'Due', 'Status', 'Outcome', 'Project', 'Tags', 'Added'],
         ...(data.followUps ?? []).map(t => [name(t.personId), t.direction === 'mine' ? 'You owe them' : 'They owe you', named('task', t.action), text(t.summary), text(t.dueOn), named('status', t.status), text(t.outcome), project(t.projectId), (t.tags ?? []).join('; '), lagos(t.createdAt)])] },
