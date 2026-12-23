@@ -52,9 +52,9 @@ test('the account setting does not survive its transaction', async () => {
   const r = await t.owner.query<{ v: string | null }>(`select current_setting('cue.account_id', true) v`)
   expect(r[0].v ?? '').toBe('')
 })
-test('tables outside release 1A are not reachable', async () => {
-  await expect(t.db.tx(A, s => s.query('select id from requests'))).rejects.toThrow(/permission denied/)
-  await expect(t.db.tx(A, s => s.query('select id from audit'))).rejects.toThrow(/permission denied/)
+test('tables no release uses yet are not reachable', async () => {
+  for (const name of ['sessions', 'introductions', 'audit', 'metrics'])
+    await expect(t.db.tx(A, s => s.query(`select id from ${name}`)), name).rejects.toThrow(/permission denied/)
 })
 test('nothing can be deleted in release 1A', async () => {
   await expect(t.db.tx(A, s => s.query('delete from accounts'))).rejects.toThrow(/permission denied/)
