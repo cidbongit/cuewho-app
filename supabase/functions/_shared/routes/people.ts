@@ -9,6 +9,7 @@ import { DAY, TS, edit, id, list, sent, type Sets } from './util.ts'
 export const PERSON = `id, version::int as version, display_name as "displayName", coalesce(organisation,'') as organisation,
   coalesce(role_title,'') as "roleTitle", coalesce(city,'') as city, coalesce(email,'') as email, coalesce(phone_e164,'') as "phoneE164",
   coalesce(relationship,'') as relationship, tie::int as tie, coalesce(met_at,'') as "metAt", notice_ref as "noticeRef", state,
+  coalesce(website,'') as website, coalesce(work_address,'') as "workAddress", source,
   ${TS('created_at')} as "createdAt", ${TS('updated_at')} as "updatedAt"`
 export const FACT = `id, version::int as version, person_id as "personId", kind, body, source_kind as "sourceKind", coalesce(source_ref,'') as "sourceRef",
   provenance, ${DAY('observed_on')} as "observedOn", tags, searchable, disputed, ${TS('created_at')} as "createdAt"`
@@ -18,9 +19,12 @@ export const TASK = `id, version::int as version, person_id as "personId", proje
   direction, action, summary, tags, ${DAY('due_on')} as "dueOn",
   ${DAY('snoozed_until')} as "snoozedUntil", status, coalesce(outcome,'') as outcome, ${TS('closed_at')} as "closedAt", ${TS('created_at')} as "createdAt"`
 export const EVENT = `id, version::int as version, person_id as "personId", task_id as "taskId", request_id as "requestId", kind, ${TS('happened_at')} as "happenedAt",
-  coalesce(summary,'') as summary, reference_id as "referenceId", ${TS('created_at')} as "createdAt"`
+  coalesce(summary,'') as summary, reference_id as "referenceId", ${TS('created_at')} as "createdAt",
+  (select jsonb_build_object('event', coalesce(m.event,''), 'venue', coalesce(m.venue,''), 'note', coalesce(m.note,'')) from meetings m where m.id = events.id) as meeting`
 
 const STATES = ['active', 'archived', 'blocked'] as const
+/** How a person first came in. Set when they are created and never changed. */
+export const SOURCES = ['typed', 'card', 'phone', 'file'] as const
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/, PHONE = /^\+[1-9]\d{6,14}$/
 
 /** Validated columns for a person, from only the keys that were sent. */
@@ -31,6 +35,13 @@ export function personColumns(body: Record<string, unknown>, creating: boolean):
   if (creating || sent(body, 'noticeRef')) c.notice_ref = ['', text(body.noticeRef, 'How you know them', LIMITS.short, true)]
   opt('organisation', 'organisation', 'Organisation'); opt('roleTitle', 'role_title', 'Role'); opt('city', 'city', 'City')
   opt('relationship', 'relationship', 'Relationship'); opt('metAt', 'met_at', 'Where you met')
+  opt('workAddress', 'work_address', 'Work address')
+  if (sent(body, 'website')) { // shown as text, never as a link; anything that is not a web address is still refused
+    const v = text(body.website, 'Website', LIMITS.short)
+    if (/^\s*(?:javascript|data|file|vbscript):/i.test(v) || /\s/.test(v)) throw field('Enter a website such as example.org, or leave it empty.')
+    c.website = ['', v || null]
+  }
+  if (creating && sent(body, 'source')) c.source = ['', oneOf(body.source, 'where this person came from', SOURCES)]
   if (sent(body, 'email')) { const v = text(body.email, 'Email', LIMITS.short); if (v && !EMAIL.test(v)) throw field('Check the email address.'); c.email = ['', v.toLowerCase() || null] }
   if (sent(body, 'phoneE164')) { // a phone number is a long run of digits by nature, so it is checked by its own shape, not by the free-text rules
     const v = body.phoneE164 == null ? '' : typeof body.phoneE164 === 'string' ? body.phoneE164.trim() : '?'

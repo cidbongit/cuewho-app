@@ -57,17 +57,19 @@ const CASES: Record<string, { plain?: () => Probe; probes?: (ids: Ids) => Probe[
     .concat(['order', 'omit'].map(key => ({ path: '/requests/' + own.request, version: -1, body: { [key]: [i.person] } })))
     .concat(['saved', 'prepared', 'ratings', 'drafts'].map(key => ({ path: '/requests/' + own.request, version: -1, body: { [key]: { [i.person]: key === 'drafts' ? { whatsapp: { body: 'hi' } } : key === 'ratings' ? 'relevant' : true } } }))) },
   'export.read': { probes: i => [{ path: '/export/' + i.ticket }] },
-  'erase.record': { probes: i => (['person', 'fact', 'link', 'task', 'project', 'request'] as const).map(kind => ({ body: { kind, id: i[kind] } })) },
+  'erase.record': { probes: i => [...(['person', 'fact', 'link', 'task', 'project', 'request'] as const).map(kind => ({ body: { kind, id: i[kind] } })), { body: { kind: 'meeting', id: i.event } }] },
+  'meetings.create': { probes: i => [{ body: { personId: i.person, metOn: TODAY, note: 'planted' } }] },
+  'meetings.edit': { probes: i => [1, 2].map(version => ({ path: '/meetings/' + i.event, version, body: { note: 'planted' } })) },
 }
 
-const TABLES = ['accounts', 'people', 'facts', 'links', 'tasks', 'events', 'projects', 'requests', 'needs', 'recommendations', 'citations', 'drafts', 'feedback']
+const TABLES = ['accounts', 'people', 'facts', 'links', 'tasks', 'events', 'projects', 'requests', 'needs', 'recommendations', 'citations', 'drafts', 'feedback', 'meetings']
 const digest = async (acc: string) => Object.fromEntries(await Promise.all(TABLES.map(async t =>
   [t, (await k.owner.query(`select count(*)::int n, coalesce(md5(string_agg(md5(r::text), '' order by r.id)), '') h from cue.${t} r where ${t === 'accounts' ? 'id' : 'owner_id'} = $1`, [acc]))[0]])))
 const first = async (acc: string, table: string) => (await k.owner.query(`select id from cue.${table} where owner_id = $1 order by created_at, id limit 1`, [acc]))[0].id as string
 const idsOf = async (acc: string, who: 'A' | 'B', seed: any): Promise<Ids> => {
   const request = (await k.call(who, 'POST', '/requests', { body: bodyFor(seed.core, 'Who can advise on mentoring, EV charging and safeguarding?') })).json.data.id
   const ticket = (await k.call(who, 'POST', '/export')).json.data.ticket
-  return { person: await first(acc, 'people'), fact: await first(acc, 'facts'), link: await first(acc, 'links'), task: await first(acc, 'tasks'), event: await first(acc, 'events'), project: await first(acc, 'projects'), request, ticket }
+  return { person: await first(acc, 'people'), fact: await first(acc, 'facts'), link: await first(acc, 'links'), task: await first(acc, 'tasks'), event: (await k.owner.query(`select id from cue.events where owner_id = $1 order by (kind = 'met') desc, created_at, id limit 1`, [acc]))[0].id as string, project: await first(acc, 'projects'), request, ticket }
 }
 const send = async (as: string | null, r: (typeof routes)[number], p: Probe) => {
   let version = p.version

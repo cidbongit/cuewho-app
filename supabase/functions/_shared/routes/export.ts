@@ -11,7 +11,7 @@ import { fresh } from './util.ts'
 
 const PER_HOUR = 3, TICKET_MS = 120_000
 const README = 'Your CueWho records. people: who you know. details: what you noted about them, including private notes. routes: who can introduce whom. '
-  + 'followUps: promises you owe or are owed. history: what happened and when. projects and questions: what you asked, the shortlists, your drafts and your review answers. '
+  + 'followUps: promises you owe or are owed. history: what happened and when; a line with a meeting carries its event, place and private note. projects and questions: what you asked, the shortlists, your drafts and your review answers. '
   + 'A question whose status is stale is out of date: something it rested on has changed. Its drafts are included here although the screens no longer show them. '
   + 'Times are UTC; days are days in Lagos. This file was built when you asked for it and CueWho keeps no copy of it.'
 
