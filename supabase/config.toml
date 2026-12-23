@@ -1,0 +1,3 @@
+# CueWho service. The function checks the sign-in token itself (through Supabase Auth), so every refusal has one shape.
+[functions.api]
+verify_jwt = false
