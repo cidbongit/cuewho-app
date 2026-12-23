@@ -69,3 +69,15 @@ test('a ticket needs a recent sign-in, and no more than three are given in an ho
   expect(typeof await ticket('B')).toBe('string') // the limit is each member's own
   k.setNow(new Date(k.now().getTime() + 61 * 60_000)); expect(typeof await ticket()).toBe('string')
 })
+
+// Acceptance case A12: a download asked for before a deletion must not carry what was deleted.
+test('a ticket issued before a deletion gives the records as they are when it is used: the deleted person, their notes and the draft written to them are not in it', async () => {
+  k.setNow(new Date(k.now().getTime() + 2 * 3_600_000)) // clear of the hourly limit used by the tests above
+  const r0 = (await k.call('A', 'GET', '/requests/' + rid)).json.data, first = r0.cards.find((c: any) => c.slot === 1).personId
+  const t = await ticket(); expect(t).toMatch(/^[0-9a-f-]{36}$/)
+  expect((await k.call('A', 'POST', '/erase', { body: { kind: 'person', id: first } })).status).toBe(200)
+  const d = (await redeem('A', t as string)).json.data, text = JSON.stringify(d)
+  expect(d.people.some((p: any) => p.id === first)).toBe(false); expect(d.details.some((f: any) => f.personId === first)).toBe(false)
+  expect(text).not.toContain(first); expect(text).not.toContain('A-ONLY draft') // the draft addressed to them went with their card
+  expect(d.questions.find((q: any) => q.id === rid).status).toBe('stale')
+})

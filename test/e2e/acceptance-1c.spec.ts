@@ -1,6 +1,7 @@
-// The acceptance cases release 1B left part-run, run signed in: A06 (same question twice), A07 (map view, keyboard,
-// second device), A08 with E18 (drafts, copy, clipboard refused; nothing is recorded as sent).
+// Acceptance cases run signed in for release 1C: A02 (nothing from practice reaches an account), A04 (a disputed detail),
+// A06 (same question twice), A07 (map view, keyboard, second device), A08 with E18 (drafts, copy, clipboard refused).
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 const A = '00000000-0000-4000-8000-0000000000a1'
 const QUESTION = 'Who can advise on mentoring, EV charging and safeguarding?'
 const open = async (page: Page, session = 's1') => { await page.goto(`/?as=${A}&session=${session}`); await expect(page.locator('#app nav')).toBeVisible() }
@@ -88,4 +89,40 @@ test('A08 and E18 save, prepare, edit both drafts and copy: the text is kept, an
   expect((await list(request, '/tasks')).map(t => [t.id, t.status]).sort()).toEqual(before.tasks)
   const stored = (await (await request.get('/api/v1/requests/' + (await list(request, '/requests'))[0].id, { headers: { authorization: `Bearer test:${A}:s1` } })).json()).data
   expect(stored.cards.filter((c: any) => c.saved).length).toBe(1)
+})
+
+const B = '00000000-0000-4000-8000-0000000000b1'
+test('A02 nothing from practice reaches a member’s account: after practising, a fresh account has no people, and its export has none', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: /practice/i }).click(); await expect(page.locator('#app nav')).toBeVisible()
+  await tab(page, 'My network'); await expect(main(page)).toContainText('Tunde Afolayan') // the practice network is on screen
+  await page.locator('#platCapture').click(); await panel(page).locator('select[name=pid]').selectOption({ index: 2 })
+  await panel(page).locator('textarea[name=summary]').fill('Practice promise that must stay in practice'); await panel(page).getByRole('button', { name: 'Save capture' }).click()
+  await page.goto('/?as=' + B); await expect(page.locator('#app nav')).toBeVisible()
+  await tab(page, 'My network'); await expect(main(page)).not.toContainText('Tunde Afolayan'); await expect(main(page)).toContainText(/0 people|No people|Add the first/i)
+  await tab(page, 'Follow-ups'); await expect(main(page)).not.toContainText('Practice promise')
+  await page.getByRole('button', { name: 'Profile and settings' }).click(); await panel(page).getByRole('button', { name: /Profile and preferences/ }).click()
+  const [d] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('button', { name: 'Export everything' }).click()])
+  const data = JSON.parse(readFileSync(await d.path(), 'utf8'))
+  expect([data.people, data.details, data.followUps, data.history, data.questions]).toEqual([[], [], [], [], []])
+})
+
+test('A04 disputing the only detail behind a call: the shortlist reads out of date, its draft is unavailable, the promise stays in Follow-ups, and a private note never appears in results', async ({ page }) => {
+  await open(page); await ask(page)
+  await expect(main(page)).not.toContainText('Ask which day works best') // Tunde's private note is not shown on his card
+  await calls(page).nth(1).getByRole('button', { name: 'View call brief' }).click(); await panel(page).getByRole('button', { name: 'WhatsApp' }).click()
+  await panel(page).locator('textarea[name=body]').fill('Hi Chidi, could we talk on Friday?'); await panel(page).getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.locator('#toast')).toContainText(/saved/i)
+  for (let i = 0; i < 4 && await panel(page).isVisible(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150) }
+  await tab(page, 'My network'); await main(page).getByText('Chidi Okeke').first().click()
+  await panel(page).locator('.box', { hasText: /charging/i }).first().getByRole('button', { name: 'Dispute' }).click()
+  await expect(page.locator('#dialogTitle')).toHaveText('Dispute this detail?'); await panel(page).getByRole('button', { name: 'Dispute', exact: true }).last().click()
+  await expect(page.locator('#toast')).toContainText('Evidence changed'); await expect(panel(page)).toBeHidden()
+  await main(page).getByText('Chidi Okeke').first().click(); await expect(panel(page).locator('.box', { hasText: /charging/i }).first()).toContainText('Disputed')
+  for (let i = 0; i < 4 && await panel(page).isVisible(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150) }
+  await tab(page, 'Discover'); await main(page).locator('.history').first().click()
+  await expect(main(page)).toContainText('Evidence changed'); await expect(main(page).getByRole('button', { name: 'Review and rerun' })).toBeVisible()
+  await tab(page, 'Saved'); await expect(main(page)).not.toContainText('Hi Chidi, could we talk on Friday?')
+  await tab(page, 'Follow-ups'); await expect(main(page)).toContainText('Share the depot charging schedule')
+  // asked again, Chidi no longer qualifies on that detail
+  await ask(page); expect(await names(page)).not.toContain('Chidi Okeke')
 })
