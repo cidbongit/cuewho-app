@@ -1,0 +1,23 @@
+// Test harness: an in-process PostgreSQL 17 with every migration applied.
+import { PGlite } from '@electric-sql/pglite'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Db, Sql } from '../../supabase/functions/_shared/types.ts'
+
+export type TestDb = { owner: Sql; db: Db; close(): Promise<void> }
+const DIR = 'supabase/migrations'
+
+export async function freshDb(): Promise<TestDb> {
+  const pg = new PGlite()
+  for (const f of readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()) await pg.exec(readFileSync(join(DIR, f), 'utf8'))
+  const owner: Sql = { query: async (text, params) => (await pg.query(text, params as any[])).rows as any[] }
+  const hasRole = (await owner.query(`select 1 from pg_roles where rolname='cue_service'`)).length > 0
+  const db: Db = {
+    tx: (accountId, fn) => pg.transaction(async tx => {
+      if (hasRole) await tx.exec('SET LOCAL ROLE cue_service')
+      await tx.query(`select set_config('cue.account_id', $1, true)`, [accountId ?? ''])
+      return fn({ query: async (text, params) => (await tx.query(text, params as any[])).rows as any[] })
+    }) as Promise<any>,
+  }
+  return { owner, db, close: () => pg.close() }
+}

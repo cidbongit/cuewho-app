@@ -1,0 +1,21 @@
+{
+  "name": "cuewho-app",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "vitest run",
+    "build": "node tools/build.mjs",
+    "dev": "node --experimental-strip-types tools/dev-server.ts",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.0",
+    "@playwright/test": "^1.49.0",
+    "@supabase/supabase-js": "^2.47.0",
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.8"
+  }
+}
