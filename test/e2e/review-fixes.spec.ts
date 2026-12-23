@@ -1,0 +1,90 @@
+// Cases the independent review of release 1A found. Each failed before its fix.
+import { test, expect, type Page } from '@playwright/test'
+const A = '00000000-0000-4000-8000-0000000000a1'
+const FELIX = 'felix@example.test', FELIX_ID = '00000000-0000-4000-8000-0000000000f1', CHRISTIANA = 'christiana@example.test'
+const panel = (page: Page) => page.locator('#panel')
+const tab = (page: Page, name: string) => page.locator('#app nav').getByRole('button', { name: new RegExp('^' + name) }).first().click()
+async function codeSignIn(page: Page, email: string, name: string) {
+  await panel(page).locator('input[name=email]').fill(email); await panel(page).getByRole('button', { name: 'Email me a code' }).click()
+  await panel(page).locator('input[name=code]').fill('000000'); await panel(page).getByRole('button', { name: 'Sign in' }).click()
+  await expect(panel(page).locator('input[name=code]')).toHaveCount(0)
+  const accept = panel(page).getByRole('button', { name: 'Accept and continue' })
+  await expect(accept.or(page.locator('#app nav:not(dialog[open] ~ *)'))).toBeVisible(); await page.waitForTimeout(400)
+  if (await accept.isVisible()) { await panel(page).locator('input[name=name]').fill(name); await panel(page).locator('input[name=adult]').check(); await accept.click() }
+  await expect(page.locator('#app nav')).toBeVisible()
+}
+async function startCapture(page: Page, name: string, summary: string) {
+  await page.locator('#platCapture').click()
+  await panel(page).locator('select[name=pid]').selectOption('new'); await panel(page).locator('input[name=name]').fill(name); await panel(page).locator('input[name=basis]').check()
+  await panel(page).locator('textarea[name=summary]').fill(summary); await panel(page).locator('select[name=side]').selectOption('I owe them')
+}
+test.beforeEach(async ({ request }) => { await request.get('/__reset') })
+
+test('a different member signing in on the "sign in again" panel never sees or inherits the first member’s screen', async ({ page, request }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Sign in' }).click(); await codeSignIn(page, FELIX, 'Felix')
+  await startCapture(page, 'Felix Only Contact', 'Felix private promise'); await panel(page).getByRole('button', { name: 'Save capture' }).click()
+  await expect(page.locator('#dialogTitle')).toHaveText('Commitment'); await page.keyboard.press('Escape')
+  await startCapture(page, 'Second Felix Contact', 'Typed but not yet saved')
+  await request.get('/__revoke?who=' + FELIX_ID + ':*')
+  await panel(page).getByRole('button', { name: 'Save capture' }).click()
+  await expect(page.locator('#dialogTitle')).toHaveText('Sign in again')
+  await codeSignIn(page, CHRISTIANA, 'Christiana')
+  await expect(panel(page).locator('textarea[name=summary]')).toHaveCount(0) // Felix's open form is gone
+  await tab(page, 'My network'); await expect(page.locator('#main')).not.toContainText('Felix Only Contact'); await expect(page.locator('#main')).not.toContainText('Second Felix Contact')
+  await tab(page, 'Follow-ups'); await expect(page.locator('#main')).not.toContainText('Felix private promise'); await expect(page.locator('#main')).not.toContainText('Typed but not yet saved')
+  const token = await page.evaluate(() => JSON.parse(localStorage.getItem('sb-dev-auth-token')!).token)
+  const hers = await (await request.get('/api/v1/people', { headers: { authorization: 'Bearer ' + token } })).json()
+  expect(hers.data.items).toEqual([])
+})
+
+test('signed-in screens carry no demo wording, simulated controls or held-back features', async ({ page }) => {
+  await page.goto('/?as=' + A); await expect(page.locator('#app nav')).toBeVisible()
+  const demo = /Fictional|Saved in this browser|Test account|invented|Try practice|simulat/i
+  await expect(page.locator('#personalLayer').getByText(demo)).toHaveCount(0)
+  await tab(page, 'My network'); await expect(page.locator('#personalLayer').getByText(demo)).toHaveCount(0)
+  await page.locator('#main').getByRole('button', { name: 'Add person' }).first().click()
+  await expect(panel(page).locator('input[name=website]')).toHaveCount(0); await expect(panel(page).locator('input[name=address]')).toHaveCount(0)
+  await expect(panel(page).getByText(demo)).toHaveCount(0)
+  await panel(page).locator('input[name=name]').fill('Tunde Bakare'); await panel(page).locator('input[name=basis]').check(); await panel(page).getByRole('button', { name: 'Save person' }).click()
+  await expect(panel(page).getByRole('button', { name: 'Add detail' })).toBeVisible()
+  await expect(panel(page).getByText(/selfie|photo/i)).toHaveCount(0)
+  await panel(page).getByRole('button', { name: 'Add detail' }).click()
+  await expect(panel(page).locator('select[name=proof]')).toHaveCount(0); await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await page.locator('#platUser').click(); await expect(panel(page).getByText(/Try practice|Privacy centre|Review guide/)).toHaveCount(0)
+  await panel(page).getByText('Privacy notice').click()
+  await expect(panel(page)).toContainText('London'); await expect(panel(page)).toContainText('Only you can see')
+  await expect(panel(page).getByText(/in this browser|card|voice|prototype/i)).toHaveCount(0)
+  await page.keyboard.press('Escape'); await panel(page).getByText('Profile and preferences').click()
+  await expect(page.locator('#main').getByText(/Delete account|Clear data|Export|Privacy centre|Try practice|Reset practice/)).toHaveCount(0)
+})
+
+test('Escape while a save is in flight does nothing, and the save lands once', async ({ page }) => {
+  await page.goto('/?as=' + A); await expect(page.locator('#app nav')).toBeVisible()
+  const posts: string[] = []; page.on('request', r => { if (r.method() === 'POST') posts.push(new URL(r.url()).pathname) })
+  await page.route('**/api/v1/capture', async route => { await new Promise(r => setTimeout(r, 900)); await route.continue() })
+  await startCapture(page, 'Slow Save', 'Arrives after a pause'); await panel(page).getByRole('button', { name: 'Save capture' }).click()
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await expect(panel(page).getByText(/Discard/)).toHaveCount(0)
+  await expect(page.locator('#dialogTitle')).toHaveText('Commitment'); await expect(panel(page)).toContainText('Arrives after a pause')
+  expect(posts).toEqual(['/api/v1/capture'])
+})
+
+test('a sign-out that does not reach the service is not reported as done', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Sign in' }).click(); await codeSignIn(page, FELIX, 'Felix')
+  await page.route('**/__auth/signout', route => route.abort())
+  await page.locator('#platUser').click(); await panel(page).getByText('Security', { exact: true }).click()
+  await panel(page).getByRole('button', { name: 'Sign out everywhere' }).click(); await panel(page).getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.locator('#personalLayer')).toContainText('Could not sign out')
+  await expect(page.getByRole('button', { name: 'Practice with invented people' })).toHaveCount(0) // still signed in
+  expect(await page.evaluate(() => !!localStorage.getItem('sb-dev-auth-token'))).toBe(true)
+})
+
+test('a phone number with a country code, typed in the person form, is saved', async ({ page, request }) => {
+  await page.goto('/?as=' + A); await expect(page.locator('#app nav')).toBeVisible(); await tab(page, 'My network')
+  await page.locator('#main').getByRole('button', { name: 'Add person' }).first().click()
+  await panel(page).locator('input[name=name]').fill('Phone Holder'); await panel(page).locator('input[name=phone]').fill('+234 803 000 0000')
+  await panel(page).locator('input[name=basis]').check(); await panel(page).getByRole('button', { name: 'Save person' }).click()
+  await expect(panel(page).getByRole('button', { name: 'Add detail' })).toBeVisible()
+  const got = await (await request.get('/api/v1/people', { headers: { authorization: `Bearer test:${A}:s1` } })).json()
+  expect(got.data.items.map((p: any) => p.phoneE164)).toEqual(['+2348030000000'])
+})

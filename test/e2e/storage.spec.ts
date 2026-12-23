@@ -9,7 +9,7 @@ test('nothing private is left in the browser after saving', async ({ page, reque
   await page.locator('#panel select[name=pid]').selectOption('new'); await page.locator('#panel input[name=name]').fill('Zainab Secret')
   await page.locator('#panel input[name=basis]').check(); await page.locator('#panel textarea[name=summary]').fill('Send the confidential term sheet')
   await page.locator('#panel select[name=side]').selectOption('I owe them'); await page.locator('#panel').getByRole('button', { name: 'Save capture' }).click()
-  await expect(page.locator('#panel')).toContainText('I owe them')
+  await expect(page.locator('#dialogTitle')).toHaveText('Commitment')
   const kept = await page.evaluate(async () => ({
     local: Object.keys(localStorage).filter(k => !/^sb-.*-auth-token$/.test(k)), session: JSON.stringify({ ...sessionStorage }),
     dbs: (await indexedDB.databases()).map(d => d.name), caches: await caches.keys() }))

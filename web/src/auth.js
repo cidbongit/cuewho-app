@@ -15,7 +15,8 @@ export function createAuth() {
     async signedIn() { return !!(await client.auth.getSession()).data.session },
     async token() { return (await client.auth.getSession()).data.session?.access_token ?? '' },
     async refresh() { const { data, error } = await client.auth.refreshSession(); return !error && !!data.session },
-    async signOut(everywhere) { await client.auth.signOut({ scope: everywhere ? 'global' : 'local' }).catch(() => {}) },
+    /** Throws if the service could not be told, so the screen never claims a sign-out that did not happen. */
+    async signOut(everywhere) { const { error } = await client.auth.signOut({ scope: everywhere ? 'global' : 'local' }); if (error) throw new Error('Could not sign out.') },
     async forget() { await client.auth.signOut({ scope: 'local' }).catch(() => {}) },
     set ended(fn) { ended = fn }, get ended() { return ended },
   }

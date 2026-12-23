@@ -15,7 +15,7 @@ export function createAuth() {
     async signedIn() { return !!read() },
     async token() { return read()?.token ?? '' },
     async refresh() { const s = read(); if (!s) return false; const res = await post('/__auth/refresh', s); return res.ok },
-    async signOut(everywhere) { const s = read(); if (s) await post('/__auth/signout', { ...s, everywhere }).catch(() => {}); localStorage.removeItem(KEY) },
+    async signOut(everywhere) { const s = read(); if (s) { const res = await post('/__auth/signout', { ...s, everywhere }); if (!res.ok) throw new Error('Could not sign out.') } localStorage.removeItem(KEY) },
     forget() { localStorage.removeItem(KEY) },
     set ended(fn) { ended = fn }, get ended() { return ended },
   }

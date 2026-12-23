@@ -3,7 +3,7 @@ import { sensitive } from '../../supabase/functions/_shared/rules/restricted.ts'
 export function personal(document, platformAccount, hooks) {
 const {BUILD,SIGNED_IN}=hooks.stage
 // Release 1A. live: signed in, with records kept by the service. guard: the save in progress (see dispatch).
-let live=false,guard=null,saving=false,lastSource='typed'
+let live=false,liveId='',guard=null,saving=false,lastSource='typed'
 const SAVE={},LOCAL_ONLY=new Set(['Due prompt shown','Advanced simulation date'])
 // Shared classification for explicit funding, review and introduction requests.
 function briefIntent(raw){
@@ -521,7 +521,7 @@ function draw(){let n=$('#toast');if(n&&n.parentElement!==document.body)document
  document.body.classList.add('dialog');panel.scrollTop=0;$('#dialogTitle').focus({preventScroll:true})
  opts.after?.()
 }
-function leave(fn){if(fn===closeAll&&stack.at(-1)?.opts.nested)fn=pop;if(stack.at(-1)?.opts.backOnly)return pop();let guard=stack.at(-1)?.opts.guard;if(guard&&guard()){ask('Discard unsaved changes?','This edit has not been saved. You can keep editing or discard it.','Discard changes',()=>{stack.pop();fn()},true,'Keep editing');return}fn()}
+function leave(fn){if(saving)return;if(fn===closeAll&&stack.at(-1)?.opts.nested)fn=pop;if(stack.at(-1)?.opts.backOnly)return pop();let guard=stack.at(-1)?.opts.guard;if(guard&&guard()){ask('Discard unsaved changes?','This edit has not been saved. You can keep editing or discard it.','Discard changes',()=>{stack.pop();fn()},true,'Keep editing');return}fn()}
 function pop(){const removed=stack.pop();removed?.opts.cleanup?.();draw();if(removed?.opts.cleanup)cleanSheetActions()}
 function cleanSheetActions(){let live=new Set($$('[data-go],[data-change],[data-input]').flatMap(e=>Object.values(e.dataset)));for(let x of stack)for(let p of x.preserve||[])for(let a of [p,...$$('[data-go],[data-change],[data-input]',p)])for(let k of Object.values(a.dataset))live.add(k);for(let k of actions.keys())if(!live.has(k))actions.delete(k)}
 function back(){leave(pop)}
@@ -567,8 +567,8 @@ function paint(){
  platformAccount('<span class="user">'+esc(who)+'</span>',()=>{if(verifySession())profileMenu()},'Profile and settings')
  document.title=navTitle+' · CueWho Personal'
  app.innerHTML=`<header><div class="limit bar"><nav>${navHtml}</nav><div class="end"></div></div></header>
- <main class="limit" id="main" tabindex="-1"><div class="tools"><div class="row">${tag(practice?'Practice mode':'Test account','lav','FlaskConical')}<span class="meta">${practice?'Fictional contacts · Resets on refresh':storeOK?'Fictional data · Saved in this browser':'Temporary storage only'}</span></div><div class="row">${linkBtn('Review guide',guide,'BookOpen')}${practice?btn('Reset',resetSample,'RotateCcw','link subtle reset'):''}${btn(practice?'Try sign-in':'Settings',practice?()=>enterGate():()=>nav('settings'),practice?'LogIn':'Settings','link subtle sign')}</div></div>${offset?hint('Demo clock · '+fmt(day(),true)+' · '+offset+' days ahead. Use Review guide to change time.','','Clock'):''}${main}</main>
- <footer class="limit">${linkBtn('Privacy & help',notice,'ShieldCheck')}<span>Remember who matters. Follow through. · Fictional data only</span>${linkBtn('Settings',()=>nav('settings'),'Settings')}</footer>`
+ <main class="limit" id="main" tabindex="-1"><div class="tools"><div class="row">${tag(practice?'Practice mode':live?'Signed in':'Test account','lav',practice?'FlaskConical':'LockKeyhole')}<span class="meta">${practice?'Fictional contacts · Resets on refresh':live?'Private to you · Kept by CueWho':'Temporary storage only'}</span></div><div class="row">${live?'':linkBtn('Review guide',guide,'BookOpen')}${practice?btn('Reset',resetSample,'RotateCcw','link subtle reset'):''}${btn(practice?'Try sign-in':'Settings',practice?()=>enterGate():()=>nav('settings'),practice?'LogIn':'Settings','link subtle sign')}</div></div>${offset?hint('Demo clock · '+fmt(day(),true)+' · '+offset+' days ahead. Use Review guide to change time.','','Clock'):''}${main}</main>
+ <footer class="limit">${linkBtn('Privacy & help',notice,'ShieldCheck')}<span>${live?'You already know who to call.':'Remember who matters. Follow through. · Fictional data only'}</span>${linkBtn('Settings',()=>nav('settings'),'Settings')}</footer>`
  if(area==='discover'&&!live)bindBrief()
  if(area==='network')bindNetwork()
  if(area==='tasks')bindTasks()
@@ -691,7 +691,7 @@ function voiceNote(pid='',card=null,proj='',pasted=false){
  function hide(){if(document.hidden||!areaNode?.isConnected)cancel()}
  function close(){closed=true;cancel();document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',cancel);if(field)field.value=''}
  modal('S23',pasted?'Paste one message':'Type a note',()=>`<div class="vPanel" id="vInput">
- <div class="vIntro"><div class="vWave" aria-hidden="true">${[9,20,28,13,35,20,10].map((v,i)=>'<i style="height:'+v+'px;animation-delay:'+i*.11+'s"></i>').join('')}</div>${title('What should CueWho remember?',pasted?'Paste one fictional message. Check who made each promise. CueWho never opens the conversation.':card?'Add context to the card you just received.':pid?'Record an update about '+person(pid).name+'.':'Write who you met, what they offered and what you promised.')}</div>
+ <div class="vIntro"><div class="vWave" aria-hidden="true">${[9,20,28,13,35,20,10].map((v,i)=>'<i style="height:'+v+'px;animation-delay:'+i*.11+'s"></i>').join('')}</div>${title('What should CueWho remember?',pasted?(live?'Paste one message you chose. Check who made each promise. CueWho never opens the conversation.':'Paste one fictional message. Check who made each promise. CueWho never opens the conversation.'):card?'Add context to the card you just received.':pid?'Record an update about '+person(pid).name+'.':'Write who you met, what they offered and what you promised.')}</div>
  <div class="vPanel" hidden><div class="vControls">${select('engine','Speech processing',[['device','On this device'],['provider','Browser service']],'device')}${select('voiceLang','Spoken language',[['en-NG','English · Nigeria'],['en-GB','English · UK'],['en-US','English · US']],'en-NG')}</div>
  <div id="vPrivacy">${para('Use fictional details. On-device speech requires a supported browser and language pack. CueWho saves no audio.','meta')}</div>
  <div id="vRemote" hidden>${check('allowProvider','I agree to use my browser’s speech service for this take. It may send audio to its provider. Use invented details only.')}</div>
@@ -802,7 +802,7 @@ function captureResult(id,x){
 
 
 function profileMenu(){
- modal('','Your workspace',()=>row(`<span class="user">${esc(db.user.name.split(' ').map(x=>x[0]).slice(0,2).join(''))}</span>`,title(db.user.name,practice?'Fictional practice profile':'Signed in'))+hint(practice?'Practice is disposable. Reloading or leaving clears all sample changes.':'Your records are kept by CueWho, not in this browser. Only you can see them.')+menuRow('Profile and preferences','Time zone, accessibility and reminders','Settings2',()=>nav('settings'))+(live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Review activity, exports and deletion','ShieldCheck',privacy))+menuRow('Security',live?'Sign out here or on every device':'Sessions and simulated verification','LockKeyhole',security)+(live?'':menuRow('Review guide','Explore all 12 journeys and try edge cases','BookOpen',guide))+(practice?menuRow('Try sign-in','Start empty or reopen a test account','LogIn',()=>enterGate()):menuRow('Sign out','End this browser session','LogOut',signOut))+(practice?btn('Reset practice',resetSample,'RotateCcw'):btn('Try practice',()=>switchPractice(),'FlaskConical')))
+ modal('','Your workspace',()=>row(`<span class="user">${esc(db.user.name.split(' ').map(x=>x[0]).slice(0,2).join(''))}</span>`,title(db.user.name,practice?'Fictional practice profile':'Signed in'))+hint(practice?'Practice is disposable. Reloading or leaving clears all sample changes.':'Your records are kept by CueWho, not in this browser. Only you can see them.')+menuRow('Profile and preferences','Time zone, accessibility and reminders','Settings2',()=>nav('settings'))+(live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Review activity, exports and deletion','ShieldCheck',privacy))+menuRow('Security',live?'Sign out here or on every device':'Sessions and simulated verification','LockKeyhole',security)+(live?'':menuRow('Review guide','Explore all 12 journeys and try edge cases','BookOpen',guide))+(practice?menuRow('Try sign-in','Start empty or reopen a test account','LogIn',()=>enterGate()):menuRow('Sign out','End this browser session','LogOut',signOut))+(practice?btn('Reset practice',resetSample,'RotateCcw'):live?'':btn('Try practice',()=>switchPractice(),'FlaskConical')))
 }
 const menuRow=(label,sub,icon,fn,tail='')=>wrap(tile(icon)+title(label,sub)+tail+ic('ChevronRight'),'function'===typeof fn?fn:()=>{},'rowbtn menu')
 function routePage(h,s,main){return `<div class="pagehead">${between('<div><h1>'+esc(h)+'</h1>'+para(s)+'</div>',main||'')}</div>`}
@@ -1107,7 +1107,7 @@ function personEdit(id='',next,prefill={}){
  if(dup.length)modal('S07','Possible duplicate',()=>para('Check the meeting and role before choosing. Records are never merged automatically.')+dup.map(z=>wrap(avatar(z)+title(z.name,[z.role,z.place,z.city,z.email,z.phone].filter(Boolean).join(' · '))+ic('ChevronRight'),()=>{closeAll();next?next(z.id):profile(z.id)})).join('')+actionsRow(btn('Cancel',pop),cta('Keep both',finish)))
  else finish()
  }
- modal('S07',id?'Edit person':'Add person',()=>hint('Use invented details only. This prototype has no telephone or email integration.')+input('name','Full name',p.name,'required maxlength="120"')+grid(input('role','Role',p.role,'maxlength="160"'),input('org','Organisation',p.org,'maxlength="160"'))+grid(input('city','City',p.city,'maxlength="80"'),select('tie','Relationship',ties.map((x,i)=>[i,x]),p.tie??1))+input('place','How you met',p.place,'maxlength="160"')+grid(input('email','Email',p.email,'type="email" maxlength="254" autocomplete="off"'),input('phone','Phone with country code',p.phone,'type="tel" maxlength="26" autocomplete="off"'))+grid(input('website','Website',p.website,'maxlength="240" inputmode="url"'),input('address','Business address',p.address,'maxlength="240"'))+(!id?textArea('detail','One detail (optional, private)', '','maxlength="2000"')+basisSelect():hint('This correction will retire affected call plans and their drafts.'))+actionsRow(btn('Cancel',back),cta('Save person',save,'Check')),baseActions())
+ modal('S07',id?'Edit person':'Add person',()=>(live?'':hint('Use invented details only. This prototype has no telephone or email integration.'))+input('name','Full name',p.name,'required maxlength="120"')+grid(input('role','Role',p.role,'maxlength="160"'),input('org','Organisation',p.org,'maxlength="160"'))+grid(input('city','City',p.city,'maxlength="80"'),select('tie','Relationship',ties.map((x,i)=>[i,x]),p.tie??1))+input('place','How you met',p.place,'maxlength="160"')+grid(input('email','Email',p.email,'type="email" maxlength="254" autocomplete="off"'),input('phone','Phone with country code',p.phone,'type="tel" maxlength="26" autocomplete="off"'))+(live?'':grid(input('website','Website',p.website,'maxlength="240" inputmode="url"'),input('address','Business address',p.address,'maxlength="240"')))+(!id?textArea('detail','One detail (optional, private)', '','maxlength="2000"')+basisSelect():hint('This correction will retire affected call plans and their drafts.'))+actionsRow(btn('Cancel',back),cta('Save person',save,'Check')),baseActions())
 }
 function profile(id){
  let p=person(id);if(!p)return toast('Contact unavailable.')
@@ -1142,7 +1142,7 @@ function factEdit(pid,id=''){
  if(id){invalidate(k=>k.refs.some(([fid])=>fid===id));Object.assign(f,v,{disputed:false,version:f.version+1,template:null})}else addFact(pid,v.body,v)
  commit('Evidence saved');closeAll();paint();profile(pid);toast(v.match?'Detail saved · Rerun a question to use it':'Private detail saved')
  }
- modal('S09',id?'Edit detail':'Add detail',()=>phead(person(pid))+select('kind','Kind',['Skill','Experience','Interest','Role','Offer','Private note'],f.kind)+textArea('body','What was actually said?',f.body,'maxlength="2000" required')+grid(input('source','Source',f.source,'maxlength="100" required'),dateInput('date','Observation date',f.date,'max="'+day()+'"'))+input('ref','Reference or HTTPS link',f.ref,'maxlength="480"')+select('proof','Source status',['Entered','Confirmed','Linked'],f.proof)+input('tags','Topics, separated by commas',f.tags.join(', '),'list="topiclist" maxlength="300" placeholder="Mentoring, EV charging"')+datalist()+check('match','Use this detail and approved topics for matching',f.match)+hint('Choose Confirmed only after checking the claim. Linked requires a source address. Use Confirmed funding only with explicit authority in a confirmed Role or Offer. Private notes and undated facts cannot qualify. No URL is visited.')+(f.disputed?para('Saving a correction will remove the disputed flag.'): '')+actionsRow(btn('Cancel',back),cta('Save detail',save,'Check')),baseActions(()=>{let toggle=()=>{let b=val('kind').value==='Private note';val('match').disabled=b;if(b)val('match').checked=false};val('kind').onchange=toggle;toggle()}))
+ modal('S09',id?'Edit detail':'Add detail',()=>phead(person(pid))+select('kind','Kind',['Skill','Experience','Interest','Role','Offer','Private note'],f.kind)+textArea('body','What was actually said?',f.body,'maxlength="2000" required')+grid(input('source','Source',f.source,'maxlength="100" required'),dateInput('date','Observation date',f.date,'max="'+day()+'"'))+input('ref','Reference or HTTPS link',f.ref,'maxlength="480"')+(live?'':select('proof','Source status',['Entered','Confirmed','Linked'],f.proof))+input('tags','Topics, separated by commas',f.tags.join(', '),'list="topiclist" maxlength="300" placeholder="Mentoring, EV charging"')+datalist()+check('match','Use this detail and approved topics for matching',f.match)+hint('Choose Confirmed only after checking the claim. Linked requires a source address. Use Confirmed funding only with explicit authority in a confirmed Role or Offer. Private notes and undated facts cannot qualify. No URL is visited.')+(f.disputed?para('Saving a correction will remove the disputed flag.'): '')+actionsRow(btn('Cancel',back),cta('Save detail',save,'Check')),baseActions(()=>{let toggle=()=>{let b=val('kind').value==='Private note';val('match').disabled=b;if(b)val('match').checked=false};val('kind').onchange=toggle;toggle()}))
 }
 function linkPhrase(l){
  let a=person(l.via)?.name||'First person',b=person(l.target)?.name||'Second person'
@@ -1282,13 +1282,14 @@ function freshScope(){
 }
 function resetSample(){ask('Reset practice?','The original fictional people, examples and promises will return. Review notes are kept until refresh.','Reset practice',()=>{closeAll();freshScope();practice=true;seed();nav('discover');toast('Original practice data restored')},true)}
 function switchPractice(next){
- function go(){closeAll();if(session&&account){delete account.sessions[session];writeLocal(account);tabKey(null)}session=null;account=null;freshScope();practice=true;seed();nav('discover');if(typeof next==='function')next()}
+ if(live)return toast('Sign out first to use practice.')
+ function go(){closeAll();session=null;account=null;live=false;liveId='';freshScope();practice=true;seed();nav('discover');if(typeof next==='function')next()}
  if(session)return ask('Enter practice?','Your fictional account stays in this browser. Its data and sessions are separate from temporary practice.','Enter practice',go)
  go()
 }
 function lock(msg=''){
  say('');$('#toast').textContent='';$('#toast').classList.remove('show')
- closeAll();tabKey(null);account=null;session=null;practice=false;live=false;db=empty({name:''});freshScope();expiredReason=msg;area='gate';paint();window.scrollTo(0,0)
+ closeAll();tabKey(null);account=null;session=null;practice=false;live=false;liveId='';db=empty({name:''});freshScope();expiredReason=msg;area='gate';paint();window.scrollTo(0,0)
 }
 function enterGate(){
  if(!practice)return security()
@@ -1307,7 +1308,11 @@ function signIn(resume=false){
   modal('S02','Enter your code',()=>hint('If this address is invited, a code is on its way.')+para('Enter the six digits from the email. The code lasts ten minutes.')+input('code','Six-digit code','','inputmode="numeric" maxlength="6" required autocomplete="one-time-code"')+actionsRow(btn('Use another address',pop),cta('Sign in',async()=>{
    if(!valid())return
    try{await hooks.auth.verifyCode(email,vals().code.trim())}catch(e){return problem(e.message)}
-   if(resume){stack.pop();pop();return toast('Signed in. Your text is still here.')}
+   if(resume){
+    let a=null;try{a=await hooks.store.account()}catch{}
+    if(!a||a.id!==liveId){lock('');return enter()} // a different member: clear the screen and start again as them
+    stack.pop();pop();return toast('Signed in. Your text is still here.')
+   }
    await enter()
   },'LockKeyholeOpen')))
  }
@@ -1368,7 +1373,7 @@ function setup(newUser=false){
  },'Check')),baseActions())
 }
 function signOut(all=false){
- ask(all?'Sign out everywhere?':'Sign out here?',all?'This ends CueWho on every phone and computer you are signed in on. Anything not yet saved is lost.':'Your records stay safe in CueWho. Anything not yet saved is lost.','Sign out',async()=>{await hooks.auth.signOut(all);lock('Signed out.')})
+ ask(all?'Sign out everywhere?':'Sign out here?',all?'This ends CueWho on every phone and computer you are signed in on. Anything not yet saved is lost.':'Your records stay safe in CueWho. Anything not yet saved is lost.','Sign out',async()=>{try{await hooks.auth.signOut(all)}catch{pop();return toast('Could not sign out. Check your connection and try again.')}lock('Signed out.')})
 }
 function security(){
  if(live){visit('S03');return modal('S03','Security and sessions',()=>hint('You are signed in with an emailed code. Signing out everywhere ends CueWho on every phone and computer.')+row(btn('Sign out here',()=>signOut(),'LogOut'),btn('Sign out everywhere',()=>signOut(true),'LockKeyhole')))}
@@ -1377,12 +1382,14 @@ function security(){
 }
 function settingsPage(){
  visit('S27')
- return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}</section><section class="paper stack">${menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)}${menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)}${menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
+ return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut')):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
 }
 function notice(){
+ if(live)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice founder-test-2026-12',para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. Whoever administers that database could technically reach it; in this test that is Felix Alaita.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct any record, and archive or block a person. Deleting single records and your whole account arrives in a later release. Until then, ask Felix and the records will be removed from the database for you.'))+actionsRow(btn('Done',pop)))
  modal('S28','Privacy and support',()=>block('Private prototype · Notice 1.1',para('Use invented details only. Practice is held in this tab until reload or exit. A separate test account stores fictional content in this browser until you erase it. Anyone with access to the browser may be able to read it.'),para('Scan a fictional card or use a staged photo with consent. Recognition happens on this device. CueWho discards the card image and raw text. Meeting photos stay with the contact and are excluded from exports, matching and message drafts. The phone may keep its own copy. Remove a photo from the meeting or delete the contact to remove its photos here.'),para('Voice capture starts only when you choose it. On-device mode needs local recognition. A separate browser service may send audio to its provider if you opt in. Keyboard dictation follows your device settings. CueWho keeps no audio or raw transcript. Confirmed fields follow your selected mode.'),para('No real invitations, messages, analytics or support requests are sent. This demo never reads an address book or inbox. Copies and downloaded files remain outside CueWho.'))+block('In the proposed service',para('An adult member controls their own network. Access requests, corrections and deletion need identity checks. Support would see redacted diagnostics. No real records are accepted here.'))+block('Raise a concern',select('kind','Request type',['Correction','Removal','Information request','Product support'])+input('ref','Test reference (optional)','','maxlength="50" placeholder="Fictional reference only"')+btn('Preview request',()=>{let v=vals();if(risky(v.ref))return problem('Use a fictional reference only.');modal('S28','Support preview',()=>para(v.kind+' · '+(v.ref||'No reference'),'ink')+hint('Simulation only. No message was sent and no account lookup was made. The service would verify the requester privately.')+btn('Done',pop))},'Eye')))
 }
 function privacy(){
+ if(live)return notice()
  modal('S28','Privacy centre',()=>hint(practice?'Practice is disposable. Use the separate test account to try portable export and full account deletion.':'Your fictional account is local to this browser. No backup, production authorisation or remote service is active.')+row(tag(db.people.length+(db.people.length===1?' person':' people')),tag(db.runs.length+(db.runs.length===1?' brief':' briefs')),tag(db.tasks.length+(db.tasks.length===1?' task':' tasks')))+menuRow('Notice and contact rights','Version 1.1 · '+(db.user.notice?fmt(db.user.notice,true):'Practice only'),'ShieldCheck',notice)+menuRow('Activity history',practice?'Practice analytics are off':'Recent access and account changes','History',()=>modal('S28','Activity history',()=>db.audit.map(e=>para(e.action+' · '+new Date(e.time).toLocaleString())).join('')||para('No recorded account activity.')))+menuRow('Export my data',practice?'Available in the test account':'One-use JSON download','Download',exportStatus)+
  (practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):block('Danger zone',para('Only this fictional test account is affected.'),row(btn('Clear data',()=>erase('clear'),'Trash2'),btn('Delete account',()=>erase('account'),'Trash2','btn danger')))))
 }
@@ -1780,7 +1787,7 @@ function keepMeeting(pid,v,photo,mid=''){
 function meetingList(p){
  let moments=meetingsFor(p.id),prior=db.events.some(e=>e.pid===p.id&&e.kind==='Met'&&!e.memory&&e.date<=moments[0]?.date)
  let action=()=>meetingEdit(p.id)
- if(!moments.length)return active(p)?wrap(tile('Camera','lav')+title('Add meeting selfie','Save a photo, the event and a private note.')+ic('ChevronRight'),action,'rowbtn menu cw-add'):''
+ if(!moments.length)return BUILD.selfie&&active(p)?wrap(tile('Camera','lav')+title('Add meeting selfie','Save a photo, the event and a private note.')+ic('ChevronRight'),action,'rowbtn menu cw-add'):''
  return `<section class="block cw-meetings">${between('<h3>How you met</h3>','')}${moments.map((e,i)=>`<article class="cw-memory">${between(tag((i?'Met again':prior?'Meeting':'First meeting')+' · '+fmt(e.date,true),'lav','CalendarDays'),'')}${BUILD.selfie&&e.photo?wrap(`<img src="${esc(e.photo)}" alt="Open meeting selfie"><span>${ic('Maximize2',16)}${e.photoSample?'Sample selfie':'View selfie'}</span>`,()=>modal('S08','Meeting selfie',()=>`<img class="cw-large" src="${esc(e.photo)}" alt="Meeting selfie with ${esc(p.name)}">`+title(p.name,[e.event,e.venue,fmt(e.date,true)].filter(Boolean).join(' · '))+row(btn('Done',pop),linkBtn('Remove selfie',()=>removeMemory(p.id,e.id,true),'Trash2')),{wide:true}),'cw-view') :''}${title(e.event||'Met in person',e.venue)}${e.note?para(e.note,'cw-note'):''}${between(tag('Private','','LockKeyhole'),e.photo?linkBtn('Remove selfie',()=>removeMemory(p.id,e.id,true),'Trash2'):'')}</article>`).join('')}</section>`
 }
 function removeMemory(id,mid,onlyPhoto){
@@ -1796,6 +1803,7 @@ function removeMemory(id,mid,onlyPhoto){
  },true)
 }
 function meetingEdit(id,mid='',focusPhoto=false){
+ if(!BUILD.selfie)return toast('Meeting photos arrive in a later release.')
  let p=person(id),e=mid?db.events.find(z=>z.pid===id&&z.id===mid&&z.memory):{}
  if(!p||!e||!mid&&!active(p))return toast('This contact is unavailable.')
  let photo=photoEditor(e),before
@@ -2151,6 +2159,8 @@ function dispatch(id,el){
  hooks.store.save(before,after,{source:lastSource}).then(async result=>{
   guard={phase:'replay',minted:g.minted,ids:result.ids,i:0}
   try{fn()}finally{guard=null}
+  if(db.user&&before.user){if(db.user.v==null)db.user.v=before.user.v;db.user.id=before.user.id}
+  saving=false;if(el){el.disabled=false;el.removeAttribute('aria-busy')} // the save is done; what follows only re-reads it
   await hooks.store.refresh(db,result)
   if(panel.open)draw();else paint()
  }).catch(e=>{
@@ -2171,6 +2181,7 @@ function restoreInto(b){
 async function enterLive(){
  closeAll();freshScope();practice=false;session=null;live=true;db=empty({name:''});expiredReason=''
  try{await hooks.store.loadAll(db)}catch(e){if(e?.code!=='E13')lock(e?.message||'Could not load your records. Try again.');return}
+ liveId=db.user.id||''
  area='discover';paint();window.scrollTo(0,0)
 }
 function liveDiscover(){

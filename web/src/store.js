@@ -34,7 +34,7 @@ export function createServiceStore(api) {
       cursor = page.next
     }
   }
-  const userOf = (a, was = {}) => ({ areas: [], goal: '', metrics: false, ...was, name: a.displayName, zone: a.timezone, remind: a.reminders, v: a.version })
+  const userOf = (a, was = {}) => ({ areas: [], goal: '', metrics: false, ...was, id: a.id, name: a.displayName, zone: a.timezone, remind: a.reminders, v: a.version })
   /** Put a service row into db[list], keeping the same object if the screens already hold it. */
   function merge(list, row) {
     const have = list.find(x => x.id === row.id)

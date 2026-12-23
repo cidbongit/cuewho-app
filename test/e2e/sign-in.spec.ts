@@ -49,7 +49,7 @@ test('a session ended elsewhere: the sign-in panel opens over the form and the t
   await expect(panel(page).locator('textarea[name=summary]')).toHaveValue('Send the signed agreement')
   await expect(panel(page).locator('input[name=name]')).toHaveValue('Ngozi Eze')
   await panel(page).getByRole('button', { name: 'Save capture' }).click()
-  await expect(panel(page)).toContainText('I owe them')
+  await expect(page.locator('#dialogTitle')).toHaveText('Commitment')
   await page.reload(); await expect(page.locator('#app nav')).toBeVisible(); await tab(page, 'My network')
   await expect(page.locator('#main').getByText('Ngozi Eze')).toHaveCount(1)
 })
@@ -58,7 +58,7 @@ test('sign out everywhere ends this device and the other one, and leaves nothing
   await page.locator('#platCapture').click()
   await panel(page).locator('select[name=pid]').selectOption('new'); await panel(page).locator('input[name=name]').fill('Private Person'); await panel(page).locator('input[name=basis]').check()
   await panel(page).locator('textarea[name=summary]').fill('A private promise'); await panel(page).locator('select[name=side]').selectOption('I owe them')
-  await panel(page).getByRole('button', { name: 'Save capture' }).click(); await expect(panel(page)).toContainText('I owe them'); await page.keyboard.press('Escape')
+  await panel(page).getByRole('button', { name: 'Save capture' }).click(); await expect(page.locator('#dialogTitle')).toHaveText('Commitment'); await page.keyboard.press('Escape')
   const other = await browser.newPage(); await signIn(other)
   await tab(other, 'My network'); await expect(other.locator('#main')).toContainText('Private Person')
 
