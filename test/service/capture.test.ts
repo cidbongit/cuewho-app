@@ -46,7 +46,7 @@ test('a bad field anywhere saves nothing at all', async () => {
   await refused({ person: { displayName: 'Brand New', noticeRef: 'Met in person' }, task: { ...promise, summary: 'x'.repeat(501) } }, '422 E00')
   await refused({ person: { displayName: 'Brand New', noticeRef: 'Met in person' }, task: { ...promise, action: 'gossip' } }, '422 E00')
   await refused({ personId: ada, task: promise, event: { kind: 'spoke', happenedAt: '2026-12-25T09:00:00+01:00' } }, '422 E00')
-  await refused({ personId: ada, task: promise, event: { kind: 'delivered', happenedAt: '2026-12-22T09:00:00+01:00' } }, '422 E00')
+  await refused({ personId: ada, task: promise, event: { kind: 'snoozed', happenedAt: '2026-12-22T09:00:00+01:00' } }, '422 E00')
   await refused({ personId: ada, task: { ...promise, dueOn: 'Friday' } }, '422 E00')
 })
 test('a new person with a name already in the network is not merged or saved', async () => {

@@ -1,6 +1,8 @@
 // The page shell: mounts the Personal workspace and wires the top bar. Adapted from demo 1.1's platform shell.
 import { personal } from './personal.js'
 import { BUILD, SIGNED_IN } from './stage.js'
+import { createApi } from './api.js'
+import { createServiceStore } from './store.js'
 
 const mount = document.getElementById('platform'), userButton = document.getElementById('platUser')
 const platformAccount = (html, action, description) => {
@@ -26,7 +28,15 @@ const scoped = new Proxy(document, {
   },
   set(target, prop, val) { Reflect.set(target, prop, val); return true },
 })
-const api = personal(scoped, platformAccount, { stage: { BUILD, SIGNED_IN }, store: null, auth: null })
+// Sign-in. The local build can start already signed in as a test identity (?as=<uuid>); that path is not in the live build.
+let auth = null
+if (__DEV__) {
+  const as = new URLSearchParams(location.search).get('as'), session = new URLSearchParams(location.search).get('session') ?? 's1'
+  if (as) auth = { token: async () => `test:${as}:${session}`, refresh: async () => false, ended: () => api.lock('Your session has ended. Sign in again.') }
+}
+const store = auth ? createServiceStore(createApi(__API_BASE__, auth)) : null
+const api = personal(scoped, platformAccount, { stage: { BUILD, SIGNED_IN }, store, auth })
+if (auth) api.enterLive()
 document.getElementById('platBrand').onclick = () => api.home()
 document.getElementById('platCapture').onclick = () => api.take('capture')
 document.getElementById('platGuide').onclick = () => api.guide()

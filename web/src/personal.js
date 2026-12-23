@@ -1,6 +1,10 @@
 // CueWho Personal workspace. Lifted from demo 1.1 by tools/extract-demo.mjs, then edited for release 1A.
+import { sensitive } from '../../supabase/functions/_shared/rules/restricted.ts'
 export function personal(document, platformAccount, hooks) {
 const {BUILD,SIGNED_IN}=hooks.stage
+// Release 1A. live: signed in, with records kept by the service. guard: the save in progress (see dispatch).
+let live=false,guard=null,saving=false,lastSource='typed'
+const SAVE={},LOCAL_ONLY=new Set(['Due prompt shown','Advanced simulation date'])
 // Shared classification for explicit funding, review and introduction requests.
 function briefIntent(raw){
  const q=String(raw||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
@@ -257,7 +261,7 @@ function briefIntent(raw){
   "id": 15
  }
 ];
-const key='cuewho.platform.personal.v1',clone=o=>JSON.parse(JSON.stringify(o)),uid=()=>Math.random().toString(36).slice(2,12)+Date.now().toString(36),unique=a=>[...new Set(a)],clean=x=>String(x||'').trim(),norm=s=>clean(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim(),tags=x=>unique(String(x||'').split(/[,;\n]/).map(norm).filter(Boolean)),first=x=>x.name.split(' ')[0]
+const key='cuewho.platform.personal.v1',clone=o=>JSON.parse(JSON.stringify(o)),uid=()=>{let id=Math.random().toString(36).slice(2,12)+Date.now().toString(36);if(guard?.phase==='plan')guard.minted.push(id);else if(guard?.phase==='replay'){let m=guard.minted[guard.i++];id=guard.ids.get(m)??m??id}return id},unique=a=>[...new Set(a)],clean=x=>String(x||'').trim(),norm=s=>clean(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim(),tags=x=>unique(String(x||'').split(/[,;\n]/).map(norm).filter(Boolean)),first=x=>x.name.split(' ')[0]
 const ties=['Other','Met directly','Worked together'],helpTypes=['Advice','Funding','Introduction','Feedback','Collaboration','Encouragement','Hands-on work'],modes=['Best fit','Closest ties','Recent contact','City first','Priority need'],areas=['Business','Career','Learning','Community','Creativity','Personal'],topics=['Sponsorship review','Mentoring','Product testing','Training','School demand','Safeguarding','EV charging','Fleet finance','Paid commissions','Studio access','Creative talent','Credits & rights','Historical review','Family voices','Distribution','Archive material','Supermarket buyer','Confirmed funding','Sponsor proposal','Grant applications','Packaging design','Wholesale pricing','Retail buyer','Distribution partnership']
 const guides=[
 ['she','SheCode.ai','CodeXml','Who can review our pilot budget, mentor first-time builders and test a bakery quotation app?',[0,1,2],'Feedback','Supporting women building their first app.'],
@@ -505,7 +509,7 @@ function problem(s,el){let p=$('#error');if(!p)return toast(s);p.hidden=false;p.
 function valid(root=panel){for(let x of $$('input,select,textarea',root))if(!x.checkValidity()){let d=x.closest('details');if(d)d.open=true;x.reportValidity();return false}return true}
 const restricted=s=>/\b(?:passport number|medical diagnosis|credit card|national identity number|restricted.data|password is|pupil details|private key|account number|secret pin)\b/i.test(s)||/\b\d{13,19}\b/.test(s)
 const risky=s=>restricted(s)||/@|https?:\/\/|\+?\d[\d\s()-]{8,}\d/i.test(s)
-const writing=(s)=>{if(!s)return problem('Please complete the required fields.');if(restricted(s))return problem('This looks sensitive. Remove the restricted information before continuing. Use invented examples only.');return true}
+const writing=(s)=>{if(!s)return problem('Please complete the required fields.');if(restricted(s))return problem('This looks sensitive. Remove the restricted information before continuing.');let kind=sensitive(s);if(kind)return problem('This looks like a '+kind+' detail about a person. Remove it and save again.');return true}
 function modal(s,h,fn,opts={}){if(stack.some(a=>a.opts.captureSheet)&&!opts.captureSheet&&!opts.guard)opts.backOnly=true;if(panel.open&&stack.at(-1)?.opts?.guard){let a=stack.at(-1);a.preserve=[...panel.children].filter(n=>n.id!=='toast');a.scroll=panel.scrollTop;a.focus=document.activeElement}if(!stack.length){returnFocus=document.activeElement;rememberFocus=returnFocus?.innerText||returnFocus?.getAttribute('aria-label')||''}visit(s);stack.push({s,h,fn,opts});draw()}
 function draw(){let n=$('#toast');if(n&&n.parentElement!==document.body)document.body.append(n);
  if(!stack.length){closeAll();return}
@@ -534,6 +538,7 @@ function nav(next,id='',opts={}){if(next==='discover'&&!opts.keep&&area==='disco
 let original=''
 const modified=()=>area==='discover'&&draftBrief!==original
 function beginBrief(q='',proj='',id='',focus='',force=false){
+ if(live)return toast('Search opens in the next release.')
  let fn=()=>{draftBrief=original=q;which=proj;editing=id;nav('discover','',{focus,keep:true});$('#brief')?.focus({preventScroll:true})}
  if(!force&&area==='discover'&&modified())ask('Replace this brief?','Keep editing your question or switch to a different one.','Replace',fn,false,'Keep editing');else fn()
 }
@@ -554,7 +559,7 @@ function paint(){
  document.documentElement.classList.toggle('large',!!db?.user?.large)
  document.documentElement.classList.toggle('still',!!db?.user?.still)
  if(area==='gate'){platformAccount();app.innerHTML=gatePage();return}
- let item=area==='results'?'discover':area,navs=[['discover','Discover','Compass'],['network','My network','UsersRound'],['projects','Projects','FolderClosed'],['tasks','Follow-ups','CalendarCheck'],['saved','Saved','Bookmark']]
+ let item=area==='results'?'discover':area,navs=[['discover','Discover','Compass'],['network','My network','UsersRound'],['projects','Projects','FolderClosed'],['tasks','Follow-ups','CalendarCheck'],['saved','Saved','Bookmark']].filter(n=>!live||!['projects','saved'].includes(n[0]))
  let navHtml=navs.map(([id,s,i])=>wrap(ic(i)+`<span>${s}</span>`+(id==='tasks'&&due().length?`<b>${due().length}</b>`:''),()=>nav(id),'navitem '+(id===item?'active':''),id===item?'aria-current="page"':'')).join('')
  let who=db.user.name.split(' ').slice(0,2).map(x=>x[0]).join('')
  let main=area==='results'?resultsPage():area==='network'?networkPage():area==='projects'?projectsPage():area==='tasks'?tasksPage():area==='saved'?savedPage():area==='settings'?settingsPage():discover()
@@ -564,7 +569,7 @@ function paint(){
  app.innerHTML=`<header><div class="limit bar"><nav>${navHtml}</nav><div class="end"></div></div></header>
  <main class="limit" id="main" tabindex="-1"><div class="tools"><div class="row">${tag(practice?'Practice mode':'Test account','lav','FlaskConical')}<span class="meta">${practice?'Fictional contacts · Resets on refresh':storeOK?'Fictional data · Saved in this browser':'Temporary storage only'}</span></div><div class="row">${linkBtn('Review guide',guide,'BookOpen')}${practice?btn('Reset',resetSample,'RotateCcw','link subtle reset'):''}${btn(practice?'Try sign-in':'Settings',practice?()=>enterGate():()=>nav('settings'),practice?'LogIn':'Settings','link subtle sign')}</div></div>${offset?hint('Demo clock · '+fmt(day(),true)+' · '+offset+' days ahead. Use Review guide to change time.','','Clock'):''}${main}</main>
  <footer class="limit">${linkBtn('Privacy & help',notice,'ShieldCheck')}<span>Remember who matters. Follow through. · Fictional data only</span>${linkBtn('Settings',()=>nav('settings'),'Settings')}</footer>`
- if(area==='discover')bindBrief()
+ if(area==='discover'&&!live)bindBrief()
  if(area==='network')bindNetwork()
  if(area==='tasks')bindTasks()
  if(area==='saved')bindSaved()
@@ -644,6 +649,7 @@ function listenInBrowser({Recognition,lang,local,onText,onStatus,onEnd}){
  return {start,stop,dispose:()=>finish('',true)}
 }
 function voiceNote(pid='',card=null,proj='',pasted=false){
+ lastSource=pasted?'pasted':'typed'
  let live=null,started=false,closed=false,frame,field,areaNode,status,voicePending=false
  function speaking(flag){
   if(closed)return
@@ -691,7 +697,7 @@ function voiceNote(pid='',card=null,proj='',pasted=false){
  <div id="vRemote" hidden>${check('allowProvider','I agree to use my browser’s speech service for this take. It may send audio to its provider. Use invented details only.')}</div>
  <div class="vAction">${cta('Start speaking',begin,'Mic2','id="speak"')}${btn('Stop',()=>live?.stop(),'Minus','btn danger','id="stopSpeech" hidden')}<span class="meta" role="status" id="vStatus">Up to 30 seconds per take.</span></div></div>
  ${textArea('spoken','Your note','','maxlength="800" placeholder="I met Amina at the forum in Abuja. She offered to review our pilot budget. I promised to send it on Friday."')}<div class="vMeta"><span>Write it the way you would say it.</span><span id="voiceLeft">0 / 800</span></div>
- <div class="vSamples"><strong>Try a sample note</strong>${row(...voiceExamples.map(([name],i)=>btn(name,()=>useSample(i),'','btn chip')))}</div>
+ <div class="vSamples" ${live?"hidden":""}><strong>Try a sample note</strong>${row(...voiceExamples.map(([name],i)=>btn(name,()=>useSample(i),'','btn chip')))}</div>
  ${actionsRow(btn('Cancel',back),cta('Review details',next,'Check'))}</div>`,{
  nested:!!card||pasted,guard(){cancel();return !!field?.value.trim()},cleanup:close,
  after(){
@@ -742,15 +748,14 @@ function reviewSpoken(text,pid,card,proj){
    if(used)return
    if(existing&&!active(person(existing)))return problem('Select an active person.')
    used=true
-   savePrivateChange('Reviewed capture saved',()=>{
+   try{savePrivateChange('Reviewed capture saved',()=>{
     let p=existing?person(existing):addPerson(v.vName,{basis:'Fictional adult · notice 1.1',tie:info.met?1:0,entrySource:'Reviewed capture'})
     if(info.met)keepMeeting(p.id,{met:true,metOn:info.date,event:info.event,venue:info.venue,conversation:info.context},{})
     else if(info.context)addFact(p.id,info.context,{date:info.date,kind:'Private note',source:'Reviewed note'})
     addReviewEvidence(p.id,info)
     storePromise(p.id,info)
     return p.id
-   },id=>captureResult(id,info))
-   used=false
+   },id=>captureResult(id,info))}finally{used=false}
   }
   if(v.voicePerson!=='new')return finish(v.voicePerson)
   let candidates=duplicates({name:v.vName})
@@ -805,6 +810,7 @@ function baseActions(f){let start='';return {after(){start=JSON.stringify(vals()
 
 
 function discover(){
+ if(live)return liveDiscover()
  visit('S11');if(practice)visit('S05')
  let list=promises().sort(ordered).slice(0,3)
  let examples=practice?guides.slice(0,4):db.projects.filter(p=>!p.archived).slice(0,4).map(p=>[p.id,p.name,p.icon])
@@ -1082,7 +1088,7 @@ function duplicates(v,id=''){
  let n=norm(v.name),email=v.email?.toLowerCase(),phone=v.phone
  return db.people.filter(p=>p.id!==id&&(norm(p.name)===n||n.length>3&&norm(p.name).split(' ')[0]===n.split(' ')[0]||email&&p.email?.toLowerCase()===email||phone&&cardPhone(p.phone)===cardPhone(phone)))
 }
-const basisSelect=()=>check('basis','This is an invented adult contact. I have reviewed the privacy notice and can use this example.',false,'required')
+const basisSelect=()=>check('basis',live?'This person is an adult, and this note is mine to keep. I have read the privacy notice.':'This is an invented adult contact. I have reviewed the privacy notice and can use this example.',false,'required')
 function personEdit(id='',next,prefill={}){
  let p=person(id)||prefill
  function save(){
@@ -1165,7 +1171,7 @@ function taskRow(t,brief=false){
 function tasksPage(){
  visit('S25')
  let tabs=['My commitments','Waiting for them','Completed','Skipped']
- return routePage('Follow-ups','See what you promised and what you’re waiting for.',cta('Quick capture',()=>capture(),'Plus'))+row(...tabs.map((x,i)=>btn(x,()=>{filter.tab=i;paint()},'','chip '+((filter.tab||0)===i?'selected':''))))+`<div class="filters">${select('pr','Project',projectOpts(true),filter.pr)}${select('who','Person',choices(db.people,'All people'),filter.who)}${btn('Clear filters',()=>{filter={tab:filter.tab};paint()},'ListRestart')}</div><div id="queue"></div>`+row(linkBtn(db.user.remind?'Mute reminders':'Enable reminders',()=>{db.user.remind=!db.user.remind;commit('Reminders updated');paint();toast(db.user.remind?'In-app reminders on':'Prompts muted · Tasks unchanged')},db.user.remind?'BellOff':'Bell'),linkBtn('Advance demo clock',clock,'Clock3'))
+ return routePage('Follow-ups','See what you promised and what you’re waiting for.',cta('Quick capture',()=>capture(),'Plus'))+row(...tabs.map((x,i)=>btn(x,()=>{filter.tab=i;paint()},'','chip '+((filter.tab||0)===i?'selected':''))))+`<div class="filters">${select('pr','Project',projectOpts(true),filter.pr)}${select('who','Person',choices(db.people,'All people'),filter.who)}${btn('Clear filters',()=>{filter={tab:filter.tab};paint()},'ListRestart')}</div><div id="queue"></div>`+row(linkBtn(db.user.remind?'Mute reminders':'Enable reminders',()=>{db.user.remind=!db.user.remind;commit('Reminders updated');paint();toast(db.user.remind?'In-app reminders on':'Prompts muted · Tasks unchanged')},db.user.remind?'BellOff':'Bell'),live?'':linkBtn('Advance demo clock',clock,'Clock3'))
 }
 function bindTasks(){
  function show(){let {pr,who}=vals(app),tab=filter.tab||0;Object.assign(filter,{pr,who})
@@ -1182,6 +1188,7 @@ function relative(s){
  return ''
 }
 function capture(pid='',proj='',newOne=false,rid='',type='Promise'){
+ lastSource='typed'
  let fromNew=newOne||!db.people.length
  let token=uid()
  function save(override=false){
@@ -1264,15 +1271,11 @@ function download(name,data){
  a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
 function commit(label){
- if(!db)return
- if(!practice&&session){
- let old=readLocal()
- if(!account?.sessions?.[session]||old&&!old.sessions?.[session])return lock('Session ended.')
- if(old&&old.v!==saveVersion)return conflict(old)
- db.audit.unshift({action:label,time:new Date().toISOString()});db.audit=db.audit.slice(0,90)
- if(db.user.metrics&&['Brief submitted','Preparation changed','Outcome recorded','Quick capture saved','Shortlist reviewed'].includes(label))db.usage.unshift({action:label,date:day()})
- account.data=db;account.v=++saveVersion;account.sessions[session].seen=Date.now();writeLocal(account)
- }
+ // Practice keeps everything in memory only. Signed in, a save is sent to the service by dispatch().
+ if(!db||!live)return
+ if(LOCAL_ONLY.has(label)||guard?.phase==='replay')return
+ if(guard?.phase==='plan'){guard.label=label;throw SAVE}
+ throw Error('Unrouted save: '+label)
 }
 function freshScope(){
  exportJob=null;failNext='';draftBrief=editing=original=which=focusItem=current='';filter={};offset=0;exam='';tourIndex=-1;expiryWarning=false;challenge=null;secret=null;notices=[];actions.clear()
@@ -1285,7 +1288,7 @@ function switchPractice(next){
 }
 function lock(msg=''){
  say('');$('#toast').textContent='';$('#toast').classList.remove('show')
- closeAll();tabKey(null);account=null;session=null;practice=false;db=empty({name:''});freshScope();expiredReason=msg;area='gate';paint();window.scrollTo(0,0)
+ closeAll();tabKey(null);account=null;session=null;practice=false;live=false;db=empty({name:''});freshScope();expiredReason=msg;area='gate';paint();window.scrollTo(0,0)
 }
 function enterGate(){
  if(!practice)return security()
@@ -1371,6 +1374,7 @@ function exportStatus(){
 }
 
 function erase(kind,id){
+ if(live)return toast('Deleting arrives in a later release. Archive or block the person instead.')
  let full=kind==='clear'||kind==='account'
  if(full&&practice)return enterGate()
  let phrase=kind==='clear'?'CLEAR':kind==='account'?'DELETE':''
@@ -1712,25 +1716,15 @@ function localInfo(){
  return para(practice?'Practice clears on refresh or exit. Use the test account to keep an example in this browser.':'Only this browser keeps the test record. Other people who use it may be able to read it.','meta')
 }
 function savePrivateChange(label,update,after){
- if(!verifySession())return
+ if(live){
+  if(guard?.phase==='plan'){update();guard.label=label;throw SAVE}
+  let id=update();closeAll();paint();after(id);return
+ }
  if(failNext==='offline'){failNext='';return problem('Simulated interruption. Your draft is still here. Try saving again.')}
  let prev=db
  db=clone(db)
  let id
  try{id=update();db.epoch++}catch{db=prev;return problem('No changes made. Check the draft and try again.')}
- if(!practice&&session){
-  let a=readLocal()
-  if(!a||!a.sessions?.[session]||a.v!==saveVersion){db=prev;verifySession();if(panel.open)problem('Please reopen your test session.');return}
-  let next={...account,data:db,v:saveVersion+1,sessions:a.sessions}
-  db.audit.unshift({action:label,time:new Date().toISOString()});db.audit=db.audit.slice(0,90)
-  next.sessions[session].seen=Date.now()
-  try{
-   let payload=JSON.stringify(next)
-   if(payload.length>4400000&&payload.length>JSON.stringify(a).length)throw Error('capacity')
-   localStorage.setItem(key,payload)
-  }catch{db=prev;return problem('This browser could not save the draft. Free some storage or remove the photo and try again. No details have changed.')}
-  account=memoryStore=next;saveVersion=next.v
- }
  closeAll();paint();after(id)
 }
 function meetingFields(photo,e={},opt=false){
@@ -2101,18 +2095,54 @@ function scanCard(action=''){
  modal('S23',()=>started?'Review contact':'Scan business card',intro,{after:bind,captureSheet:true,guard:()=>changed||photo.changed()||busyPhoto||JSON.stringify(vals())!==initial,cleanup})
 }
 
-function verifySession(){
- if(!session||practice)return true
- let a=readLocal(),s=a?.sessions?.[session]
- if(!s||Date.now()-s.start>=43200000||Date.now()-lastActivity>=1800000){if(s){delete a.sessions[session];writeLocal(a)}lock('Session expired or revoked. Please sign in again.');return false}
- if(a.v!==saveVersion){conflict(a);return false}
- account.sessions=a.sessions
- return true
-}
+function verifySession(){return true}
 function dispatch(id,el){
- if(!id||!actions.has(id)||!verifySession())return
- if(!practice&&session){lastActivity=Date.now();expiryWarning=false}
- try{let fn=actions.get(id);fn()}catch(e){console.error(e);toast('This view needs a refresh. Reopen it from the menu.')}
+ if(!id||!actions.has(id))return
+ let fn=actions.get(id)
+ if(!live){try{fn()}catch(e){console.error(e);toast('This view needs a refresh. Reopen it from the menu.')}return}
+ // Signed in. Run the action once as a dry run. If it reaches a save, undo the dry run, send the change to the
+ // service, and only when the service has it run the action for real. If the save fails, the form is still open.
+ // An action that does not save simply runs, once.
+ if(saving)return
+ let before=clone(db),label=null,ui={stack:[...stack],frames:stack.map(f=>[f,f.preserve,f.scroll,f.focus]),nodes:[...panel.childNodes],open:panel.open,scroll:panel.scrollTop}
+ guard={phase:'plan',minted:[]}
+ try{let r=fn();if(r&&typeof r.catch==='function')r.catch(e=>{console.error(e);problem(e?.message||'Something went wrong. Try again.')})}
+ catch(e){if(e===SAVE)label=guard.label;else{guard=null;restoreInto(before);console.error(e);return toast('This view needs a refresh. Reopen it from the menu.')}}
+ let g=guard;guard=null
+ if(label===null)return
+ let after=clone(db);restoreInto(before)
+ // Put the screen back as it was when the button was pressed (the dry run may have closed a confirmation).
+ stack=ui.stack;for(let [f,keep,sc,fo] of ui.frames){f.preserve=keep;f.scroll=sc;f.focus=fo}panel.replaceChildren(...ui.nodes);if(ui.open&&!panel.open){panel.showModal();document.body.classList.add('dialog')}panel.scrollTop=ui.scroll
+ saving=true;if(el?.isConnected){el.disabled=true;el.setAttribute('aria-busy','true')}
+ hooks.store.save(before,after,{source:lastSource}).then(async result=>{
+  guard={phase:'replay',minted:g.minted,ids:result.ids,i:0}
+  try{fn()}finally{guard=null}
+  await hooks.store.refresh(db,result)
+  if(panel.open)draw();else paint()
+ }).catch(e=>{
+  if(!e?.code)console.error(e)
+  if(e?.code==='E15')hooks.store.loadAll(db).catch(()=>{})
+  if(e?.code!=='E13')problem(e?.message||'Not saved. Your text is still here. Try again.')
+ }).finally(()=>{saving=false;if(el?.isConnected){el.disabled=false;el.removeAttribute('aria-busy')}})
+}
+function restoreInto(b){
+ // Put db back exactly as it was, keeping the same objects so open screens still point at them.
+ const lists=['people','facts','links','tasks','events','projects','runs','intros']
+ for(let k of lists){
+  let have=new Map((db[k]||[]).map(x=>[x.id,x]))
+  db[k]=(b[k]||[]).map(x=>{let o=have.get(x.id);if(!o)return x;for(let key of Object.keys(o))delete o[key];return Object.assign(o,x)})
+ }
+ for(let k of Object.keys(b))if(!lists.includes(k))db[k]=b[k]
+}
+async function enterLive(){
+ closeAll();freshScope();practice=false;session=null;live=true;db=empty({name:''});expiredReason=''
+ try{await hooks.store.loadAll(db)}catch(e){if(e?.code!=='E13')lock(e?.message||'Could not load your records. Try again.');return}
+ area='discover';paint();window.scrollTo(0,0)
+}
+function liveDiscover(){
+ document.title='Discover · CueWho'
+ let n=due().length
+ return `<section class="hero"><div class="composer"><h1>Who should I call <em>first?</em></h1>${n?linkBtn(n+(n===1?' promise needs attention':' promises need attention'),()=>nav('tasks'),'CalendarCheck'):''}${para('Search opens in the next release. Add the people you know and what you owe them now.')}${row(cta('Quick capture',()=>capture(),'Plus'),btn('My network',()=>nav('network'),'UsersRound'))}</div></section>`
 }
 document.addEventListener('click',e=>{let b=e.target.closest('[data-go]');if(b&&!b.disabled){e.preventDefault();dispatch(b.dataset.go,b)}})
 document.addEventListener('change',e=>{if(e.target.dataset.change)dispatch(e.target.dataset.change,e.target)})
@@ -2143,7 +2173,7 @@ return {home(){if(verifySession()&&area!=='gate')nav('discover')},guide(){if(ver
  if(!verifySession())return
  if(area==='gate')return toast('Open practice or a test account to capture a card.')
  capture()
-},closeAll,open:()=>panel.open}
+},closeAll,open:()=>panel.open,enterLive,lock}
 
 
 }

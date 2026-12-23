@@ -1,15 +1,51 @@
-// Local server for development and browser tests. Serves web/dist. Never deployed.
+// Local server for development and browser tests. Serves web/dist and runs the real request pipeline
+// on an in-process PostgreSQL 17, with test identities. It lives outside supabase/ and is never deployed.
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
+import { freshDb, type TestDb } from '../test/db/harness.ts'
+import { handle } from '../supabase/functions/_shared/http.ts'
+import { routes } from '../supabase/functions/_shared/routes/index.ts'
+import type { Deps } from '../supabase/functions/_shared/types.ts'
 
-const PORT = Number(process.env.PORT ?? 4173), ROOT = 'web/dist'
+const PORT = Number(process.env.PORT ?? 4173), ROOT = 'web/dist', ORIGIN = 'http://localhost:' + PORT
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+/** Two founders with accounts already set up, for tests that start signed in. */
+export const A = '00000000-0000-4000-8000-0000000000a1', B = '00000000-0000-4000-8000-0000000000b1'
+
+let t: TestDb, deps: Deps, failNext = false
+const revoked = new Set<string>()
+async function reset() {
+  if (t) await t.close()
+  t = await freshDb(); revoked.clear(); failNext = false
+  for (const [id, name] of [[A, 'Felix'], [B, 'Christiana']])
+    await t.owner.query(`insert into cue.accounts(id,subject_key,display_name,notice_version,accepted_at,status)
+      values($1::uuid,$1::text,$2,'founder-test-2026-12',now(),'active')`, [id, name])
+  deps = { db: t.db, now: () => new Date(), uuid: () => crypto.randomUUID(), log: () => {}, origins: [ORIGIN],
+    // Test tokens look like "test:<uuid>:<session>". Only this server accepts them.
+    verify: async bearer => { const [tag, id, session] = bearer.split(':'); return tag === 'test' && UUID.test(id) && !revoked.has(id + ':' + (session ?? '')) && !revoked.has(id + ':*') ? { subject: id } : null } }
+}
+await reset()
+
 createServer(async (req, res) => {
-  const path = normalize(new URL(req.url ?? '/', 'http://x').pathname).replace(/^(\.\.[/\\])+/, '')
+  const url = new URL(req.url ?? '/', ORIGIN)
   try {
+    if (url.pathname === '/__reset') { await reset(); return res.writeHead(204).end() }
+    if (url.pathname === '/__fail-next') { failNext = true; return res.writeHead(204).end() }
+    if (url.pathname === '/__revoke') { revoked.add(url.searchParams.get('who') ?? ''); return res.writeHead(204).end() }
+    if (url.pathname.startsWith('/api/')) {
+      if (failNext && req.method !== 'GET' && req.method !== 'OPTIONS') { failNext = false; return req.socket.destroy() } // a save that never gets an answer
+      const chunks: Buffer[] = []
+      for await (const c of req) chunks.push(c as Buffer)
+      const headers = new Headers(); for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v)
+      const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks)
+      const out = await handle(new Request(url, { method: req.method, headers, body }), deps, routes)
+      res.writeHead(out.status, Object.fromEntries(out.headers)); return res.end(Buffer.from(await out.arrayBuffer()))
+    }
+    const path = normalize(url.pathname).replace(/^(\.\.[/\\])+/, '')
     const file = join(ROOT, path === '/' ? 'index.html' : path)
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
     res.end(await readFile(file))
-  } catch { res.writeHead(404).end('Not found') }
-}).listen(PORT, () => console.log('dev server on http://localhost:' + PORT))
+  } catch { if (!res.headersSent) res.writeHead(404); res.end('Not found') }
+}).listen(PORT, () => console.log('dev server on ' + ORIGIN))

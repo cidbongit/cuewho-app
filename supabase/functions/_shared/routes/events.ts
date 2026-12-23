@@ -7,7 +7,7 @@ import { EVENT, activePerson } from './people.ts'
 import { id, list } from './util.ts'
 
 /** Kinds a member records by hand. The other kinds are written only by follow-up transitions. */
-export const INTERACTIONS = ['attempted', 'sent', 'spoke', 'reply', 'met', 'received'] as const
+export const INTERACTIONS = ['attempted', 'sent', 'delivered', 'spoke', 'reply', 'met', 'received'] as const
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/
 
 /** A real moment, no later than today in Lagos. */

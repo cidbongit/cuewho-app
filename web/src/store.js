@@ -1,0 +1,82 @@
+// The service-backed store. It keeps the in-memory copy the screens read (`db`) in step with the service,
+// and saves each change by sending the requests plan() works out. Nothing is written to browser storage.
+import { plan } from './plan.js'
+import { toMirror } from './map.js'
+
+const KINDS = [['people', 'person', '/people'], ['facts', 'fact', '/facts'], ['links', 'link', '/links'], ['tasks', 'task', '/tasks'], ['events', 'event', '/events']]
+
+export function createServiceStore(api) {
+  let last = { sig: '', keys: [] } // one-time keys are kept while the same save is being retried
+
+  async function all(path) {
+    const items = []
+    for (let cursor = ''; ;) {
+      const page = await api.request('GET', `${path}?limit=500${cursor ? '&cursor=' + cursor : ''}`)
+      items.push(...page.items)
+      if (!page.next) return items
+      cursor = page.next
+    }
+  }
+  const userOf = (a, was = {}) => ({ areas: [], goal: '', metrics: false, ...was, name: a.displayName, zone: a.timezone, remind: a.reminders, v: a.version })
+  /** Put a service row into db[list], keeping the same object if the screens already hold it. */
+  function merge(list, row) {
+    const have = list.find(x => x.id === row.id)
+    if (!have) { list.push(row); return }
+    for (const k of Object.keys(have)) delete have[k]
+    Object.assign(have, row)
+  }
+
+  return {
+    /** The member's account, or null before the notice is accepted. */
+    async account() { try { return await api.request('GET', '/account') } catch (e) { if (e.code === 'E01') return null; throw e } },
+    createAccount(body, key) { return api.request('POST', '/account', { body, key }) },
+    /** Fill db with everything the member has stored. */
+    async loadAll(db) {
+      const account = await api.request('GET', '/account')
+      db.user = userOf(account, db.user)
+      for (const [list, kind, path] of KINDS) {
+        const rows = await all(path)
+        db[list] = rows.filter(r => kind !== 'link' || r.active).map(r => toMirror(kind, r))
+      }
+      if (db.events) db.events.sort((a, b) => b.date.localeCompare(a.date))
+    },
+    /** Send one save. Returns the ids the service gave to things the screen created. */
+    async save(before, after, opts) {
+      const p = plan(before, after, opts), sig = JSON.stringify(p.steps)
+      if (sig !== last.sig) last = { sig, keys: p.steps.map(() => crypto.randomUUID()) }
+      const ids = new Map(), versions = new Map()
+      const swap = v => typeof v === 'string' ? ids.get(v) ?? v : Array.isArray(v) ? v.map(swap) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v
+      for (let i = 0; i < p.steps.length; i++) {
+        const s = p.steps[i]
+        const version = s.version && typeof s.version === 'object' ? versions.get(s.version.of) : s.version
+        const data = await api.request(s.method, s.path.map(swap).join(''), { body: swap(s.body), key: last.keys[i], version })
+        for (const [slot, local] of Object.entries(s.makes ?? {})) {
+          const made = slot === 'self' ? data : data?.[slot]
+          if (made?.id) { ids.set(local, made.id); versions.set(local, made.version) }
+        }
+        if (s.method === 'PATCH' && data?.id) versions.set(data.id, data.version)
+      }
+      last = { sig: '', keys: [] }
+      return { ids, touched: p.touched.map(id => ids.get(id) ?? id), account: p.account }
+    },
+    /** Re-read the people a save touched, so the screens show what the service holds. */
+    async refresh(db, result) {
+      for (const pid of result.touched) {
+        let b
+        try { b = await api.request('GET', '/people/' + pid) } catch (e) { if (e.code === 'E14') continue; throw e }
+        merge(db.people, toMirror('person', b.person))
+        const keep = { facts: new Set(b.facts.map(r => r.id)), tasks: new Set(b.tasks.map(r => r.id)), events: new Set(b.events.map(r => r.id)), links: new Set(b.links.filter(l => l.active).map(r => r.id)) }
+        db.facts = db.facts.filter(x => x.pid !== pid || keep.facts.has(x.id))
+        db.tasks = db.tasks.filter(x => x.pid !== pid || keep.tasks.has(x.id))
+        db.events = db.events.filter(x => x.pid !== pid || keep.events.has(x.id))
+        db.links = db.links.filter(x => (x.via !== pid && x.target !== pid) || keep.links.has(x.id))
+        for (const r of b.facts) merge(db.facts, toMirror('fact', r))
+        for (const r of b.tasks) merge(db.tasks, toMirror('task', r))
+        for (const r of b.events) merge(db.events, toMirror('event', r))
+        for (const r of b.links) if (r.active) merge(db.links, toMirror('link', r))
+      }
+      db.events.sort((a, b) => b.date.localeCompare(a.date))
+      if (result.account) db.user = userOf(await api.request('GET', '/account'), db.user)
+    },
+  }
+}

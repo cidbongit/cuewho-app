@@ -20,6 +20,12 @@ test('a quick capture with a new person and a promise is one atomic request', ()
   expect(s[0].b.person.noticeRef).toBeTruthy(); expect(s[0].b.personId).toBeUndefined()
   expect(plan(base(), a, {}).touched).toEqual(['n1'])
 })
+test('a second person with a name already in the network is sent as a deliberate separate record', () => {
+  const a = base(); a.people.push({ id: 'n', name: ' ada  OBI ', tie: 1, state: 'Active' } as any)
+  expect(steps(base(), a)[0].b).toMatchObject({ displayName: ' ada  OBI ', keepSeparate: true })
+  const c = base(); c.people.push({ id: 'n', name: 'Someone Else', tie: 1, state: 'Active' } as any)
+  expect(steps(base(), c)[0].b.keepSeparate).toBeUndefined()
+})
 test('a pasted message is marked as pasted', () => {
   const a = base(); a.facts.push({ id: 'f', pid: 'P', body: 'Send me the rate card', kind: 'Private note', date: '2026-12-23', tags: [], match: false } as any)
   expect(steps(base(), a, { source: 'pasted' })[0].b).toMatchObject({ sourceKind: 'pasted', personId: 'P', fact: { body: 'Send me the rate card', observedOn: '2026-12-23' } })

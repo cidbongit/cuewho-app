@@ -16,8 +16,11 @@ const noon = day => `${day}T12:00:00+01:00` // the screens record a day; noon in
 const index = list => new Map((list ?? []).map(x => [x.id, x]))
 const put = (o, k, v) => { if (v !== undefined && v !== '' && v !== null) o[k] = v }
 
-function personBody(p) {
+const plainName = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+function personBody(p, everyone = []) {
   const b = { displayName: p.name, noticeRef: NOTICE_REF }
+  // The screen has already shown its "similar name" prompt and the member chose to keep both.
+  if (everyone.some(x => x.id !== p.id && plainName(x.name) === plainName(p.name))) b.keepSeparate = true
   put(b, 'organisation', p.org); put(b, 'roleTitle', p.role); put(b, 'city', p.city); put(b, 'metAt', p.place)
   put(b, 'email', p.email); put(b, 'phoneE164', p.phone); if (typeof p.tie === 'number') b.tie = p.tie
   return b
@@ -75,10 +78,10 @@ export function plan(before, after, opts = {}) {
     if (first.event) g.events.splice(g.events.indexOf(first.event), 1)
     if (first.event?.note) g.notes.unshift({ id: null, body: first.event.note, date: first.event.date })
     first.note = g.notes.shift()
-    if (isNew && !first.task && !first.event && !first.note) steps.push({ method: 'POST', path: ['/people'], body: personBody(g.person), makes: { self: pid } })
+    if (isNew && !first.task && !first.event && !first.note) steps.push({ method: 'POST', path: ['/people'], body: personBody(g.person, after.people), makes: { self: pid } })
     else if (first.task || first.event || first.note || isNew) {
       const body = { sourceKind: source }, makes = {}
-      if (isNew) { body.person = personBody(g.person); makes.person = pid } else body.personId = pid
+      if (isNew) { body.person = personBody(g.person, after.people); makes.person = pid } else body.personId = pid
       if (first.task) { body.task = taskBody(first.task); makes.task = first.task.id }
       if (first.note) { body.fact = noteBody(first.note); if (first.note.id) makes.fact = first.note.id }
       if (first.event) { body.event = { kind: toWire('event', first.event.kind), happenedAt: noon(first.event.date) }; put(body.event, 'summary', first.event.summary); makes.event = first.event.id }

@@ -52,6 +52,12 @@ test('a reply needs a real interaction kind and my own person', async () => {
   expect((await ev({ personId: ada, kind: 'reply', happenedAt: '2026-12-22T10:00:00Z', summary: 'Got it, thanks' }, 'B')).status).toBe(404)
   expect((await ev({ personId: ada, kind: 'reply', happenedAt: 'yesterday' })).status).toBe(422)
 })
+test('a delivery can be logged by hand without closing anything', async () => {
+  const id = await make()
+  const r = await k.call('A', 'POST', '/events', { body: { personId: ada, kind: 'delivered', happenedAt: '2026-12-22T10:00:00Z', summary: 'Dropped the samples at reception', taskId: id } })
+  expect(r.status).toBe(201); expect(r.json.data).toMatchObject({ kind: 'delivered', taskId: id })
+  expect((await k.owner.query<any>('select status from cue.tasks where id = $1::uuid', [id]))[0].status).toBe('open')
+})
 test('another account sees no follow-ups and cannot move mine', async () => {
   const id = await make()
   expect((await k.call('B', 'GET', '/tasks')).json.data).toEqual({ items: [], next: null })
