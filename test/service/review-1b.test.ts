@@ -141,3 +141,16 @@ test('a change to an out-of-date shortlist is told so with its own answer, and a
   expect(removed.status).toBe(200)
   r = await get('A', id); expect(r.cards.find((c: any) => c.personId === p).saved).toBe(false); expect(r.status).toBe('stale')
 })
+
+// Two of the demo's submit rules the service repeats had no test of their own (found while writing the 1B test record).
+test('a city both required and excluded is refused, and so is a question about unaccompanied school runs; neither is stored', async () => {
+  const base = bodyFor(a.core, MENTOR), count = async () => (await k.owner.query(`select count(*)::int n from cue.requests where owner_id = $1`, [A]))[0].n
+  const before = await count()
+  const clash = await post('A', { ...base, filters: { ...base.filters, location: 'Only', cities: 'Lagos', avoid: 'Lagos' } })
+  expect([clash.status, clash.json.error.message]).toEqual([422, 'A city is both included and excluded. Remove one constraint.'])
+  const topic = await post('A', { ...base, needs: [need('Mentoring')], filters: { ...base.filters, exclude: 'mentoring' } })
+  expect([topic.status, topic.json.error.message]).toEqual([422, 'A required topic is excluded. Remove one constraint.'])
+  const unsafe = await post('A', { ...base, brief: 'Who can plan unaccompanied school runs for pupils?', needs: [need('Mentoring')] })
+  expect([unsafe.status, unsafe.json.error.code]).toEqual([422, 'E11'])
+  expect(await count()).toBe(before)
+})
