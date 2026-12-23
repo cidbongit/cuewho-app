@@ -77,3 +77,29 @@ test('sign out everywhere ends this device and the other one, and leaves nothing
   await expect(panel(other).locator('input[name=email]')).toBeVisible()
   await other.close()
 })
+
+// 23 December 2026, reported by Felix: after the code was accepted, the sign-in page showed for a moment before the app.
+// The code dialog closed while the member's records were still loading, leaving the sign-in page behind it in view.
+test('after the code is accepted the member sees "Opening your notebook…" while their records load, never the sign-in page', async ({ page }) => {
+  await signIn(page) // the account exists from here on
+  await page.getByRole('button', { name: 'Profile and settings' }).click(); await panel(page).getByRole('button', { name: /Profile and preferences/ }).click()
+  await page.locator('#main').getByRole('button', { name: 'Sign out' }).click(); await panel(page).getByRole('button', { name: 'Sign out', exact: true }).last().click()
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+  // the records take a moment to arrive
+  await page.route('**/api/v1/people*', async route => { await new Promise(r => setTimeout(r, 1500)); await route.continue() })
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await panel(page).locator('input[name=email]').fill(FELIX); await panel(page).getByRole('button', { name: 'Email me a code' }).click()
+  await enterCode(page)
+  await expect(panel(page)).toBeHidden()
+  await expect(page.locator('#main')).toContainText('Opening your notebook'); await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /practice/i })).toHaveCount(0)
+  await expect(page.locator('#app nav')).toBeVisible(); await expect(page.locator('#main')).not.toContainText('Opening your notebook')
+})
+test('first sign-in: after "Accept and continue" the same holding page shows, not the sign-in page', async ({ page }) => {
+  await requestCode(page, FELIX); await enterCode(page); await expect(panel(page)).toContainText('Before you start')
+  await page.route('**/api/v1/people*', async route => { await new Promise(r => setTimeout(r, 1500)); await route.continue() })
+  await panel(page).locator('input[name=name]').fill('Felix'); await panel(page).locator('input[name=adult]').check(); await panel(page).getByRole('button', { name: 'Accept and continue' }).click()
+  await expect(panel(page)).toBeHidden()
+  await expect(page.locator('#main')).toContainText('Opening your notebook'); await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(0)
+  await expect(page.locator('#app nav')).toBeVisible()
+})

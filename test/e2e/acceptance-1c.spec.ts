@@ -21,10 +21,12 @@ test.beforeEach(async ({ request }) => { await request.get('/__reset'); await re
 
 test('A06 the same confirmed question asked twice gives the same people in the same order, for the same reasons', async ({ page, request }) => {
   await open(page); await ask(page)
-  const first = await names(page), why1 = await calls(page).locator('.bio').allInnerTexts()
+  // textContent, not innerText: innerText follows the layout of the moment and once in a few runs came back without its line breaks
+  const why = async () => (await calls(page).locator('.bio').allTextContents()).map(t => t.replace(/\s+/g, ' ').trim())
+  const first = await names(page), why1 = await why()
   expect(first.length).toBe(3); await expect(main(page).locator('ol.callgrid > li:empty')).toHaveCount(0)
   await ask(page)
-  expect(await names(page)).toEqual(first); expect(await calls(page).locator('.bio').allInnerTexts()).toEqual(why1)
+  expect(await names(page)).toEqual(first); expect(await why()).toEqual(why1); expect(why1.every(t => t.length > 10)).toBe(true)
   const stored = await list(request, '/requests')
   expect(stored.length).toBe(2)
   const order = (r: any) => r.cards.filter((c: any) => c.slot).sort((x: any, y: any) => x.slot - y.slot).map((c: any) => [c.personId, c.basis.refs])
@@ -47,11 +49,12 @@ test('A07 the map shows the same three in the same order, works from the keyboar
   await expect(panel(page)).toBeVisible(); await expect(panel(page)).toContainText(order[0])
   await page.keyboard.press('Escape'); await expect(panel(page)).toBeHidden()
   // another device shows the last saved order, and identical map entries
-  const here = await entries.allInnerTexts()
+  const flat = (list: string[]) => list.map(t => t.replace(/\s+/g, ' ').trim()) // the words, whatever the layout of the moment
+  const here = flat(await entries.allTextContents())
   const other = await browser.newPage(); await open(other, 's2'); await main(other).locator('.history').first().click()
   expect(await names(other)).toEqual(order)
   await main(other).getByRole('button', { name: 'Map' }).click()
-  expect(await main(other).locator('.routeMap ol > li').allInnerTexts()).toEqual(here)
+  expect(flat(await main(other).locator('.routeMap ol > li').allTextContents())).toEqual(here)
   await other.close()
 })
 
@@ -101,7 +104,8 @@ test('A02 nothing from practice reaches a member’s account: after practising, 
   await tab(page, 'My network'); await expect(main(page)).not.toContainText('Tunde Afolayan'); await expect(main(page)).toContainText(/0 people|No people|Add the first/i)
   await tab(page, 'Follow-ups'); await expect(main(page)).not.toContainText('Practice promise')
   await page.getByRole('button', { name: 'Profile and settings' }).click(); await panel(page).getByRole('button', { name: /Profile and preferences/ }).click()
-  const [d] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('button', { name: 'Export everything' }).click()])
+  await main(page).getByRole('button', { name: 'Export your records' }).click(); await expect(panel(page)).toContainText('Your records are ready')
+  const [d] = await Promise.all([page.waitForEvent('download'), panel(page).getByRole('button', { name: /Everything, as a data file/ }).click()])
   const data = JSON.parse(readFileSync(await d.path(), 'utf8'))
   expect([data.people, data.details, data.followUps, data.history, data.questions]).toEqual([[], [], [], [], []])
 })

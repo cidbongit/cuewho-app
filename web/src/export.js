@@ -1,5 +1,7 @@
-// Files a member can take away. "Everything" is the service's own export, saved as it arrives. "People and notes" is
-// built here from the same export as a real Excel workbook: one row per person and note.
+// Files a member can take away, all built from one answer of the service's export:
+//   the data file (.json), saved as it arrives, for another system to read;
+//   "Everything" as an Excel workbook, a sheet for each kind of record, for a person to read;
+//   "People and notes" as an Excel workbook with one sheet: one row per person and note.
 //
 // Why a workbook and not a .csv: a .csv has no stated encoding, and on 23 December 2026 Excel showed the first header
 // of ours as ï»¿"Name". A workbook is UTF-8 by definition. Its cells here are all text, so nothing typed or pasted into
@@ -25,6 +27,54 @@ export function rowsOf(data) {
   return rows
 }
 
+const text = v => v == null ? '' : String(v)
+const yes = v => v ? 'Yes' : 'No'
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s
+/** A stored UTC time as Lagos clock time (UTC+1, no daylight saving): 'YYYY-MM-DD HH:MM'. */
+function lagos(iso) {
+  const t = Date.parse(iso ?? '')
+  return Number.isFinite(t) ? new Date(t + 3_600_000).toISOString().slice(0, 16).replace('T', ' ') : ''
+}
+const TIES = ['Other', 'Met directly', 'Worked together'] // the screens' words for closeness 0, 1, 2
+const QUESTION = { ready: 'Ready', stale: 'Out of date', empty: 'No one found' }
+
+/**
+ * Everything, as sheets a person can read: people by name, stored codes in the screens' words, times in Lagos time.
+ * @returns {Array<{name: string, widths: number[], rows: string[][]}>}
+ */
+export function sheetsOf(data) {
+  const people = data.people ?? [], who = new Map(people.map(p => [p.id, text(p.displayName)])), name = id => who.get(id) ?? ''
+  const projects = data.projects ?? [], project = id => text(projects.find(p => p.id === id)?.title)
+  const questions = data.questions ?? []
+  const sheets = [
+    { name: 'People', widths: [24, 22, 20, 14, 22, 28, 18, 22, 16, 14, 17],
+      rows: [['Name', 'Organisation', 'Role', 'City', 'Where you met', 'Email', 'Phone', 'How you know them', 'Closeness', 'Status', 'Added'],
+        ...people.map(p => [p.displayName, p.organisation, p.roleTitle, p.city, p.metAt, p.email, p.phoneE164, p.relationship, TIES[p.tie] ?? '', named('state', p.state), lagos(p.createdAt)].map(text))] },
+    { name: 'Notes', widths: [24, 14, 60, 12, 24, 16, 12, 10],
+      rows: [['Person', 'Type', 'Note', 'Date', 'Tags', 'Source', 'Used for matching', 'Disputed'],
+        ...(data.details ?? []).map(f => [name(f.personId), named('fact', f.kind), text(f.body), text(f.observedOn), (f.tags ?? []).join('; '), cap(text(f.sourceKind)), yes(f.searchable), yes(f.disputed)])] },
+    { name: 'Follow-ups', widths: [24, 14, 20, 50, 12, 10, 30, 22, 20, 17],
+      rows: [['Person', 'Who owes it', 'Type', 'What', 'Due', 'Status', 'Outcome', 'Project', 'Tags', 'Added'],
+        ...(data.followUps ?? []).map(t => [name(t.personId), t.direction === 'mine' ? 'You owe them' : 'They owe you', named('task', t.action), text(t.summary), text(t.dueOn), named('status', t.status), text(t.outcome), project(t.projectId), (t.tags ?? []).join('; '), lagos(t.createdAt)])] },
+    { name: 'History', widths: [24, 16, 17, 60],
+      rows: [['Person', 'What happened', 'When', 'Details'], ...(data.history ?? []).map(e => [name(e.personId), named('event', e.kind), lagos(e.happenedAt), text(e.summary)])] },
+    { name: 'Routes', widths: [24, 24, 18, 50, 12, 8],
+      rows: [['Who can introduce', 'To whom', 'Relationship', 'How you know', 'Date', 'In use'], ...(data.routes ?? []).map(l => [name(l.viaId), name(l.targetId), named('link', l.relation), text(l.sourceNote), text(l.observedOn), yes(l.active)])] },
+    { name: 'Projects', widths: [30, 60, 10, 17],
+      rows: [['Name', 'Purpose', 'Archived', 'Added'], ...projects.map(p => [text(p.title), text(p.purpose), yes(p.archived), lagos(p.createdAt)])] },
+    { name: 'Questions', widths: [60, 16, 22, 17, 14, 30, 50, 8],
+      rows: [['Question', 'Kind of help', 'Project', 'Asked', 'Status', 'Needs', 'People suggested', 'Useful'],
+        ...questions.map(q => [text(q.brief), named('help', q.helpType), project(q.projectId), lagos(q.createdAt), QUESTION[q.status] ?? text(q.status), (q.needs ?? []).map(n => text(n.label)).join('; '),
+          (q.cards ?? []).filter(c => c.slot && who.has(c.personId)).sort((a, b) => a.slot - b.slot).map(c => `${c.slot}. ${name(c.personId)}`).join('; '), q.review?.useful == null ? '' : yes(q.review.useful)])] },
+    { name: 'Drafts', widths: [50, 24, 12, 30, 70],
+      rows: [['Question', 'Person', 'Channel', 'Subject', 'Message'],
+        ...questions.flatMap(q => (q.cards ?? []).flatMap(c => Object.entries(c.drafts ?? {}).map(([channel, d]) => [text(q.brief), name(c.personId), named('channel', channel), text(d?.subject), text(d?.body)])))] },
+  ]
+  const about = { name: 'About', widths: [18, 100], rows: [['Your CueWho records', ''], ['Exported', data.exportedAt ? lagos(data.exportedAt) + ' (Lagos time)' : ''], ['Member', text(data.account?.displayName)],
+    ['About this file', text(data.readme)], ['Sheets', sheets.map(s => s.name).join(', ')], ['Times', 'Lagos time. Dates are days in Lagos.']] }
+  return [about, ...sheets]
+}
+
 /** Text as a workbook can hold it: no control characters, no broken character pairs, markup escaped. */
 function xml(s) {
   return s.replace(/\r\n?/g, '\n')
@@ -33,10 +83,10 @@ function xml(s) {
     .replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_') // Excel reads _xHHHH_ as a character code; this keeps it as typed
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
-const col = i => String.fromCharCode(65 + i) // 13 columns: A to M
+const col = i => String.fromCharCode(65 + i) // at most 13 columns here: A to M
 const PART = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 
-function sheetXml(rows) {
+function sheetXml({ rows, widths }) {
   // Every cell is an inline string (t="inlineStr"): Excel never evaluates it. Style 1 is the bold header. Style 2 marks
   // text that looks like a formula so that it stays text even if the member later edits the cell.
   const body = rows.map((row, r) => `<row r="${r + 1}">` + row.map((v, c) => {
@@ -45,22 +95,24 @@ function sheetXml(rows) {
     return `<c r="${col(c)}${r + 1}"${style} t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`
   }).join('') + '</row>').join('')
   return PART + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-    + `<dimension ref="A1:${col(HEAD.length - 1)}${rows.length}"/>`
+    + `<dimension ref="A1:${col(rows[0].length - 1)}${rows.length}"/>`
     + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
     + '<sheetFormatPr defaultRowHeight="15"/>'
-    + '<cols>' + WIDTHS.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>'
+    + '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>'
     + `<sheetData>${body}</sheetData></worksheet>`
 }
 const NS = 'http://schemas.openxmlformats.org'
-const PARTS = rows => [
+const PARTS = sheets => [
   ['[Content_Types].xml', PART + `<Types xmlns="${NS}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
     + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-    + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+    + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
     + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
   ['_rels/.rels', PART + `<Relationships xmlns="${NS}/package/2006/relationships"><Relationship Id="rId1" Type="${NS}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-  ['xl/workbook.xml', PART + `<workbook xmlns="${NS}/spreadsheetml/2006/main" xmlns:r="${NS}/officeDocument/2006/relationships"><sheets><sheet name="People and notes" sheetId="1" r:id="rId1"/></sheets></workbook>`],
-  ['xl/_rels/workbook.xml.rels', PART + `<Relationships xmlns="${NS}/package/2006/relationships"><Relationship Id="rId1" Type="${NS}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>`
-    + `<Relationship Id="rId2" Type="${NS}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+  ['xl/workbook.xml', PART + `<workbook xmlns="${NS}/spreadsheetml/2006/main" xmlns:r="${NS}/officeDocument/2006/relationships"><sheets>`
+    + sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>'],
+  ['xl/_rels/workbook.xml.rels', PART + `<Relationships xmlns="${NS}/package/2006/relationships">`
+    + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${NS}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+    + `<Relationship Id="rId${sheets.length + 1}" Type="${NS}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
   ['xl/styles.xml', PART + `<styleSheet xmlns="${NS}/spreadsheetml/2006/main">`
     + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
     + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
@@ -69,7 +121,7 @@ const PARTS = rows => [
     + '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
     + '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" quotePrefix="1" applyNumberFormat="1"/></cellXfs>'
     + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
-  ['xl/worksheets/sheet1.xml', sheetXml(rows)],
+  ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)]),
 ]
 
 // CRC-32, as a zip needs for every entry.
@@ -103,7 +155,9 @@ function zip(entries) {
   return out
 }
 
-/** The workbook, as bytes. @param {{people?: any[], details?: any[]}} data the service's export */
-export const toXlsx = data => zip(PARTS(rowsOf(data)))
-/** @param {'everything'|'people'} kind @param {string} today 'YYYY-MM-DD' */
-export const fileName = (kind, today) => kind === 'people' ? `cuewho-people-and-notes-${today}.xlsx` : `cuewho-everything-${today}.json`
+/** "People and notes": one sheet. @param {{people?: any[], details?: any[]}} data the service's export @returns {Uint8Array} */
+export const toXlsx = data => zip(PARTS([{ name: 'People and notes', widths: WIDTHS, rows: rowsOf(data) }]))
+/** "Everything", to read: a sheet for each kind of record. @returns {Uint8Array} */
+export const toXlsxAll = data => zip(PARTS(sheetsOf(data)))
+/** @param {'everything'|'workbook'|'people'} kind @param {string} today 'YYYY-MM-DD' */
+export const fileName = (kind, today) => kind === 'people' ? `cuewho-people-and-notes-${today}.xlsx` : `cuewho-everything-${today}.${kind === 'workbook' ? 'xlsx' : 'json'}`

@@ -1,6 +1,6 @@
 // CueWho Personal workspace. Lifted from demo 1.1 by tools/extract-demo.mjs, then edited for release 1A.
 import { sensitive } from '../../supabase/functions/_shared/rules/restricted.ts'
-import { toXlsx, fileName, XLSX_TYPE } from './export.js'
+import { toXlsx, toXlsxAll, fileName, XLSX_TYPE } from './export.js'
 export function personal(document, platformAccount, hooks) {
 const {BUILD,SIGNED_IN}=hooks.stage
 // Release 1A. live: signed in, with records kept by the service. guard: the save in progress (see dispatch).
@@ -1521,7 +1521,7 @@ function security(){
 }
 function settingsPage(){
  visit('S27')
- return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut'))+block('Your data',para('Take a copy of your records. “Everything” is one file with all you have saved. “People and notes” is an Excel file.','meta'),row(btn('Export everything',()=>exportLive('everything'),'Download'),btn('Export people and notes',()=>exportLive('people'),'FileText')),para('Deleting your account removes everything you have saved in CueWho and your sign-in.','meta'),row(btn('Delete account',()=>erase('account'),'Trash2','btn danger'))):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
+ return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut'))+block('Your data',para('Take a copy of everything you have saved, as Excel files you can read or as a data file.','meta'),row(btn('Export your records',()=>exportLive(),'Download')),para('Deleting your account removes everything you have saved in CueWho and your sign-in.','meta'),row(btn('Delete account',()=>erase('account'),'Trash2','btn danger'))):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
 }
 function notice(){
  if(live)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice founder-test-2026-12',para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept. If you dictate a note, the speech is turned into words by your phone, keyboard or browser, not by CueWho. How that is done is set on your device. CueWho receives the words, not the audio.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct a person, a detail or a route, and archive or block a person. The wording of a follow-up and a line of history cannot be edited once saved: close the follow-up and add a new one, or add a new line. You can delete a person, a detail, a route, a follow-up, a project or a question. A line of history goes when its person is deleted. You can delete your whole account from Settings.'),para('What you delete is removed from CueWho straight away. A backup copy can exist for up to seven days, then it is gone too. Sign-in is run for CueWho by Supabase, and its own log of sign-in events (the email address used and the time) can remain after you delete your account.'))+block('Taking a copy',para('From Settings you can download everything you have saved, including drafts on questions that have gone out of date, or your people and notes as a spreadsheet file. The file is made when you ask for it, and CueWho keeps no copy of it.'))+actionsRow(btn('Done',pop)))
@@ -1553,12 +1553,23 @@ function exportStatus(){
  modal('S29','Export status',status)
 }
 
-function exportLive(kind){
- // Built by the service for this one answer and saved straight to the device. Nothing of it is kept by the page or by CueWho.
+function exportLive(){
+ // One request gives one copy, offered three ways. It is held only while this dialog is open: nothing of it is kept by
+ // the page afterwards, and CueWho stores none. (Each file used to be its own request, and three files met the hourly limit.)
  if(saving)return
  saving=true
- return hooks.store.exportAll().then(data=>{let name=fileName(kind,day());download(name,kind==='people'?toXlsx(data):data);toast('Downloaded '+name+'. CueWho keeps no copy of it.')},
-  e=>{if(e?.recent)return signInAgain('export your records');if(e?.code!=='E13')toast(e?.message||'Could not export. Try again.')}).finally(()=>{saving=false})
+ return hooks.store.exportAll().then(data=>{
+  const save=kind=>{
+   if(!data)return
+   let name=fileName(kind,day());download(name,kind==='workbook'?toXlsxAll(data):kind==='people'?toXlsx(data):data)
+   toast('Downloaded '+name+'. CueWho keeps no copy of it.')
+  }
+  modal('S29','Export your records',()=>hint('Your records are ready. Save the files you want, then close this. CueWho keeps no copy, and this one is dropped when you close.','good','Check')+
+   menuRow('Everything, to read','An Excel workbook with a sheet each for people, notes, follow-ups, history, routes, projects, questions and drafts.','FileText',()=>save('workbook'))+
+   menuRow('People and notes','An Excel workbook with one row for every person and note.','Users',()=>save('people'))+
+   menuRow('Everything, as a data file','A .json file with every record exactly as stored, for another system to read.','Download',()=>save('everything'))+
+   btn('Close',closeAll),{cleanup(){data=null}})
+ },e=>{if(e?.recent)return signInAgain('export your records');if(e?.code!=='E13')toast(e?.message||'Could not export. Try again.')}).finally(()=>{saving=false})
 }
 function signInAgain(what){
  // Export and deleting the account need a sign-in from the last ten minutes. The member is still signed in; nothing was done.
@@ -2370,7 +2381,10 @@ function restoreInto(b){
 async function enterLive(){
  closeAll();freshScope();practice=false;session=null;live=true;db=empty({name:''});expiredReason=''
  let reload=area==='opening'
- try{await hooks.store.loadAll(db)}catch(e){if(e?.code!=='E13')lock(e?.message||'Could not load your records. Try again.');else if(reload)lock('Sign in to continue.');return}
+ // While the records load, the holding page is shown. Before 23 December 2026 the code dialog closed here with the
+ // sign-in page still behind it, so a member who had just signed in saw the sign-in page again for a moment.
+ area='opening';paint()
+ try{await hooks.store.loadAll(db)}catch(e){lock(e?.code==='E13'?'Sign in to continue.':e?.message||'Could not load your records. Try again.');return}
  liveId=db.user.id||'';lastActivity=Date.now();expiryWarning=false
  ;[area,current]=reload?recall():['discover',''];remember();paint();window.scrollTo(0,0)
 }

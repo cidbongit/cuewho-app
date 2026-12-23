@@ -3,7 +3,7 @@
 // program did not understand the file's encoding marker. A workbook has no encoding to guess, and its cells are text.
 import { test, expect } from 'vitest'
 import { crc32 } from 'node:zlib'
-import { toXlsx, rowsOf, fileName, XLSX_TYPE } from '../../web/src/export.js'
+import { toXlsx, toXlsxAll, sheetsOf, rowsOf, fileName, XLSX_TYPE } from '../../web/src/export.js'
 
 const person = (id: string, displayName: string, more: object = {}) => ({ id, displayName, organisation: '', roleTitle: '', city: '', metAt: '', email: '', phoneE164: '', state: 'active', ...more })
 const note = (personId: string, body: string, more: object = {}) => ({ id: 'f' + body.length, personId, kind: 'note', body, observedOn: '2026-12-20', tags: [], searchable: false, disputed: false, ...more })
@@ -91,6 +91,67 @@ test('an empty account still gives a workbook with the header row', () => {
 })
 test('file names carry the kind and the day, and the workbook has Excel’s own file type', () => {
   expect(fileName('everything', '2026-12-23')).toBe('cuewho-everything-2026-12-23.json')
+  expect(fileName('workbook', '2026-12-23')).toBe('cuewho-everything-2026-12-23.xlsx')
   expect(fileName('people', '2026-12-23')).toBe('cuewho-people-and-notes-2026-12-23.xlsx')
   expect(XLSX_TYPE).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+})
+
+// 23 December 2026: Felix asked for a readable version of "Export everything". One workbook, a sheet for each kind of
+// record, people shown by name, stored codes shown in the words the screens use, times in Lagos time.
+const all = {
+  format: 'cuewho-export-1', exportedAt: '2026-12-23T15:37:13.116Z', readme: 'Your CueWho records. This file was built when you asked for it and CueWho keeps no copy of it.',
+  account: { displayName: 'Felix', timezone: 'Africa/Lagos', reminders: true },
+  people: [person('p1', 'Kunle Ade', { organisation: 'Kalmev', tie: 2, relationship: 'Schoolmate', createdAt: '2026-12-23T03:59:59Z' }), person('p2', 'Wajah', { state: 'blocked', tie: 0, createdAt: '2026-12-22T23:30:00Z' })],
+  details: [note('p1', 'offered to review our fleet', { kind: 'offer', tags: ['product testing'], searchable: true, sourceKind: 'Reviewed note', observedOn: '2026-12-23' }), note('p2', '=cmd', { disputed: true, sourceKind: 'pasted' })],
+  routes: [{ id: 'l1', viaId: 'p1', targetId: 'p2', relation: 'can_introduce', sourceNote: 'Offered at breakfast', observedOn: '2026-12-20', active: true }],
+  followUps: [{ id: 't1', personId: 'p1', projectId: 'j1', direction: 'theirs', action: 'request_intro', summary: 'Check out Kalmev', tags: ['ev'], dueOn: '2026-12-24', status: 'open', outcome: '', createdAt: '2026-12-23T03:59:59Z' },
+    { id: 't2', personId: 'p2', projectId: null, direction: 'mine', action: 'promise', summary: 'Send the PRD', tags: [], dueOn: null, status: 'done', outcome: 'Sent', createdAt: '2026-12-23T14:46:14Z' }],
+  history: [{ id: 'e1', personId: 'p1', taskId: 't1', kind: 'met', happenedAt: '2026-12-23T23:30:00Z', summary: 'DFSummit · Abuja' }],
+  projects: [{ id: 'j1', title: 'Fleet pilot', purpose: 'Ten cars', archived: false, createdAt: '2026-12-20T10:00:00Z' }],
+  questions: [{ id: 'q1', projectId: 'j1', brief: 'Who can advise on EV charging?', helpType: 'hands_on', status: 'stale', createdAt: '2026-12-23T07:28:14Z', needs: [{ label: 'EV charging' }, { label: 'Mentoring' }], review: { useful: true, newValue: null },
+    cards: [{ personId: 'p2', slot: 2, drafts: {} }, { personId: 'p1', slot: 1, drafts: { whatsapp: { subject: '', body: 'Hi Kunle' }, email: { subject: 'Charging', body: 'Dear Kunle' } } }, { personId: 'gone', slot: null, drafts: {} }] },
+    { id: 'q2', projectId: null, brief: 'ride fleet', helpType: 'advice', status: 'empty', createdAt: '2026-12-23T08:00:00Z', needs: [], cards: [], review: { useful: null, newValue: null } }],
+}
+const sheet = (name: string) => sheetsOf(all).find(s => s.name === name)!.rows
+
+test('one sheet for each kind of record, in a fixed order, each with its header', () => {
+  expect(sheetsOf(all).map(s => [s.name, s.rows.length])).toEqual([['About', 6], ['People', 3], ['Notes', 3], ['Follow-ups', 3], ['History', 2], ['Routes', 2], ['Projects', 2], ['Questions', 3], ['Drafts', 3]])
+  for (const s of sheetsOf(all)) { expect([s.name, s.widths.length]).toEqual([s.name, s.rows[0].length]); for (const r of s.rows) expect([s.name, r.length]).toEqual([s.name, s.rows[0].length]) }
+})
+test('people are shown by name, stored codes in the screens’ words, and times in Lagos time', () => {
+  expect(sheet('People')).toEqual([['Name', 'Organisation', 'Role', 'City', 'Where you met', 'Email', 'Phone', 'How you know them', 'Closeness', 'Status', 'Added'],
+    ['Kunle Ade', 'Kalmev', '', '', '', '', '', 'Schoolmate', 'Worked together', 'Active', '2026-12-23 04:59'], ['Wajah', '', '', '', '', '', '', '', 'Other', 'Do not contact', '2026-12-23 00:30']])
+  expect(sheet('Notes')[1]).toEqual(['Kunle Ade', 'Offer', 'offered to review our fleet', '2026-12-23', 'product testing', 'Reviewed note', 'Yes', 'No'])
+  expect(sheet('Notes')[2]).toEqual(['Wajah', 'Private note', '=cmd', '2026-12-20', '', 'Pasted', 'No', 'Yes']) // the stored source, with a capital
+  expect(sheet('Follow-ups').slice(1)).toEqual([['Kunle Ade', 'They owe you', 'Request introduction', 'Check out Kalmev', '2026-12-24', 'Open', '', 'Fleet pilot', 'ev', '2026-12-23 04:59'],
+    ['Wajah', 'You owe them', 'Promise', 'Send the PRD', '', 'Done', 'Sent', '', '', '2026-12-23 15:46']])
+  expect(sheet('History')[1]).toEqual(['Kunle Ade', 'Met', '2026-12-24 00:30', 'DFSummit · Abuja']) // 23:30 UTC is the next day in Lagos
+  expect(sheet('Routes')[1]).toEqual(['Kunle Ade', 'Wajah', 'Can introduce', 'Offered at breakfast', '2026-12-20', 'Yes'])
+  expect(sheet('Projects')[1]).toEqual(['Fleet pilot', 'Ten cars', 'No', '2026-12-20 11:00'])
+})
+test('a question lists the people suggested in order; an out-of-date one says so; its drafts are on their own sheet', () => {
+  expect(sheet('Questions').slice(1)).toEqual([
+    ['Who can advise on EV charging?', 'Hands-on work', 'Fleet pilot', '2026-12-23 08:28', 'Out of date', 'EV charging; Mentoring', '1. Kunle Ade; 2. Wajah', 'Yes'],
+    ['ride fleet', 'Advice', '', '2026-12-23 09:00', 'No one found', '', '', '']])
+  expect(sheet('Drafts')).toEqual([['Question', 'Person', 'Channel', 'Subject', 'Message'], ['Who can advise on EV charging?', 'Kunle Ade', 'WhatsApp', '', 'Hi Kunle'], ['Who can advise on EV charging?', 'Kunle Ade', 'Email', 'Charging', 'Dear Kunle']])
+})
+test('the About sheet says what the file is, when it was made and whose it is', () => {
+  expect(sheet('About')).toEqual([['Your CueWho records', ''], ['Exported', '2026-12-23 16:37 (Lagos time)'], ['Member', 'Felix'], ['About this file', all.readme],
+    ['Sheets', 'People, Notes, Follow-ups, History, Routes, Projects, Questions, Drafts'], ['Times', 'Lagos time. Dates are days in Lagos.']])
+})
+test('the workbook holds every sheet as its own part, named in order, and every cell is still text', () => {
+  const parts = unzip(toXlsxAll(all))
+  expect(Object.keys(parts).filter(n => n.startsWith('xl/worksheets/'))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => `xl/worksheets/sheet${i}.xml`))
+  expect([...parts['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)" sheetId="(\d+)" r:id="rId(\d+)"\/>/g)].map(m => [m[1], m[2], m[3]])).toEqual(
+    ['About', 'People', 'Notes', 'Follow-ups', 'History', 'Routes', 'Projects', 'Questions', 'Drafts'].map((n, i) => [n, String(i + 1), String(i + 1)]))
+  for (let i = 1; i <= 9; i++) { expect(parts['[Content_Types].xml']).toContain(`/xl/worksheets/sheet${i}.xml`); expect(parts['xl/_rels/workbook.xml.rels']).toContain(`Target="worksheets/sheet${i}.xml"`) }
+  expect(parts['xl/_rels/workbook.xml.rels']).toContain('Target="styles.xml"')
+  expect(cells(parts['xl/worksheets/sheet2.xml']).map(r => r.map(c => c[0]))).toEqual(sheet('People').map(r => r.filter(c => c !== '')))
+  const notes = parts['xl/worksheets/sheet3.xml']
+  expect(notes).not.toContain('<f>'); expect(cells(notes)[2].find(c => c[0] === '=cmd')).toEqual(['=cmd', '2'])
+  expect(Object.keys(unzip(toXlsx(all))).filter(n => n.startsWith('xl/worksheets/'))).toEqual(['xl/worksheets/sheet1.xml']) // "People and notes" is still one sheet
+})
+test('an empty account gives every sheet with its header and nothing else', () => {
+  expect(sheetsOf({}).map(s => [s.name, s.rows.length])).toEqual([['About', 6], ['People', 1], ['Notes', 1], ['Follow-ups', 1], ['History', 1], ['Routes', 1], ['Projects', 1], ['Questions', 1], ['Drafts', 1]])
+  expect(Object.keys(unzip(toXlsxAll({}))).length).toBe(5 + 9)
 })
