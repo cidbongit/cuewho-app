@@ -4,7 +4,7 @@ import type { Ctx, Route } from '../types.ts'
 import { ApiError, field, notFound } from '../errors.ts'
 import { LIMITS, oneOf, text } from '../rules/fields.ts'
 import { normaliseName } from '../rules/duplicates.ts'
-import { DAY, TS, edit, id, list, sent } from './util.ts'
+import { DAY, TS, edit, id, list, sent, type Sets } from './util.ts'
 
 export const PERSON = `id, version::int as version, display_name as "displayName", coalesce(organisation,'') as organisation,
   coalesce(role_title,'') as "roleTitle", coalesce(city,'') as city, coalesce(email,'') as email, coalesce(phone_e164,'') as "phoneE164",
@@ -23,8 +23,8 @@ const STATES = ['active', 'archived', 'blocked'] as const
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/, PHONE = /^\+[1-9]\d{6,14}$/
 
 /** Validated columns for a person, from only the keys that were sent. */
-export function personColumns(body: Record<string, unknown>, creating: boolean): Record<string, [string, unknown]> {
-  const c: Record<string, [string, unknown]> = {}
+export function personColumns(body: Record<string, unknown>, creating: boolean): Sets {
+  const c: Sets = {}
   const opt = (key: string, col: string, label: string) => { if (sent(body, key)) c[col] = ['', text(body[key], label, LIMITS.short) || null] }
   if (creating || sent(body, 'displayName')) c.display_name = ['', text(body.displayName, 'Full name', LIMITS.displayName, true)]
   if (creating || sent(body, 'noticeRef')) c.notice_ref = ['', text(body.noticeRef, 'How you know them', LIMITS.short, true)]

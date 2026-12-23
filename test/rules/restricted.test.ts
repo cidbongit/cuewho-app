@@ -4,7 +4,7 @@ import { restricted, sensitive } from '../../supabase/functions/_shared/rules/re
 import { text, isoDate, LIMITS } from '../../supabase/functions/_shared/rules/fields.ts'
 const fx = JSON.parse(readFileSync('test/rules/fixtures.json', 'utf8'))
 
-test.each(fx.restricted.map((r: any) => [r.text, r.value]))('restricted("%s") matches demo 1.1', (t, v) => {
+test.each(fx.restricted.map((r: any) => [r.text, r.value]))('restricted("%s") matches demo 1.1', (...args: any[]) => { const [t, v] = args
   expect(restricted(t as string)).toBe(v)
 })
 test.each([
@@ -13,7 +13,7 @@ test.each([
   ['Speaks Yoruba and Hausa', null], ['Met at the church hall in Jos', null], ['She works at the Ministry of Health', null],
   ['Send the deck on Friday', null], ['Kemi is Edo State commissioner', null], ['He is a pastor in Abuja', null],
   ['Met Sade Bello at the Lagos summit. I promised to send the deck on Friday.', null],
-])('sensitive("%s") is %s', (t, v) => { expect(sensitive(t as string)).toBe(v) })
+])('sensitive("%s") is %s', (...args: any[]) => { const [t, v] = args; expect(sensitive(t as string)).toBe(v) })
 
 const code = (fn: () => unknown) => { try { fn(); return 'ok' } catch (e: any) { return `${e.status} ${e.code}` } }
 test('text trims and returns the value', () => { expect(text('  Ada Obi ', 'name', LIMITS.displayName, true)).toBe('Ada Obi') })

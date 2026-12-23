@@ -2,7 +2,7 @@
 import type { Route } from '../types.ts'
 import { ApiError, field } from '../errors.ts'
 import { LIMITS, text } from '../rules/fields.ts'
-import { edit, sent } from './util.ts'
+import { edit, sent, type Sets } from './util.ts'
 
 export const NOTICE_VERSION = 'founder-test-2026-12'
 const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", reminders, status, version::int as version`
@@ -27,7 +27,7 @@ export const accountRoutes: Route[] = [
     return { status: 201, data: rows[0] }
   } },
   { method: 'PATCH', path: '/account', name: 'account.edit', edit: true, run: async (ctx, _p, raw, version) => {
-    const body = raw as Record<string, unknown>, sets: Record<string, [string, unknown]> = {}
+    const body = raw as Record<string, unknown>, sets: Sets = {}
     if (sent(body, 'displayName')) sets.display_name = ['', text(body.displayName, 'Your name', LIMITS.displayName, true)]
     if (sent(body, 'reminders')) { if (typeof body.reminders !== 'boolean') throw field('Check reminders.'); sets.reminders = ['::boolean', body.reminders] }
     return { status: 200, data: await edit(ctx.sql, 'accounts', ctx.accountId, version!, sets) }

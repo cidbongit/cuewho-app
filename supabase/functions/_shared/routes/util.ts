@@ -29,12 +29,15 @@ export const sent = (body: Record<string, unknown>, key: string) => Object.proto
 
 /**
  * Apply an edit only if the caller holds the current version.
- * sets: column -> [sql placeholder cast, value]. Returns the new version.
+ * sets: column -> [sql cast or expression builder, value]. Returns the id and new version.
  */
-export async function edit(sql: Sql, table: string, rowId: string, version: number, sets: Record<string, [string, unknown]>, returning = ''): Promise<any> {
+export type Sets = Record<string, [string | ((placeholder: string) => string), unknown]>
+/** For a text[] column: bind the list as JSON and unpack it in SQL, which every driver handles the same way. */
+export const asTextArray = (ph: string) => `array(select jsonb_array_elements_text(${ph}::jsonb))`
+export async function edit(sql: Sql, table: string, rowId: string, version: number, sets: Sets, returning = ''): Promise<any> {
   const cols = Object.keys(sets)
   if (!cols.length) throw field('Nothing to change.')
-  const assigns = cols.map((c, i) => `${c} = $${i + 3}${sets[c][0]}`).join(', ')
+  const assigns = cols.map((c, i) => { const cast = sets[c][0], ph = '$' + (i + 3); return `${c} = ${typeof cast === 'function' ? cast(ph) : ph + cast}` }).join(', ')
   const rows = await sql.query<any>(
     `update ${table} set ${assigns} where id = $1::uuid and version = $2::bigint returning id, version::int as version${returning ? ', ' + returning : ''}`,
     [rowId, version, ...cols.map(c => sets[c][1])])
