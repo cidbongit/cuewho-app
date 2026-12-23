@@ -1,0 +1,231 @@
+{
+ "today": "2026-12-23",
+ "notes": [
+  {
+   "text": "I met Amina Bello at the Education Forum in Abuja. She manages corporate sponsorships and offered to review our SheCode.ai pilot budget. I promised to send the concept note on Friday.",
+   "proposal": {
+    "privateText": "She manages corporate sponsorships",
+    "name": "Amina Bello",
+    "event": "Education Forum",
+    "venue": "Abuja",
+    "when": "2026-12-25",
+    "summary": "Send the concept note",
+    "side": "Mine",
+    "topic": "Sponsorship review",
+    "offer": "offered to review our SheCode.ai pilot budget",
+    "metOn": "2026-12-23",
+    "met": true,
+    "context": "at the Education Forum in Abuja. She manages corporate sponsorships and offered to review our SheCode.ai pilot budget"
+   }
+  },
+  {
+   "text": "I met Kunle Taiwo at the Mobility Forum in Lagos. He offered to model EV charging for Kalmev. He promised to send the depot schedule tomorrow.",
+   "proposal": {
+    "privateText": "",
+    "name": "Kunle Taiwo",
+    "event": "Mobility Forum",
+    "venue": "Lagos",
+    "when": "2026-12-24",
+    "summary": "Send the depot schedule",
+    "side": "Theirs",
+    "topic": "EV charging",
+    "offer": "offered to model EV charging for Kalmev",
+    "metOn": "2026-12-23",
+    "met": true,
+    "context": "at the Mobility Forum in Lagos. He offered to model EV charging for Kalmev"
+   }
+  },
+  {
+   "text": "I met Ada Obi at the Film Forum in Abuja. She offered studio time for BujPod Studios. I promised to send the crew size today.",
+   "proposal": {
+    "privateText": "",
+    "name": "Ada Obi",
+    "event": "Film Forum",
+    "venue": "Abuja",
+    "when": "2026-12-23",
+    "summary": "Send the crew size",
+    "side": "Mine",
+    "topic": "Studio access",
+    "offer": "offered studio time for BujPod Studios",
+    "metOn": "2026-12-23",
+    "met": true,
+    "context": "at the Film Forum in Abuja. She offered studio time for BujPod Studios"
+   }
+  },
+  {
+   "text": "I promised to send samples on Friday",
+   "proposal": {
+    "privateText": "",
+    "name": "",
+    "event": "",
+    "venue": "",
+    "when": "2026-12-25",
+    "summary": "Send samples",
+    "side": "Mine",
+    "topic": "",
+    "offer": "",
+    "metOn": "2026-12-23",
+    "met": false,
+    "context": "I promised to send samples on Friday"
+   }
+  },
+  {
+   "text": "Met Sade Bello at the Lagos summit. I promised to send the deck on Friday.",
+   "proposal": {
+    "privateText": "",
+    "name": "Sade Bello",
+    "event": "Lagos summit",
+    "venue": "",
+    "when": "2026-12-25",
+    "summary": "Send the deck",
+    "side": "Mine",
+    "topic": "",
+    "offer": "",
+    "metOn": "2026-12-23",
+    "met": false,
+    "context": "at the Lagos summit"
+   }
+  },
+  {
+   "text": "Spoke with Chidi Okeke in Abuja. He agreed to share the tender list tomorrow.",
+   "proposal": {
+    "privateText": "Spoke with Chidi Okeke in Abuja",
+    "name": "Chidi Okeke",
+    "event": "",
+    "venue": "Abuja",
+    "when": "2026-12-24",
+    "summary": "Share the tender list",
+    "side": "Theirs",
+    "topic": "",
+    "offer": "",
+    "metOn": "2026-12-23",
+    "met": false,
+    "context": "in Abuja"
+   }
+  },
+  {
+   "text": "Just met Amina Yusuf at the fintech roundtable in Lagos, she offered to review our grant budget.",
+   "proposal": {
+    "privateText": "",
+    "name": "Amina Yusuf",
+    "event": "fintech roundtable",
+    "venue": "Lagos",
+    "when": "",
+    "summary": "",
+    "side": "",
+    "topic": "Sponsorship review",
+    "offer": "offered to review our grant budget",
+    "metOn": "2026-12-23",
+    "met": true,
+    "context": "Just met Amina Yusuf at the fintech roundtable in Lagos, she offered to review our grant budget."
+   }
+  },
+  {
+   "text": "Note for Tunde Bakare. Remind me to thank him for the introduction.",
+   "proposal": {
+    "privateText": "Note for Tunde Bakare",
+    "name": "Tunde Bakare",
+    "event": "",
+    "venue": "",
+    "when": "",
+    "summary": "Thank him for the introduction",
+    "side": "Mine",
+    "topic": "",
+    "offer": "",
+    "metOn": "2026-12-23",
+    "met": false,
+    "context": ""
+   }
+  },
+  {
+   "text": "She might help with the pitch if the board agrees.",
+   "proposal": {
+    "privateText": "She might help with the pitch if the board agrees.",
+    "name": "",
+    "event": "",
+    "venue": "",
+    "when": "",
+    "summary": "",
+    "side": "",
+    "topic": "",
+    "offer": "",
+    "metOn": "2026-12-23",
+    "met": false,
+    "context": "She might help with the pitch if the board agrees."
+   }
+  },
+  {
+   "text": "Kemi wants bottled zobo samples",
+   "proposal": {
+    "privateText": "Kemi wants bottled zobo samples",
+    "name": "",
+    "event": "",
+    "venue": "",
+    "when": "",
+    "summary": "",
+    "side": "",
+    "topic": "",
+    "offer": "",
+    "metOn": "2026-12-23",
+    "met": false,
+    "context": "Kemi wants bottled zobo samples"
+   }
+  }
+ ],
+ "restricted": [
+  {
+   "text": "his passport number is A1234",
+   "value": true
+  },
+  {
+   "text": "card 4111111111111111",
+   "value": true
+  },
+  {
+   "text": "Send the deck on Friday",
+   "value": false
+  },
+  {
+   "text": "her medical diagnosis came up",
+   "value": true
+  },
+  {
+   "text": "my password is hunter2",
+   "value": true
+  },
+  {
+   "text": "account number for the transfer",
+   "value": true
+  },
+  {
+   "text": "Met at the church hall in Jos",
+   "value": false
+  }
+ ],
+ "relative": [
+  {
+   "text": "on Friday",
+   "value": "2026-12-25"
+  },
+  {
+   "text": "tomorrow",
+   "value": "2026-12-24"
+  },
+  {
+   "text": "today",
+   "value": "2026-12-23"
+  },
+  {
+   "text": "next Monday",
+   "value": "2026-12-28"
+  },
+  {
+   "text": "by Wednesday",
+   "value": "2026-12-30"
+  },
+  {
+   "text": "no day here",
+   "value": ""
+  }
+ ]
+}
