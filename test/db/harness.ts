@@ -14,7 +14,7 @@ export async function freshDb(): Promise<TestDb> {
   const hasRole = (await owner.query(`select 1 from pg_roles where rolname='cue_service'`)).length > 0
   const db: Db = {
     tx: (accountId, fn) => pg.transaction(async tx => {
-      if (hasRole) await tx.exec('SET LOCAL ROLE cue_service')
+      if (hasRole) await tx.exec('SET LOCAL ROLE cue_service; SET LOCAL search_path = cue, pg_catalog')
       await tx.query(`select set_config('cue.account_id', $1, true)`, [accountId ?? ''])
       return fn({ query: async (text, params) => (await tx.query(text, params as any[])).rows as any[] })
     }) as Promise<any>,
