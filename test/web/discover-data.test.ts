@@ -121,3 +121,19 @@ test('loading fills projects and shortlists, newest first, and a save re-reads t
   expect(db.runs[0]).toBe(held); expect(held.v).toBe(9)
   expect(calls).toContain('GET /requests/R1'); expect(calls.filter(c => c.startsWith('GET /projects')).length).toBe(2)
 })
+
+// From the independent review of release 1B: a screen holding a shortlist must see it go out of date after a full re-read.
+test('loading again keeps the shortlists a screen is holding, and they read as out of date when the service says so', async () => {
+  const state = { stale: false }
+  const api = { request: async (_m: string, path: string) => { const p = path.split('?')[0]
+    if (p === '/account') return { id: 'A', displayName: 'Felix', timezone: 'Africa/Lagos', reminders: true, version: 1 }
+    if (p === '/requests') { const w = wire(); if (state.stale) { w.status = 'stale'; for (const c of w.cards) c.drafts = {} } return { items: [w], next: null } }
+    return { items: [], next: null } } }
+  const store = createServiceStore(api), db = empty()
+  await store.loadAll(db)
+  const held = db.runs[0], card = held.cards.P1; held.undo = { order: ['P1'] }
+  expect(held.stale).toBe(false); expect(Object.keys(card.drafts)).toEqual(['WhatsApp', 'Email'])
+  state.stale = true; await store.loadAll(db)
+  expect(db.runs[0]).toBe(held); expect(held.cards.P1).toBe(card)
+  expect(held.stale).toBe(true); expect(card.drafts).toEqual({})
+})

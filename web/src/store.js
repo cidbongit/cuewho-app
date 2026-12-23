@@ -73,7 +73,9 @@ export function createServiceStore(api) {
       }
       if (db.events) db.events.sort((a, b) => b.date.localeCompare(a.date))
       db.projects = (await all('/projects')).map(r => toMirror('project', r))
-      db.runs = (await all('/requests')).map(r => toMirror('run', r)).sort(newestFirst)
+      // A shortlist the screen is already holding is updated in place, so an open card or draft sees it go out of date.
+      const held = new Map((db.runs ?? []).map(r => [r.id, r]))
+      db.runs = (await all('/requests')).map(r => toMirror('run', r)).map(r => { const have = held.get(r.id); if (!have) return r; if (r.stale) have.undo = null; return settle(have, r, ['undo']) }).sort(newestFirst)
     },
     /** Send one save. Returns the ids the service gave to things the screen created. */
     async save(before, after, opts) {

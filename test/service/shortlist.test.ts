@@ -96,14 +96,14 @@ test('another member cannot change it or learn that it exists', async () => {
   const missing = await k.call('B', 'PATCH', '/requests/00000000-0000-4000-8000-00000000dead', { body: { custom: true }, version: 1 })
   expect([theirs.status, theirs.json.error.code]).toEqual([404, 'E14']); expect(theirs.json.error).toEqual(missing.json.error)
 })
-test('an out-of-date shortlist takes the review answers and nothing else', async () => {
+test('an out-of-date shortlist takes the review answers, lets a bookmark be removed (review-1b.test.ts), and nothing else', async () => {
   expect((await patch({ drafts: { [people[1]]: { whatsapp: { body: 'Hello' } } } })).status).toBe(200)
   const fact = (await read()).cards.find((c: any) => c.personId === people[1]).basis.refs[0][0]
   await k.owner.query(`update cue.facts set body = body || ' (changed)' where id = $1`, [fact])
   const stale = await read(); expect(stale.status).toBe('stale'); expect(stale.cards.every((c: any) => !Object.keys(c.drafts).length)).toBe(true)
   const refused = await patch({ order: [people[0]] })
-  expect(refused.status).toBe(422); expect(refused.json.error.message).toMatch(/evidence has changed/i)
-  expect((await patch({ saved: { [people[0]]: true } })).status).toBe(422)
+  expect([refused.status, refused.json.error.code]).toEqual([409, 'E15']); expect(refused.json.error.message).toMatch(/evidence has changed/i) // its own answer since the review of 1B
+  expect((await patch({ saved: { [people[0]]: true } })).status).toBe(409)
   const reviewed = await patch({ review: { useful: false } })
   expect(reviewed.status).toBe(200); expect(reviewed.json.data.status).toBe('stale')
   await k.owner.query(`update cue.facts set body = replace(body, ' (changed)', '') where id = $1`, [fact]) // leave the evidence text as it was; its version stays changed

@@ -65,12 +65,25 @@ function readQuestion(core: Core, b: Record<string, unknown>, known: Set<string>
   if ((priority as number) >= needs.length) priority = -1
   const cfg: DemoCfg = { brief, project: '', help, needs, cities: filters.cities, location: filters.location, exclude: filters.exclude, avoid: filters.avoid,
     mode: label('mode', rankMode), priority: priority as number, focus: filters.focus, funding: filters.funding, mixedMoney: filters.mixedMoney, explain: filters.explain }
-  if (core.needsClarifying(brief, cfg)) throw field('Clarify the question before searching.')
   return { cfg, helpType, rankMode, filters }
 }
 
 const REQUEST = `id, version::int as version, family_id as "familyId", revision::int as revision, project_id as "projectId", brief, help_type as "helpType",
   rank_mode as "rankMode", coalesce(priority - 1, -1)::int as priority, rule_version as "ruleVersion", status, filters, ${TS('created_at')} as "createdAt"`
+
+/** The current version of each of the member's people and routes. A card records the ones it was built on. */
+async function versionsNow(ctx: Ctx): Promise<Map<string, number>> {
+  const rows = await ctx.sql.query<{ id: string; version: number }>('select id, version::int as version from people union all select id, version::int as version from links')
+  return new Map(rows.map(r => [r.id, r.version]))
+}
+/** True when a person or a route the card was built on has been edited since, even if it was later put back. */
+const moved = (now: Map<string, number>, c: { personId: string; linkId: string | null; basis: any }) => {
+  const seen = c.basis?.seen
+  if (!seen) return false
+  return now.get(c.personId) !== seen.person || now.get(c.basis.target ?? c.personId) !== seen.target || (!!c.linkId && now.get(c.linkId) !== seen.link)
+}
+/** Out of date is told with its own answer, so the screen re-reads the shortlist instead of treating it as a field mistake. */
+const outOfDate = () => new ApiError(409, 'E15', 'The evidence has changed. Run the question again.')
 
 /** Stored shortlists in full, each marked out of date if anything it rests on has changed. */
 export async function readRequests(ctx: Ctx, rows: any[], core?: Core): Promise<any[]> {
@@ -84,9 +97,10 @@ export async function readRequests(ctx: Ctx, rows: any[], core?: Core): Promise<
     join recommendations r on r.id = d.recommendation_id where r.request_id = ${inIds} and d.body <> ''`, [ids])
   const reviews = await ctx.sql.query<any>(`select request_id, useful, new_value as "newValue" from feedback where request_id = ${inIds}`, [ids])
   core ??= coreFor(await loadShape(ctx.sql), ctx.today, ctx.uuid)
+  const versions = await versionsNow(ctx)
   return rows.map(r => {
     const mine = cards.filter(c => c.request_id === r.id)
-    const stale = isStale(core!, { ruleVersion: r.ruleVersion, cards: mine.map(c => ({ pid: c.personId, target: c.basis.target ?? c.personId, via: c.linkId ?? '', refs: c.basis.refs ?? [] })) })
+    const stale = mine.some(c => moved(versions, c)) || isStale(core!, { ruleVersion: r.ruleVersion, cards: mine.map(c => ({ pid: c.personId, target: c.basis.target ?? c.personId, via: c.linkId ?? '', refs: c.basis.refs ?? [] })) })
     const review = reviews.find(v => v.request_id === r.id)
     return {
       ...r, status: stale ? 'stale' : r.status,
@@ -141,14 +155,18 @@ export const requestRoutes: Route[] = [
         values($1::uuid, $2::uuid, $3::uuid, $4::smallint, $5, ${textArray('$6')}, ${textArray('$7')}, $8::timestamptz, $8::timestamptz)`,
         [needIds[i], ctx.accountId, requestId, i + 1, n.label, JSON.stringify(n.required), JSON.stringify(n.optional), now])
     }
-    const owner = new Map(data.facts.map(f => [f.id, f.pid]))
+    const owner = new Map(data.facts.map(f => [f.id, f.pid])), tagsOf = new Map(data.facts.map(f => [f.id, f.tags as string[]])), versions = await versionsNow(ctx)
     for (const k of cards) {
       const recId = ctx.uuid(), slot = order.indexOf(k.pid)
-      const { pid, via, saved: _s, prepared: _p2, drafts: _d, rating: _r, ...basis } = k
+      const { pid, via, saved: _s, prepared: _p2, drafts: _d, rating: _r, ...found } = k
+      const basis = { ...found, seen: { person: versions.get(pid), target: versions.get(k.target ?? pid), link: via ? versions.get(via) : null } }
       await ctx.sql.query(`insert into recommendations(id, owner_id, request_id, person_id, link_id, slot, quality, basis, created_at, updated_at)
         values($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::smallint, $7::smallint, ${json('$8')}, $9::timestamptz, $9::timestamptz)`,
         [recId, ctx.accountId, requestId, pid, via || null, slot < 0 ? null : slot + 1, k.strong ? 2 : 1, JSON.stringify(basis), now])
+      // A card with one need rests all its evidence on that need (a funding need is always alone). With several, a detail
+      // supports the needs whose required topics it carries.
       for (const hit of k.hits) for (const [factId, version] of k.refs) {
+        if (k.hits.length > 1 && !cfg.needs[hit].required.some(t => (tagsOf.get(factId) ?? []).includes(t))) continue
         const scope = owner.get(factId) === pid ? (via ? 'connector' : 'direct') : 'target'
         await ctx.sql.query(`insert into citations(id, owner_id, recommendation_id, need_id, fact_id, fact_version, scope, created_at, updated_at)
           values($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::bigint, $7, $8::timestamptz, $8::timestamptz)`,
@@ -165,7 +183,9 @@ export const requestRoutes: Route[] = [
     if (!KEYS.some(key => sent(b, key))) throw field('Nothing to change.')
     if (rows[0].version !== version) throw changed() // told first, before anything about the change itself is judged
     const now = ctx.now.toISOString(), current = (await readRequests(ctx, rows))[0]
-    if (current.status === 'stale' && KEYS.some(key => key !== 'review' && sent(b, key))) throw field('The evidence has changed. Run the question again.')
+    // Out of date: the review answers can still be given and a bookmark can still be taken off. Nothing else.
+    const unsave = sent(b, 'saved') && !!b.saved && typeof b.saved === 'object' && !Array.isArray(b.saved) && Object.values(b.saved as object).every(v => v === false)
+    if (current.status === 'stale' && KEYS.some(key => key !== 'review' && !(key === 'saved' && unsave) && sent(b, key))) throw outOfDate()
     const cardOf = new Map<string, any>(current.cards.map((c: any) => [c.personId, c]))
     const card = (v: unknown) => { const c = cardOf.get(id(v)); if (!c) throw notFound(); return c }
     const perPerson = (v: unknown, what: string): [any, unknown][] => {

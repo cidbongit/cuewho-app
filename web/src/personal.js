@@ -1306,12 +1306,15 @@ function gatePage(){
 function signIn(resume=false){
  // Sign-in by emailed code. With resume, the panel opens over whatever form is on screen and leaves it intact.
  let email='',sending=false,sentAt=0,timer=0
- const WAIT=60000
+ const WAIT=60000,NO_ANSWER=20000
  // One request at a time, and the button says so. A new code can be asked for a minute after the last.
  async function send(b){
   if(sending)return false
+  let was=b?.innerHTML,answered=false,giveUp
   sending=true;if(b){b.disabled=true;b.setAttribute('aria-busy','true');b.textContent='Sending…'}
-  try{await hooks.auth.requestCode(email)}finally{sending=false}
+  try{answered=await Promise.race([Promise.resolve(hooks.auth.requestCode(email)).then(()=>true,()=>true),new Promise(r=>{giveUp=setTimeout(()=>r(false),NO_ANSWER)})])}
+  finally{sending=false;clearTimeout(giveUp)}
+  if(!answered){if(b?.isConnected){b.disabled=false;b.removeAttribute('aria-busy');b.innerHTML=was}problem('No answer from CueWho. Check your connection and try again.');return false}
   sentAt=Date.now();return true
  }
  function countdown(){
@@ -2183,7 +2186,9 @@ function dispatch(id,el){
   if(panel.open)draw();else paint()
  }).catch(e=>{
   if(!e?.code)console.error(e)
-  if(e?.code==='E15')hooks.store.loadAll(db).catch(()=>{})
+  // The record changed elsewhere, or the shortlist is out of date: read everything again and show the page as it now stands.
+  // An open form is left alone, with its text and the message.
+  if(e?.code==='E15')hooks.store.loadAll(db).then(()=>{if(live&&area!=='gate')paint()}).catch(()=>{})
   if(e?.code!=='E13')problem(e?.message||'Not saved. Your text is still here. Try again.')
  }).finally(()=>{saving=false;if(el){el.disabled=false;el.removeAttribute('aria-busy')}})
 }

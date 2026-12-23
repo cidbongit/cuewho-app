@@ -37,3 +37,18 @@ test('a new code can be asked for after a minute, not before', async ({ page }) 
   await panel(page).locator('input[name=code]').fill('000000'); await panel(page).getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(panel(page).locator('input[name=code]')).toHaveCount(0)
 })
+
+// From the independent review of release 1B: a request that never answers must not leave the button stuck on "Sending…".
+test('if asking for a code gets no answer, the button comes back and says so', async ({ page }) => {
+  await page.clock.install()
+  await page.route('**/__auth/code', () => { /* never answered */ })
+  await toSignIn(page)
+  await panel(page).locator('input[name=email]').fill('felix@example.test')
+  const send = panel(page).getByRole('button', { name: /Email me a code|Sending/ })
+  await send.click(); await expect(send).toHaveText(/Sending…/)
+  await page.clock.fastForward(21_000)
+  await expect(send).toBeEnabled(); await expect(send).toHaveText('Email me a code')
+  await expect(panel(page).locator('#error')).toContainText('No answer from CueWho. Check your connection and try again.')
+  await expect(page.locator('#dialogTitle')).toHaveText('Sign in')
+  await expect(panel(page).locator('input[name=email]')).toHaveValue('felix@example.test')
+})

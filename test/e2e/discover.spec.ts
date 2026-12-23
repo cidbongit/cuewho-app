@@ -223,3 +223,25 @@ test('a rerun makes revision 2 of the same question', async ({ page }) => {
   await tab(page, 'Projects'); await main(page).getByRole('button', { name: 'History' }).click()
   await expect(main(page).locator('.history')).toHaveCount(2); await expect(main(page)).toContainText('v2'); await expect(main(page)).toContainText('v1')
 })
+
+// From the independent review of release 1B.
+test('a device still showing a shortlist learns it is out of date when it tries a change, and a saved call can still be removed', async ({ page, browser }) => {
+  await open(page, A); await ask(page, QUESTION)
+  await calls(page).nth(1).getByRole('button', { name: 'Save call' }).click(); await expect(page.locator('#toast')).toContainText(/Saved/)
+  // the evidence is corrected on another device
+  const other = await browser.newPage(); await open(other, A)
+  await tab(other, 'My network'); await main(other).getByText('Chidi Okeke').first().click()
+  await panel(other).locator('.box', { hasText: /charging/i }).first().getByRole('button', { name: 'Edit', exact: true }).click()
+  const body = panel(other).locator('textarea[name=body]'); await body.fill((await body.inputValue()) + ' Corrected.')
+  await panel(other).getByRole('button', { name: 'Save detail' }).click(); await expect(other.locator('#dialogTitle')).not.toHaveText('Edit detail'); await other.close()
+  // this device has not reloaded
+  await expect(calls(page)).toHaveCount(3)
+  await calls(page).nth(0).getByRole('button', { name: 'Save call' }).click()
+  await expect(page.locator('#toast')).toContainText('The evidence has changed. Run the question again.')
+  await expect(main(page)).toContainText('Evidence changed'); await expect(calls(page)).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: 'Review and rerun' })).toBeVisible()
+  await tab(page, 'Saved'); await expect(main(page)).toContainText('Chidi Okeke'); await expect(main(page)).toContainText('Evidence changed. Rerun this brief.')
+  await main(page).getByRole('button', { name: 'Remove from saved' }).click()
+  await expect(main(page)).toContainText('No saved calls')
+  await page.reload(); await expect(page.locator('#app nav')).toBeVisible(); await tab(page, 'Saved'); await expect(main(page)).toContainText('No saved calls')
+})
