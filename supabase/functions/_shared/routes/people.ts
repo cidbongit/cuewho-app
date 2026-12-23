@@ -14,9 +14,10 @@ export const FACT = `id, version::int as version, person_id as "personId", kind,
   provenance, ${DAY('observed_on')} as "observedOn", tags, searchable, disputed, ${TS('created_at')} as "createdAt"`
 export const LINK = `id, version::int as version, via_id as "viaId", target_id as "targetId", relation, source_note as "sourceNote",
   ${DAY('observed_on')} as "observedOn", active, ${TS('created_at')} as "createdAt"`
-export const TASK = `id, version::int as version, person_id as "personId", direction, action, summary, tags, ${DAY('due_on')} as "dueOn",
+export const TASK = `id, version::int as version, person_id as "personId", project_id as "projectId", request_id as "requestId", parent_id as "parentId",
+  direction, action, summary, tags, ${DAY('due_on')} as "dueOn",
   ${DAY('snoozed_until')} as "snoozedUntil", status, coalesce(outcome,'') as outcome, ${TS('closed_at')} as "closedAt", ${TS('created_at')} as "createdAt"`
-export const EVENT = `id, version::int as version, person_id as "personId", task_id as "taskId", kind, ${TS('happened_at')} as "happenedAt",
+export const EVENT = `id, version::int as version, person_id as "personId", task_id as "taskId", request_id as "requestId", kind, ${TS('happened_at')} as "happenedAt",
   coalesce(summary,'') as summary, reference_id as "referenceId", ${TS('created_at')} as "createdAt"`
 
 const STATES = ['active', 'archived', 'blocked'] as const

@@ -10,15 +10,23 @@ export const TASK_ACTIONS = ['promise', 'reconnect', 'ask_advice', 'offer_help',
 const DIRECTIONS = ['mine', 'theirs'] as const, STATUSES = ['open', 'done', 'skipped'] as const
 const MOVES = ['done', 'skip', 'snooze', 'reopen', 'reschedule'] as const
 
+/** An optional pointer to one of the member's own rows. Another member's row is simply not found. */
+export async function own(ctx: Ctx, table: 'projects' | 'requests' | 'tasks', v: unknown): Promise<string | null> {
+  if (v === undefined || v === null || v === '') return null
+  const rowId = id(v)
+  if (!(await ctx.sql.query(`select 1 from ${table} where id = $1::uuid`, [rowId])).length) throw notFound()
+  return rowId
+}
 export async function createTask(ctx: Ctx, personId: string, t: Record<string, unknown>) {
   const direction = oneOf(t.direction, 'who owes it', DIRECTIONS), action = oneOf(t.action, 'the next action', TASK_ACTIONS)
   const summary = text(t.summary, 'What should you remember', LIMITS.summary, true)
   const dueOn = t.dueOn == null || t.dueOn === '' ? null : isoDate(t.dueOn, 'The due date', {})
+  const projectId = await own(ctx, 'projects', t.projectId), requestId = await own(ctx, 'requests', t.requestId), parentId = await own(ctx, 'tasks', t.parentId)
   const rows = await ctx.sql.query<{ id: string; version: number; status: string; direction: string; dueOn: string | null; personId: string }>(
-    `insert into tasks(id, owner_id, person_id, direction, action, summary, tags, due_on, created_at, updated_at)
-     values($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, array(select jsonb_array_elements_text($7::text::jsonb)), $8::date, $9::timestamptz, $9::timestamptz)
+    `insert into tasks(id, owner_id, person_id, direction, action, summary, tags, due_on, created_at, updated_at, project_id, request_id, parent_id)
+     values($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, array(select jsonb_array_elements_text($7::text::jsonb)), $8::date, $9::timestamptz, $9::timestamptz, $10::uuid, $11::uuid, $12::uuid)
      returning id, version::int as version, status, direction, ${DAY('due_on')} as "dueOn", person_id as "personId"`,
-    [ctx.uuid(), ctx.accountId, personId, direction, action, summary, JSON.stringify(tagList(t.tags)), dueOn, ctx.now.toISOString()])
+    [ctx.uuid(), ctx.accountId, personId, direction, action, summary, JSON.stringify(tagList(t.tags)), dueOn, ctx.now.toISOString(), projectId, requestId, parentId])
   return rows[0]
 }
 

@@ -5,7 +5,7 @@ import { field } from '../errors.ts'
 import { LIMITS, oneOf, text } from '../rules/fields.ts'
 import { activePerson, createPerson } from './people.ts'
 import { createFact } from './facts.ts'
-import { createTask } from './tasks.ts'
+import { createTask, own } from './tasks.ts'
 import { INTERACTIONS, happened, insertEvent } from './events.ts'
 
 const SOURCES = ['typed', 'pasted'] as const
@@ -36,7 +36,7 @@ export const captureRoutes: Route[] = [
     if (b.event != null) {
       const e = b.event as Record<string, unknown>
       const ev = await insertEvent(ctx, { personId, taskId, kind: oneOf(e.kind, 'the kind of interaction', INTERACTIONS),
-        happenedAt: happened(ctx, e.happenedAt), summary: text(e.summary, 'What was said', LIMITS.summary) })
+        happenedAt: happened(ctx, e.happenedAt), summary: text(e.summary, 'What was said', LIMITS.summary), requestId: await own(ctx, 'requests', e.requestId) })
       data.event = { id: ev.id, version: ev.version, kind: ev.kind }
     }
     return { status: 201, data }
