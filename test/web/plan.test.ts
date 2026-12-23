@@ -1,0 +1,103 @@
+import { test, expect } from 'vitest'
+import { plan } from '../../web/src/plan.js'
+
+const empty = () => ({ user: { name: 'Felix', remind: true, v: 1 }, people: [], facts: [], links: [], tasks: [], events: [], projects: [], runs: [], intros: [] })
+const ada = { id: 'P', v: 4, name: 'Ada Obi', city: 'Abuja', role: '', org: '', place: '', tie: 1, state: 'Active', email: '', phone: '' }
+const task = { id: 'T', v: 2, pid: 'P', summary: 'Send the rate card', side: 'Mine', type: 'Promise', status: 'Open', due: '2026-12-25', snooze: '', tags: [], outcome: '' }
+const base = () => ({ ...empty(), people: [{ ...ada }], tasks: [{ ...task }] })
+const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x))
+const steps = (b: any, a: any, o = {}) => plan(b, a, o).steps.map((s: any) => ({ m: s.method, p: s.path.join(''), b: s.body, v: s.version, makes: s.makes }))
+
+test('nothing changed means nothing to send', () => { expect(plan(base(), base(), {}).steps).toEqual([]) })
+
+test('a quick capture with a new person and a promise is one atomic request', () => {
+  const a = base(); a.people.push({ id: 'n1', name: 'Kemi Ade', city: '', role: '', org: '', place: '', tie: 1, state: 'Active' } as any)
+  a.tasks.push({ id: 'n2', pid: 'n1', summary: 'Send samples', side: 'Mine', type: 'Promise', status: 'Open', due: '2026-12-25', snooze: '', tags: ['beverage'] } as any)
+  const s = steps(base(), a)
+  expect(s.length).toBe(1)
+  expect(s[0]).toMatchObject({ m: 'POST', p: '/capture', makes: { person: 'n1', task: 'n2' } })
+  expect(s[0].b).toMatchObject({ sourceKind: 'typed', person: { displayName: 'Kemi Ade', tie: 1 }, task: { direction: 'mine', action: 'promise', summary: 'Send samples', dueOn: '2026-12-25', tags: ['beverage'] } })
+  expect(s[0].b.person.noticeRef).toBeTruthy(); expect(s[0].b.personId).toBeUndefined()
+  expect(plan(base(), a, {}).touched).toEqual(['n1'])
+})
+test('a pasted message is marked as pasted', () => {
+  const a = base(); a.facts.push({ id: 'f', pid: 'P', body: 'Send me the rate card', kind: 'Private note', date: '2026-12-23', tags: [], match: false } as any)
+  expect(steps(base(), a, { source: 'pasted' })[0].b).toMatchObject({ sourceKind: 'pasted', personId: 'P', fact: { body: 'Send me the rate card', observedOn: '2026-12-23' } })
+})
+test('a reviewed note with a meeting, a confirmed offer and a promise keeps every part', () => {
+  const a = base(); a.people.push({ id: 'n1', name: 'Amina Bello', tie: 1, state: 'Active' } as any)
+  a.events.push({ id: 'e', pid: 'n1', kind: 'Met', date: '2026-12-22', summary: 'Education Forum · Abuja', note: 'She manages sponsorships', memory: true } as any)
+  a.facts.push({ id: 'f', pid: 'n1', body: 'Offered to review our pilot budget', kind: 'Offer', date: '2026-12-22', tags: ['sponsorship review'], match: true } as any)
+  a.tasks.push({ id: 't', pid: 'n1', summary: 'Send the concept note', side: 'Mine', type: 'Promise', status: 'Open', due: '2026-12-25', tags: [] } as any)
+  const s = steps(base(), a)
+  expect(s.map(x => x.m + ' ' + x.p)).toEqual(['POST /capture', 'POST /facts', 'PATCH /facts/f'])
+  expect(s[0].b).toMatchObject({ person: { displayName: 'Amina Bello' }, task: { summary: 'Send the concept note' }, event: { kind: 'met', happenedAt: '2026-12-22T12:00:00+01:00', summary: 'Education Forum · Abuja' }, fact: { body: 'She manages sponsorships' } })
+  expect(s[1].b).toMatchObject({ personId: 'n1', kind: 'offer', body: 'Offered to review our pilot budget', tags: ['sponsorship review'] })
+  expect(s[1].makes).toEqual({ self: 'f' })
+  expect(s[2]).toMatchObject({ b: { searchable: true }, v: { of: 'f' } })
+})
+test('marking a promise done sends one transition; the screen’s own history line is not sent twice', () => {
+  const a = base(); Object.assign(a.tasks[0], { status: 'Done', outcome: 'Sent by email', v: 3 })
+  a.events.push({ id: 'e', pid: 'P', kind: 'Done', summary: 'Sent by email', date: '2026-12-23', task: 'T' } as any)
+  expect(steps(base(), a)).toEqual([{ m: 'POST', p: '/tasks/T/transition', b: { action: 'done', outcome: 'Sent by email' }, v: 2, makes: undefined }])
+})
+test('snooze, reschedule, skip and reopen each become their own transition', () => {
+  const move = (change: object, kind: string) => { const a = base(); Object.assign(a.tasks[0], change); a.events.push({ id: 'e', pid: 'P', kind, date: '2026-12-23', task: 'T' } as any); return steps(base(), a)[0].b }
+  expect(move({ snooze: '2026-12-30' }, 'Snoozed')).toEqual({ action: 'snooze', until: '2026-12-30' })
+  expect(move({ due: '2027-01-05', snooze: '' }, 'Rescheduled')).toEqual({ action: 'reschedule', dueOn: '2027-01-05' })
+  expect(move({ status: 'Skipped', outcome: 'Not needed' }, 'Skipped')).toEqual({ action: 'skip', outcome: 'Not needed' })
+  const b = base(); b.tasks[0].status = 'Done'; const a = clone(b); a.tasks[0].status = 'Open'; a.tasks[0].outcome = ''
+  expect(steps(b, a)[0].b).toEqual({ action: 'reopen' })
+})
+test('logging a reply that fulfils a promise records the reply, then closes the promise, then adds the next step', () => {
+  const b = base(); b.events.push({ id: 'e0', pid: 'P', kind: 'Sent', date: '2026-12-20', summary: 'Sent the card', task: 'T' } as any)
+  const a = clone(b)
+  a.events.unshift({ id: 'e1', pid: 'P', kind: 'Reply', date: '2026-12-23', summary: 'Got it, thanks', task: 'T', ref: 'e0' } as any)
+  Object.assign(a.tasks[0], { status: 'Done', outcome: 'Got it, thanks', v: 3 }); a.events.unshift({ id: 'e2', pid: 'P', kind: 'Done', date: '2026-12-23', task: 'T' } as any)
+  a.tasks.push({ id: 't2', pid: 'P', summary: 'Send a thank-you', side: 'Mine', type: 'Thank', status: 'Open', due: '', tags: [] } as any)
+  const s = steps(b, a)
+  expect(s.map(x => x.m + ' ' + x.p)).toEqual(['POST /capture', 'POST /events', 'POST /tasks/T/transition'])
+  expect(s[0].b).toMatchObject({ personId: 'P', task: { action: 'thank', summary: 'Send a thank-you' } })
+  expect(s[0].b.task.dueOn).toBeUndefined(); expect(s[0].b.event).toBeUndefined()
+  expect(s[1].b).toEqual({ personId: 'P', kind: 'reply', happenedAt: '2026-12-23T12:00:00+01:00', summary: 'Got it, thanks', taskId: 'T', referenceId: 'e0' })
+})
+test('editing a person sends only what changed, with the version held', () => {
+  const a = base(); Object.assign(a.people[0], { role: 'Producer', phone: '+2348030000000', website: 'https://x.example' })
+  expect(steps(base(), a)).toEqual([{ m: 'PATCH', p: '/people/P', b: { roleTitle: 'Producer', phoneE164: '+2348030000000' }, v: 4, makes: undefined }])
+})
+test('blocking a person maps to the service state', () => {
+  const a = base(); a.people[0].state = 'Do not contact'
+  expect(steps(base(), a)[0].b).toEqual({ state: 'blocked' })
+})
+test('adding a person with a first private detail', () => {
+  const a = base(); a.people.push({ id: 'n', name: 'Bola Ige', role: 'Engineer', tie: 2, state: 'Active', city: 'Lagos' } as any)
+  expect(steps(base(), a)).toMatchObject([{ m: 'POST', p: '/people', b: { displayName: 'Bola Ige', roleTitle: 'Engineer', tie: 2, city: 'Lagos' }, makes: { self: 'n' } }])
+  a.facts.push({ id: 'f', pid: 'n', body: 'Met at the hub', kind: 'Private note', date: '2026-12-23', tags: [], match: false } as any)
+  expect(steps(base(), a)).toMatchObject([{ p: '/capture', b: { person: { displayName: 'Bola Ige' }, fact: { body: 'Met at the hub' } }, makes: { person: 'n', fact: 'f' } }])
+})
+test('evidence edits: approve for matching, dispute, reword', () => {
+  const b = base(); b.facts.push({ id: 'F', version: 2, pid: 'P', body: 'Runs EV pilots', kind: 'Experience', date: '2026-12-20', tags: ['ev'], match: false, disputed: false } as any)
+  const edit = (change: object) => { const a = clone(b); Object.assign(a.facts[0], change); return steps(b, a)[0] }
+  expect(edit({ match: true, version: 3 })).toMatchObject({ m: 'PATCH', p: '/facts/F', b: { searchable: true }, v: 2 })
+  expect(edit({ disputed: true, match: false })).toMatchObject({ b: { disputed: true } })
+  expect(edit({ body: 'Runs EV shuttle pilots', tags: ['ev', 'fleet'], kind: 'Skill' }).b).toEqual({ body: 'Runs EV shuttle pilots', tags: ['ev', 'fleet'], kind: 'skill' })
+})
+test('a new route between two people', () => {
+  const b = base(); b.people.push({ ...ada, id: 'Q', name: 'Bola' }); const a = clone(b)
+  a.links.push({ id: 'l', via: 'P', target: 'Q', type: 'Can introduce', source: 'Ada offered', date: '2026-12-20' } as any)
+  expect(steps(b, a)).toMatchObject([{ m: 'POST', p: '/links', b: { viaId: 'P', targetId: 'Q', relation: 'can_introduce', sourceNote: 'Ada offered', observedOn: '2026-12-20' }, makes: { self: 'l' } }])
+  expect(plan(b, a, {}).touched.sort()).toEqual(['P', 'Q'])
+})
+test('muting reminders updates the account', () => {
+  const a = base(); a.user.remind = false
+  expect(steps(base(), a)).toEqual([{ m: 'PATCH', p: '/account', b: { reminders: false }, v: 1, makes: undefined }])
+})
+test('what release 1A cannot store is refused, not half-saved', () => {
+  const gone = base(); gone.tasks = []
+  expect(() => plan(base(), gone, {})).toThrow(/later release/)
+  const proj = base(); (proj.projects as any[]).push({ id: 'x', name: 'New project' })
+  expect(() => plan(base(), proj, {})).toThrow(/not available/)
+  const b = base(); b.links.push({ id: 'L', v: 1, via: 'P', target: 'Q', type: 'Other', source: 's', date: '2026-12-20' } as any)
+  const a = clone(b); (a.links[0] as any).target = 'Z'
+  expect(() => plan(b, a, {})).toThrow(/not available/)
+})

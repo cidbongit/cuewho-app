@@ -1,0 +1,139 @@
+// Turns "what the screen changed" into the service requests that save it.
+// The screens are demo 1.1's: they change an in-memory copy and call commit(). plan() compares the copy before and
+// after one save and works out the requests. Anything release 1A cannot store is refused here, before anything is sent.
+import { toWire } from './map.js'
+
+export class StoreError extends Error {
+  constructor(code, message, retryable = false, extra = {}) { super(message); this.code = code; this.retryable = retryable; Object.assign(this, extra) }
+}
+const later = () => new StoreError('E00', 'Deleting arrives in a later release. Archive or block the person instead.')
+const unsupported = () => new StoreError('E00', 'This change is not available in this release yet.')
+/** The note the member confirms when adding a person: an adult, recorded under the current notice. */
+export const NOTICE_REF = 'Adult contact, recorded by the member · founder-test-2026-12'
+const TRANSITIONS = new Set(['Done', 'Skipped', 'Reopened', 'Snoozed', 'Rescheduled'])
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+const noon = day => `${day}T12:00:00+01:00` // the screens record a day; noon in Lagos keeps it on that day
+const index = list => new Map((list ?? []).map(x => [x.id, x]))
+const put = (o, k, v) => { if (v !== undefined && v !== '' && v !== null) o[k] = v }
+
+function personBody(p) {
+  const b = { displayName: p.name, noticeRef: NOTICE_REF }
+  put(b, 'organisation', p.org); put(b, 'roleTitle', p.role); put(b, 'city', p.city); put(b, 'metAt', p.place)
+  put(b, 'email', p.email); put(b, 'phoneE164', p.phone); if (typeof p.tie === 'number') b.tie = p.tie
+  return b
+}
+function taskBody(t) {
+  const b = { direction: toWire('side', t.side), action: toWire('task', t.type), summary: t.summary }
+  if (t.tags?.length) b.tags = t.tags; put(b, 'dueOn', t.due)
+  return b
+}
+const noteBody = f => { const b = { body: f.body }; put(b, 'observedOn', f.date); if (f.tags?.length) b.tags = f.tags; return b }
+
+/**
+ * @returns {{steps: Array<{method:string, path:string[], body:object, version?:number|{of:string}, makes?:object}>, touched:string[]}}
+ * path segments and body values may be ids the screen made up; the store swaps them for the service's as they are created.
+ */
+export function plan(before, after, opts = {}) {
+  const steps = [], touched = new Set(), source = opts.source === 'pasted' ? 'pasted' : 'typed'
+  for (const k of ['projects', 'runs', 'intros']) if (!same(before[k], after[k])) throw unsupported()
+  const B = {}, A = {}
+  for (const k of ['people', 'facts', 'links', 'tasks', 'events']) {
+    B[k] = index(before[k]); A[k] = index(after[k])
+    for (const id of B[k].keys()) if (!A[k].has(id)) throw later()
+  }
+  const fresh = k => (after[k] ?? []).filter(x => !B[k].has(x.id))
+
+  // 1. New things, grouped by the person they belong to
+  const groups = new Map()
+  const group = pid => { if (!groups.has(pid)) groups.set(pid, { tasks: [], notes: [], facts: [], events: [] }); return groups.get(pid) }
+  for (const p of fresh('people')) group(p.id).person = p
+  for (const t of fresh('tasks')) group(t.pid).tasks.push(t)
+  for (const f of fresh('facts')) (f.kind === 'Private note' && !f.match ? group(f.pid).notes : group(f.pid).facts).push(f)
+  const explained = new Set() // history lines the service writes itself when a follow-up moves
+  const moves = []
+  for (const t of after.tasks ?? []) {
+    const o = B.tasks.get(t.id); if (!o) continue
+    let body = null
+    if (o.status !== t.status) body = t.status === 'Open' ? { action: 'reopen' } : { action: t.status === 'Done' ? 'done' : 'skip', outcome: t.outcome }
+    else if ((t.snooze || '') !== (o.snooze || '') && t.snooze) body = { action: 'snooze', until: t.snooze }
+    else if ((t.due || '') !== (o.due || '')) { if (!t.due) throw unsupported(); body = { action: 'reschedule', dueOn: t.due } }
+    if (!body) continue
+    const line = fresh('events').find(e => e.task === t.id && TRANSITIONS.has(e.kind) && !explained.has(e.id))
+    if (line) explained.add(line.id)
+    moves.push({ method: 'POST', path: ['/tasks/', t.id, '/transition'], version: o.v, body }); touched.add(t.pid)
+  }
+  for (const e of fresh('events')) {
+    if (explained.has(e.id)) continue
+    if (TRANSITIONS.has(e.kind)) throw unsupported()
+    group(e.pid).events.push(e)
+  }
+  for (const [pid, g] of groups) {
+    touched.add(pid)
+    const isNew = !!g.person
+    const own = e => !e.task && !e.ref // an interaction with no earlier record to point at can ride in the capture
+    const first = { task: g.tasks.shift(), event: g.events.find(own) }
+    if (first.event) g.events.splice(g.events.indexOf(first.event), 1)
+    if (first.event?.note) g.notes.unshift({ id: null, body: first.event.note, date: first.event.date })
+    first.note = g.notes.shift()
+    if (isNew && !first.task && !first.event && !first.note) steps.push({ method: 'POST', path: ['/people'], body: personBody(g.person), makes: { self: pid } })
+    else if (first.task || first.event || first.note || isNew) {
+      const body = { sourceKind: source }, makes = {}
+      if (isNew) { body.person = personBody(g.person); makes.person = pid } else body.personId = pid
+      if (first.task) { body.task = taskBody(first.task); makes.task = first.task.id }
+      if (first.note) { body.fact = noteBody(first.note); if (first.note.id) makes.fact = first.note.id }
+      if (first.event) { body.event = { kind: toWire('event', first.event.kind), happenedAt: noon(first.event.date) }; put(body.event, 'summary', first.event.summary); makes.event = first.event.id }
+      steps.push({ method: 'POST', path: ['/capture'], body, makes })
+    }
+    for (const t of g.tasks) steps.push({ method: 'POST', path: ['/capture'], body: { sourceKind: source, personId: pid, task: taskBody(t) }, makes: { task: t.id } })
+    for (const f of [...g.notes, ...g.facts]) {
+      const body = { personId: pid, kind: toWire('fact', f.kind ?? 'Private note'), body: f.body, sourceKind: f.source || 'Conversation' }
+      put(body, 'sourceRef', f.ref); put(body, 'observedOn', f.date); if (f.tags?.length) body.tags = f.tags
+      steps.push({ method: 'POST', path: ['/facts'], body, makes: f.id ? { self: f.id } : undefined })
+      if (f.match) steps.push({ method: 'PATCH', path: ['/facts/', f.id], version: { of: f.id }, body: { searchable: true } })
+    }
+    for (const e of g.events) {
+      const body = { personId: pid, kind: toWire('event', e.kind), happenedAt: noon(e.date) }
+      put(body, 'summary', e.summary); put(body, 'taskId', e.task); put(body, 'referenceId', e.ref)
+      steps.push({ method: 'POST', path: ['/events'], body, makes: { self: e.id } })
+      if (e.note) steps.push({ method: 'POST', path: ['/facts'], body: { personId: pid, kind: 'note', body: e.note, sourceKind: 'Conversation', observedOn: e.date } })
+    }
+  }
+
+  // 2. Edits to what already exists
+  for (const p of after.people ?? []) {
+    const o = B.people.get(p.id); if (!o) continue
+    const body = {}, f = [['name', 'displayName'], ['org', 'organisation'], ['role', 'roleTitle'], ['city', 'city'], ['place', 'metAt'], ['email', 'email'], ['phone', 'phoneE164'], ['tie', 'tie']]
+    for (const [k, w] of f) if ((p[k] ?? '') !== (o[k] ?? '')) body[w] = p[k] ?? ''
+    if (p.state !== o.state) body.state = toWire('state', p.state)
+    if (Object.keys(body).length) { steps.push({ method: 'PATCH', path: ['/people/', p.id], version: o.v, body }); touched.add(p.id) }
+  }
+  for (const f of after.facts ?? []) {
+    const o = B.facts.get(f.id); if (!o) continue
+    const body = {}
+    if (f.body !== o.body) body.body = f.body
+    if (!same(f.tags ?? [], o.tags ?? [])) body.tags = f.tags ?? []
+    if (f.kind !== o.kind) body.kind = toWire('fact', f.kind)
+    if ((f.date ?? '') !== (o.date ?? '')) body.observedOn = f.date
+    if (!!f.disputed !== !!o.disputed) body.disputed = !!f.disputed
+    if (!!f.match !== !!o.match && !(f.disputed && !f.match)) body.searchable = !!f.match
+    else if (f.match && (body.body !== undefined)) body.searchable = true // the member re-approved the new wording in the same form
+    if (Object.keys(body).length) { steps.push({ method: 'PATCH', path: ['/facts/', f.id], version: o.version, body }); touched.add(f.pid) }
+  }
+  for (const l of fresh('links')) {
+    steps.push({ method: 'POST', path: ['/links'], body: { viaId: l.via, targetId: l.target, relation: toWire('link', l.type), sourceNote: l.source, observedOn: l.date }, makes: { self: l.id } })
+    touched.add(l.via); touched.add(l.target)
+  }
+  for (const l of after.links ?? []) {
+    const o = B.links.get(l.id); if (!o) continue
+    if (l.via !== o.via || l.target !== o.target || l.type !== o.type || (l.date ?? '') !== (o.date ?? '')) throw unsupported()
+    if (l.source !== o.source) { steps.push({ method: 'PATCH', path: ['/links/', l.id], version: o.v, body: { sourceNote: l.source } }); touched.add(l.via); touched.add(l.target) }
+  }
+  steps.push(...moves)
+
+  // 3. The member's own settings. Only the name and reminders are kept by the service in release 1A.
+  const u = {}, ub = before.user ?? {}, ua = after.user ?? {}
+  if ((ua.name ?? '') !== (ub.name ?? '')) u.displayName = ua.name
+  if (!!ua.remind !== !!ub.remind) u.reminders = !!ua.remind
+  if (Object.keys(u).length) steps.push({ method: 'PATCH', path: ['/account'], version: ub.v, body: u })
+  return { steps, touched: [...touched], account: Object.keys(u).length > 0 }
+}
