@@ -20,7 +20,9 @@ test('a route that needs a recent sign-in passes at nine minutes and refuses at 
   k.setNow(new Date(start.getTime() + 9 * 60_000)); expect((await k.call('tok-A-at-start', 'POST', '/needs-fresh')).status).toBe(200)
   k.setNow(new Date(start.getTime() + 11 * 60_000))
   const late = await k.call('tok-A-at-start', 'POST', '/needs-fresh')
-  expect([late.status, late.json.error.code, late.json.error.message]).toEqual([401, 'E13', 'Sign in again to continue.'])
+  // the same code as a sign-in that has ended, but marked, so the screen can ask for a new sign-in without treating the session as dead
+  expect([late.status, late.json.error.code, late.json.error.message, late.json.error.recent]).toEqual([401, 'E13', 'Sign in again to confirm it is you.', true])
+  expect((await k.call(null, 'POST', '/needs-fresh')).json.error.recent).toBeUndefined() // no sign-in at all is the ordinary answer
   expect((await k.call('tok-A-old', 'POST', '/needs-fresh')).status).toBe(401)
   expect((await k.call('tok-A-unknown', 'POST', '/needs-fresh')).status).toBe(401)
   expect((await k.call('tok-A-unknown', 'POST', '/kept')).status).toBe(200) // ordinary routes do not care

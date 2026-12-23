@@ -14,6 +14,11 @@ export function createApi(base, auth) {
   async function request(method, path, opts = {}) {
     let res = await send(method, path, opts)
     if (res.status === 401) {
+      // A valid sign-in that is too old for this step (export, deleting the account). Nothing is retried and the
+      // member stays signed in; the screen asks them to sign in again.
+      let first = null
+      try { first = await res.clone().json() } catch { /* handled as an ordinary 401 below */ }
+      if (first?.error?.recent) throw new StoreError('E13', first.error.message ?? 'Sign in again to confirm it is you.', false, { recent: true })
       // The sign-in token has run out or the session was ended elsewhere: refresh once and replay with the same key.
       if (await auth.refresh()) res = await send(method, path, opts)
       if (res.status === 401) { auth.ended?.(); throw new StoreError('E13', 'Sign in again to continue. Your text is still here.') }

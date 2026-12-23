@@ -80,7 +80,7 @@ test('a change the service cannot store is refused, not dropped', () => {
   for (const change of [(r: any) => { r.cfg.brief = 'Another question' }, (r: any) => { r.cards.P1.tie = 0 }, (r: any) => { delete r.cards.P3 }, (r: any) => { r.note = 'x' }]) {
     const a = clone(b); change(a.runs[0]); expect(() => plan(b, a, {})).toThrow(/not available/)
   }
-  const gone = clone(b); gone.runs = []; expect(() => plan(b, gone, {})).toThrow(/later release/)
+  const gone = clone(b); gone.runs = []; expect(plan(b, gone, {}).steps.map((x: any) => x.body)).toEqual([{ kind: 'request', id: b.runs[0].id }]) // deleting a shortlist arrived in release 1C
 })
 test('projects are created and changed, and come before the questions and follow-ups that point at them', () => {
   const b = empty(); b.people.push({ id: 'P', v: 1, name: 'Ada', tie: 1, state: 'Active' }); b.projects.push({ id: 'PR', v: 2, name: 'SheCode.ai', desc: '', archived: false, date: '2026-12-01', icon: 'FolderClosed' })

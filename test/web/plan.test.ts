@@ -116,11 +116,45 @@ test('a corrected source and reference are sent', () => {
   expect(steps(b, a)[0]).toMatchObject({ m: 'PATCH', p: '/facts/F', b: { sourceKind: 'Email', sourceRef: 'https://example.test/1' }, v: 2 })
 })
 test('what this release cannot store is refused, not half-saved', () => {
-  const gone = base(); gone.tasks = []
-  expect(() => plan(base(), gone, {})).toThrow(/later release/)
+  const b0 = base(); b0.events.push({ id: 'E', pid: 'P', kind: 'Met', date: '2026-12-20' } as any)
+  const gone = clone(b0); gone.events = []
+  expect(() => plan(b0, gone, {})).toThrow(/not available/) // a history line on its own cannot be deleted in this release
   const intro = base(); (intro.intros as any[]).push({ id: 'x', rid: 'r', link: 'l', status: 'Asked' })
   expect(() => plan(base(), intro, {})).toThrow(/not available/) // introductions with two permissions arrive in a later stage
   const b = base(); b.links.push({ id: 'L', v: 1, via: 'P', target: 'Q', type: 'Other', source: 's', date: '2026-12-20' } as any)
   const a = clone(b); (a.links[0] as any).target = 'Z'
   expect(() => plan(b, a, {})).toThrow(/not available/)
+})
+
+// Release 1C: deleting. One request per record the member deleted; what goes with it makes no request of its own.
+const full = (): any => { const b = base()
+  b.people.push({ ...ada, id: 'Q', name: 'Bola Ade' })
+  b.facts.push({ id: 'F', version: 2, pid: 'P', body: 'x', kind: 'Skill', date: '2026-12-20', tags: [], match: true }, { id: 'G', version: 1, pid: 'Q', body: 'y', kind: 'Skill', date: '2026-12-20', tags: [], match: true })
+  b.links.push({ id: 'L', v: 1, via: 'P', target: 'Q', type: 'Can introduce', source: 's', date: '2026-12-20' })
+  b.events.push({ id: 'E', pid: 'P', kind: 'Met', date: '2026-12-20', task: 'T' })
+  b.projects.push({ id: 'J', v: 1, name: 'Summit', desc: '', archived: false })
+  b.runs.push({ id: 'R', v: 3, family: 'R', number: 1, order: ['P'], omit: [], cfg: { project: 'J', focus: '' }, cards: { P: { pid: 'P', refs: [['F', 2]] } } })
+  return b }
+const erased = (b: any, a: any) => { const r = plan(b, a, {}); return { steps: r.steps.map((s: any) => [s.method, s.path.join(''), s.body]), reload: r.reload, touched: r.touched } }
+
+test('deleting a person is one request; their details, follow-ups, history, routes and the shortlists they were on make none', () => {
+  const b = full(), a = clone(b)
+  a.people = a.people.filter((x: any) => x.id !== 'P'); a.facts = a.facts.filter((x: any) => x.pid !== 'P'); a.tasks = []; a.events = []; a.links = []
+  delete a.runs[0].cards.P; a.runs[0].order = []; a.runs[0].stale = true
+  expect(erased(b, a)).toEqual({ steps: [['POST', '/erase', { kind: 'person', id: 'P' }]], reload: true, touched: [] })
+})
+test.each([
+  ['a detail', 'fact', 'F', (a: any) => { a.facts = a.facts.filter((x: any) => x.id !== 'F'); a.runs[0].stale = true }],
+  ['a route', 'link', 'L', (a: any) => { a.links = []; a.runs[0].stale = true }],
+  ['a follow-up', 'task', 'T', (a: any) => { a.tasks = []; a.events[0].task = '' }],
+  ['a project', 'project', 'J', (a: any) => { a.projects = []; a.runs[0].cfg.project = ''; a.runs[0].undo = null }],
+  ['a shortlist', 'request', 'R', (a: any) => { a.runs = [] }],
+])('deleting %s is one request and asks for everything to be read again', (_what, kind, id, change) => {
+  const b = full(), a = clone(b); change(a)
+  expect(erased(b, a)).toEqual({ steps: [['POST', '/erase', { kind, id }]], reload: true, touched: [] })
+})
+test('a deletion step carries no version and nothing it could be confused with', () => {
+  const b = full(), a = clone(b); a.runs = []
+  const step = plan(b, a, {}).steps[0]
+  expect(Object.keys(step).sort()).toEqual(['body', 'erase', 'method', 'path']); expect(step.erase).toBe(true)
 })

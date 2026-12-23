@@ -47,3 +47,9 @@ test('a broken answer is a plain failure, never a crash', async () => {
   const { api } = setup([new Response('<html>bad gateway</html>', { status: 502 })])
   await expect(api.request('GET', '/people')).rejects.toMatchObject({ code: 'E99' })
 })
+
+test('a step that needs a recent sign-in is reported as that: no refresh, no replay, and the session is not treated as ended', async () => {
+  const { api, calls, auth } = setup([json(401, { error: { code: 'E13', message: 'Sign in again to confirm it is you.', recent: true } })])
+  await expect(api.request('POST', '/export', { key: 'k' })).rejects.toMatchObject({ code: 'E13', recent: true, message: 'Sign in again to confirm it is you.' })
+  expect(calls.length).toBe(1); expect(auth.refresh).not.toHaveBeenCalled(); expect(auth.ended).not.toHaveBeenCalled()
+})

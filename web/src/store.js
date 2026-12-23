@@ -59,44 +59,50 @@ export function createServiceStore(api) {
     Object.assign(have, row)
   }
 
+  /** Fill db with everything the member has stored. */
+  async function loadAll(db) {
+    const account = await api.request('GET', '/account')
+    db.user = userOf(account, db.user)
+    for (const [list, kind, path] of KINDS) {
+      const rows = await all(path)
+      db[list] = rows.filter(r => kind !== 'link' || r.active).map(r => toMirror(kind, r))
+    }
+    if (db.events) db.events.sort((a, b) => b.date.localeCompare(a.date))
+    db.projects = (await all('/projects')).map(r => toMirror('project', r))
+    // A shortlist the screen is already holding is updated in place, so an open card or draft sees it go out of date.
+    const held = new Map((db.runs ?? []).map(r => [r.id, r]))
+    db.runs = (await all('/requests')).map(r => toMirror('run', r)).map(r => { const have = held.get(r.id); if (!have) return r; if (r.stale) have.undo = null; return settle(have, r, ['undo']) }).sort(newestFirst)
+  }
+
   return {
     /** The member's account, or null before the notice is accepted. */
     async account() { try { return await api.request('GET', '/account') } catch (e) { if (e.code === 'E01') return null; throw e } },
     createAccount(body, key) { return api.request('POST', '/account', { body, key }) },
-    /** Fill db with everything the member has stored. */
-    async loadAll(db) {
-      const account = await api.request('GET', '/account')
-      db.user = userOf(account, db.user)
-      for (const [list, kind, path] of KINDS) {
-        const rows = await all(path)
-        db[list] = rows.filter(r => kind !== 'link' || r.active).map(r => toMirror(kind, r))
-      }
-      if (db.events) db.events.sort((a, b) => b.date.localeCompare(a.date))
-      db.projects = (await all('/projects')).map(r => toMirror('project', r))
-      // A shortlist the screen is already holding is updated in place, so an open card or draft sees it go out of date.
-      const held = new Map((db.runs ?? []).map(r => [r.id, r]))
-      db.runs = (await all('/requests')).map(r => toMirror('run', r)).map(r => { const have = held.get(r.id); if (!have) return r; if (r.stale) have.undo = null; return settle(have, r, ['undo']) }).sort(newestFirst)
-    },
+    loadAll,
     /** Send one save. Returns the ids the service gave to things the screen created. */
     async save(before, after, opts) {
       const p = plan(before, after, opts), stepKeys = keysFor(p.steps)
-      const ids = new Map(), versions = new Map()
+      const ids = new Map(), versions = new Map(), receipts = []
       const swap = v => typeof v === 'string' ? ids.get(v) ?? v : Array.isArray(v) ? v.map(swap) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v
       for (let i = 0; i < p.steps.length; i++) {
         const s = p.steps[i]
         const version = s.version && typeof s.version === 'object' ? versions.get(s.version.of) : s.version
-        const data = await api.request(s.method, s.path.map(swap).join(''), { body: swap(s.body), key: stepKeys[i], version })
+        let data
+        try { data = await api.request(s.method, s.path.map(swap).join(''), { body: swap(s.body), key: stepKeys[i], version }) }
+        catch (e) { if (s.erase && e.code === 'E12') e.message = 'Could not reach CueWho. Try again to finish deleting.'; throw e } // "nothing was saved" would be the wrong thing to say here
         for (const [slot, local] of Object.entries(s.makes ?? {})) {
           const made = slot === 'self' ? data : data?.[slot]
           if (made?.id) { ids.set(local, made.id); versions.set(local, made.version) }
         }
         if (s.method === 'PATCH' && data?.id) versions.set(data.id, data.version)
+        if (s.erase && data?.code) receipts.push(data.code)
       }
       keys = new Map()
-      return { ids, touched: p.touched.map(id => ids.get(id) ?? id), account: p.account, runs: (p.runs ?? []).map(id => ids.get(id) ?? id), projects: !!p.projects }
+      return { ids, touched: p.touched.map(id => ids.get(id) ?? id), account: p.account, runs: (p.runs ?? []).map(id => ids.get(id) ?? id), projects: !!p.projects, receipts, reload: !!p.reload }
     },
     /** Re-read the people a save touched, so the screens show what the service holds. */
     async refresh(db, result) {
+      if (result.reload) return loadAll(db) // something was deleted: read everything again
       for (const pid of result.touched ?? []) {
         let b
         try { b = await api.request('GET', '/people/' + pid) } catch (e) { if (e.code === 'E14') continue; throw e }
@@ -125,5 +131,7 @@ export function createServiceStore(api) {
       }
       if (result.runs?.length) db.runs.sort(newestFirst)
     },
+    /** Delete the whole account and its sign-in. Resolves with the receipt code. Needs a sign-in from the last ten minutes. */
+    async eraseAccount() { return (await api.request('POST', '/account/erase', { body: { confirm: 'DELETE' }, key: crypto.randomUUID() })).code },
   }
 }

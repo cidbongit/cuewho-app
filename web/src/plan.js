@@ -6,7 +6,6 @@ import { runBody, toWire } from './map.js'
 export class StoreError extends Error {
   constructor(code, message, retryable = false, extra = {}) { super(message); this.code = code; this.retryable = retryable; Object.assign(this, extra) }
 }
-const later = () => new StoreError('E00', 'Deleting arrives in a later release. Archive or block the person instead.')
 const unsupported = () => new StoreError('E00', 'This change is not available in this release yet.')
 /** The note the member confirms when adding a person: an adult, recorded under the current notice. */
 export const NOTICE_REF = 'Adult contact, recorded by the member · founder-test-2026-12'
@@ -73,15 +72,35 @@ const noteBody = f => { const b = { body: f.body }; put(b, 'observedOn', f.date)
  * @returns {{steps: Array<{method:string, path:string[], body:object, version?:number|{of:string}, makes?:object}>, touched:string[]}}
  * path segments and body values may be ids the screen made up; the store swaps them for the service's as they are created.
  */
+/**
+ * What the member deleted, as one request each. Rows that go with a deleted person (their details, follow-ups, history
+ * and routes) make no request of their own: the service removes them with the person.
+ */
+function erasures(before, after) {
+  const gone = k => (before[k] ?? []).filter(x => !(after[k] ?? []).some(y => y.id === x.id))
+  const people = new Set(gone('people').map(p => p.id)), steps = []
+  const add = (kind, id) => steps.push({ method: 'POST', path: ['/erase'], body: { kind, id }, erase: true })
+  for (const id of people) add('person', id)
+  for (const f of gone('facts')) if (!people.has(f.pid)) add('fact', f.id)
+  for (const l of gone('links')) if (!people.has(l.via) && !people.has(l.target)) add('link', l.id)
+  for (const t of gone('tasks')) if (!people.has(t.pid)) add('task', t.id)
+  for (const e of gone('events')) if (!people.has(e.pid)) throw unsupported() // a history line cannot be deleted on its own in this release
+  for (const p of gone('projects')) add('project', p.id)
+  for (const r of gone('runs')) add('request', r.id)
+  return steps
+}
+
 export function plan(before, after, opts = {}) {
+  // A deletion is sent on its own. What the screen tidied around it (a shortlist marked out of date, a follow-up
+  // detached from its project) is the service's to do, and everything is read again afterwards.
+  const erase = erasures(before, after)
+  if (erase.length) return { steps: erase, touched: [], account: false, runs: [], projects: false, reload: true }
   const steps = [], touched = new Set(), source = opts.source === 'pasted' ? 'pasted' : 'typed'
   if (!same(before.intros ?? [], after.intros ?? [])) throw unsupported() // introductions with two permissions arrive in a later stage
   const runs = new Set(), early = [], firstCreates = []
   let projects = false
   // Projects and shortlists. Edits carry the version the screen holds; new ones are created before anything that points at them.
   const PB = index(before.projects), RB = index(before.runs)
-  for (const id of PB.keys()) if (!(after.projects ?? []).some(x => x.id === id)) throw later()
-  for (const id of RB.keys()) if (!(after.runs ?? []).some(x => x.id === id)) throw later()
   for (const p of after.projects ?? []) {
     const o = PB.get(p.id)
     if (!o) { const body = { title: p.name }; put(body, 'purpose', p.desc); firstCreates.push({ method: 'POST', path: ['/projects'], body, makes: { self: p.id } }); projects = true; continue }
@@ -105,7 +124,6 @@ export function plan(before, after, opts = {}) {
   const B = {}, A = {}
   for (const k of ['people', 'facts', 'links', 'tasks', 'events']) {
     B[k] = index(before[k]); A[k] = index(after[k])
-    for (const id of B[k].keys()) if (!A[k].has(id)) throw later()
   }
   const fresh = k => (after[k] ?? []).filter(x => !B[k].has(x.id))
 

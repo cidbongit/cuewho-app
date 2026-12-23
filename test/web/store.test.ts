@@ -51,3 +51,37 @@ test('a change that cannot be stored sends nothing', async () => {
   const { store, calls } = fake(); const a = empty(); a.people[0].website = 'https://x.example'
   await expect(store.save(empty(), a, {})).rejects.toThrow(/not available/); expect(calls).toEqual([])
 })
+
+// Release 1C: deleting.
+function eraser(failAt: number[] = [], code = 'ABCD-1234') {
+  const calls: Array<{ path: string; key: string; body: any }> = []; let n = 0
+  const api = { request: async (method: string, path: string, o: any = {}) => {
+    calls.push({ path: method + ' ' + path, key: o.key, body: o.body }); n++
+    if (failAt.includes(n)) throw new StoreError('E12', 'no answer', true)
+    if (path === '/erase') return { receipt: 'r', code, kind: o.body.kind, id: o.body.id }
+    if (path === '/account/erase') return { receipt: 'r', code }
+    if (path === '/account') return { id: 'me', displayName: 'Felix', timezone: 'Africa/Lagos', reminders: true, version: 1 }
+    return { items: [] }
+  } }
+  return { store: createServiceStore(api), calls }
+}
+test('a deletion returns the service’s receipt and asks for a full re-read, which refresh then does', async () => {
+  const { store, calls } = eraser(), before = empty(), after = empty(); after.people = []
+  const r = await store.save(before, after, {})
+  expect(calls.map(c => [c.path, c.body])).toEqual([['POST /erase', { kind: 'person', id: 'P' }]])
+  expect(r.receipts).toEqual(['ABCD-1234']); expect(r.reload).toBe(true)
+  const db = empty(); await store.refresh(db, r)
+  expect(db.people).toEqual([]) // everything was read again from the service, which no longer has the person
+  expect(calls.map(c => c.path)).toContain('GET /people?limit=500')
+})
+test('a deletion retried after a lost answer uses the same one-time key, so the receipt is the same one', async () => {
+  const { store, calls } = eraser([1]), before = empty(), after = empty(); after.people = []
+  await expect(store.save(before, after, {})).rejects.toThrow()
+  await store.save(before, after, {})
+  expect(calls.length).toBe(2); expect(calls[0].key).toBeTruthy(); expect(calls[1].key).toBe(calls[0].key)
+})
+test('deleting the account sends the confirmation word with a one-time key and returns the receipt', async () => {
+  const { store, calls } = eraser()
+  expect(await store.eraseAccount()).toBe('ABCD-1234')
+  expect(calls.map(c => [c.path, c.body])).toEqual([['POST /account/erase', { confirm: 'DELETE' }]]); expect(calls[0].key).toMatch(/^[0-9a-f-]{36}$/)
+})

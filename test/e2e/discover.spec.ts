@@ -183,12 +183,7 @@ test('an introduction card drafts a message to the person who can introduce, wit
   expect(errors).toEqual([])
 })
 
-test('deleting waits for the next release: no delete control on a question or a project', async ({ page }) => {
-  await open(page, A); await ask(page, QUESTION)
-  await expect(main(page).getByRole('button', { name: 'Delete brief' })).toHaveCount(0)
-  await tab(page, 'Projects'); await main(page).locator('.project').first().click()
-  await expect(panel(page).getByRole('button', { name: 'Archive' })).toBeVisible(); await expect(panel(page).getByRole('button', { name: 'Delete project' })).toHaveCount(0)
-})
+// Release 1C brought the delete controls back; they are tested in erase.spec.ts.
 
 test('when the question cannot be saved it stays on screen, and sending it again makes one shortlist', async ({ page }) => {
   await open(page, A); await ask(page, QUESTION, false)

@@ -56,7 +56,8 @@ test('signed-in screens carry no demo wording, simulated controls or held-back f
   await expect(panel(page)).not.toContainText('Felix') // the notice names no individual
   await expect(panel(page).getByText(/in this browser|card|voice|prototype/i)).toHaveCount(0)
   await page.keyboard.press('Escape'); await panel(page).getByText('Profile and preferences').click()
-  await expect(page.locator('#main').getByText(/Delete account|Clear data|Export|Privacy centre|Try practice|Reset practice/)).toHaveCount(0)
+  await expect(page.locator('#main').getByText(/Clear data|Privacy centre|Try practice|Reset practice/)).toHaveCount(0)
+  await expect(page.locator('#main').getByRole('button', { name: 'Delete account' })).toBeVisible() // release 1C: the real one, done by the service
 })
 
 test('Escape while a save is in flight does nothing, and the save lands once', async ({ page }) => {

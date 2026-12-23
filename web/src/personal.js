@@ -858,7 +858,7 @@ function bindProjects(){
 }
 function projectDetail(id){
  let p=project(id)
- modal('S12',()=>p.name,()=>para(p.desc||'No description added')+row(tag(p.archived?'Archived':'Active'),tag(fmt(p.date,true)))+row(!p.archived?cta('New brief',()=>beginBrief('',id),'Plus'):'',btn('Edit',()=>editProject(id),'Pencil'),btn(p.archived?'Restore':'Archive',()=>ask(p.archived?'Restore project?':'Archive project?','Previous plans and open promises remain available.',p.archived?'Restore':'Archive',()=>{p.archived=!p.archived;if(which===p.id){which='';editing=''};commit('Project status changed');refreshPage('Project updated')}),'Archive'),live?'':iconBtn('Delete project',()=>erase('project',id),'Trash2'))+block('Questions and revisions',db.runs.filter(r=>r.cfg.project===id).map(r=>historyRow(r)).join('')||para('No questions yet.'))+block('Open promises',db.tasks.filter(t=>t.project===id&&t.status==='Open').map(t=>taskRow(t,true)).join('')||para('None recorded.')))
+ modal('S12',()=>p.name,()=>para(p.desc||'No description added')+row(tag(p.archived?'Archived':'Active'),tag(fmt(p.date,true)))+row(!p.archived?cta('New brief',()=>beginBrief('',id),'Plus'):'',btn('Edit',()=>editProject(id),'Pencil'),btn(p.archived?'Restore':'Archive',()=>ask(p.archived?'Restore project?':'Archive project?','Previous plans and open promises remain available.',p.archived?'Restore':'Archive',()=>{p.archived=!p.archived;if(which===p.id){which='';editing=''};commit('Project status changed');refreshPage('Project updated')}),'Archive'),iconBtn('Delete project',()=>erase('project',id),'Trash2'))+block('Questions and revisions',db.runs.filter(r=>r.cfg.project===id).map(r=>historyRow(r)).join('')||para('No questions yet.'))+block('Open promises',db.tasks.filter(t=>t.project===id&&t.status==='Open').map(t=>taskRow(t,true)).join('')||para('None recorded.')))
 }
 function historyRow(r,compact=false){
  let p=project(r.cfg.project),a=r.order.map(person).filter(Boolean)
@@ -936,7 +936,7 @@ function resultsPage(){
  let r=run(current);if(!r)return viewEmpty('Plan unavailable','It may have been removed.',btn('Discover',()=>beginBrief()))
  let locked=stale(r),c=r.cfg,p=project(c.project),paused=p?.archived,order=r.order
  let revise=()=>beginBrief(c.brief,c.project,r.id,c.focus),again=()=>confirmNeeds(r.rule==='Personal 1.1'?c:parseBrief(c.brief,c.project),r.family)
- let heading=between(row(linkBtn('Discover',()=>beginBrief(),'Compass'),tag(prName(c.project)),tag('Revision '+r.number)),row(!paused?btn('Edit question',revise,'Pencil'):'',!paused?btn('Rerun',again,'RefreshCw'):'',live?'':iconBtn('Delete brief',()=>erase('brief',r.id),'Trash2')))
+ let heading=between(row(linkBtn('Discover',()=>beginBrief(),'Compass'),tag(prName(c.project)),tag('Revision '+r.number)),row(!paused?btn('Edit question',revise,'Pencil'):'',!paused?btn('Rerun',again,'RefreshCw'):'',iconBtn('Delete brief',()=>erase('brief',r.id),'Trash2')))
  let hero=`<div class="resulthead">${heading}<h1>First Three Calls</h1>${para(c.brief,'quote')}${row(tag(c.help,'lav'),...c.needs.map(n=>tag(n.label)),c.location!=='Any'?tag(c.cities+' · '+c.location,'','MapPin'):'')}</div>`
  if(locked)return hero+viewEmpty('Evidence changed','A contact, permission route or supporting detail changed. Earlier drafts are unavailable. Review the question and run a fresh search.',paused?btn('View project',()=>projectDetail(c.project)):cta('Review and rerun',again,'RefreshCw'),'ShieldAlert')
  let missing=gaps(r);if(missing.length&&!r.omit.length)hero+=nextStepFor(c)
@@ -1438,7 +1438,7 @@ function security(){
 }
 function settingsPage(){
  visit('S27')
- return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut')):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
+ return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut'))+block('Your data',para('Deleting your account removes everything you have saved in CueWho and your sign-in.','meta'),row(btn('Delete account',()=>erase('account'),'Trash2','btn danger'))):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
 }
 function notice(){
  if(live)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice founder-test-2026-12',para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct any record, and archive or block a person. Deleting single records and your whole account arrives in a later release. Until then, ask the CueWho team and the records will be removed from the database for you.'))+actionsRow(btn('Done',pop)))
@@ -1470,8 +1470,12 @@ function exportStatus(){
  modal('S29','Export status',status)
 }
 
+function signInAgain(what){
+ // Export and deleting the account need a sign-in from the last ten minutes. The member is still signed in; nothing was done.
+ modal('S03','Sign in again',()=>hint('To '+what+', CueWho needs a sign-in from the last ten minutes. Sign in again, then repeat this step. Nothing has been changed.','warm','LockKeyhole')+actionsRow(btn('Cancel',pop),cta('Sign in again',async()=>{try{await hooks.auth.signOut(false)}catch{await hooks.auth.forget?.()}lock('Sign in again, then repeat the step.')},'LogIn')),{nested:true})
+}
 function erase(kind,id){
- if(live)return toast('Deleting arrives in a later release. Archive or block the person instead.')
+ if(live&&kind==='clear')return
  let full=kind==='clear'||kind==='account'
  if(full&&practice)return enterGate()
  let phrase=kind==='clear'?'CLEAR':kind==='account'?'DELETE':''
@@ -1479,10 +1483,25 @@ function erase(kind,id){
  let titles={person:'Delete contact',project:'Delete project',task:'Delete commitment',brief:'Delete revision',fact:'Remove detail',link:'Remove relationship',account:'Delete test account',clear:'Clear test data'}
  let count=db.runs.filter(r=>Object.values(r.cards).some(k=>k.pid===id||k.target===id||k.via===id||k.refs.some(([fid])=>fid===id))).length
  let message={person:(p?.name||'')+' and their '+ts+' commitments, notes, linked routes and history will be removed. '+count+' plans are affected. Check unrelated free text separately.',project:'Remove the project and detach its '+db.runs.filter(r=>r.cfg.project===id).length+' saved revisions and '+db.tasks.filter(t=>t.project===id).length+' tasks. All stay available as standalone records.',task:'Delete the commitment. Events remain in the history without a task reference.',brief:'Remove this revision, its drafts and permissions. Any tasks and actual events stay available.',fact:'This removes the observation and disables drafts in '+count+' affected plans.',link:'This ends '+db.intros.filter(x=>x.link===id&&!x.end).length+' open permission requests and retires '+count+' plans.',clear:'Clear all test content, goals and other sessions. Keep your sign-in and privacy preferences.',account:'Erase this browser’s test account and end its sessions. Downloaded files are unaffected.'}
+ if(live){
+  // Signed in, the service does the deleting. These lines say what it removes and what it leaves.
+  titles.account='Delete account'
+  Object.assign(message,{brief:'Remove this revision with its shortlist, drafts and review answers. Follow-ups and history made from it stay.',link:'This removes the route. '+count+(count===1?' shortlist that used it reads':' shortlists that used it read')+' as out of date.',
+   account:'Everything you have saved in CueWho will be deleted, and so will your sign-in. You will need a new invitation to use CueWho again.'})
+ }
+ const gone=live?'This cannot be undone. A backup copy can exist for up to seven days, then it is gone too. Anything you exported or copied out stays where you put it.':'This cannot be undone. Copies outside this browser are unaffected.'
  function open(){
- modal('S30',titles[kind],()=>hint(message[kind],'warm','TriangleAlert')+para('This cannot be undone. Copies outside this browser are unaffected.')+(full?row(tag(db.people.length+(db.people.length===1?' contact':' contacts')),tag(db.tasks.length+(db.tasks.length===1?' task':' tasks')),tag(db.runs.length+(db.runs.length===1?' plan':' plans')))+input('confirm','Type '+phrase+' to confirm','','autocomplete="off"'):'')+actionsRow(btn('Cancel',pop),btn(titles[kind],()=>{
+ modal('S30',titles[kind],()=>hint(message[kind],'warm','TriangleAlert')+para(gone)+(full?row(tag(db.people.length+(db.people.length===1?' contact':' contacts')),tag(db.tasks.length+(db.tasks.length===1?' task':' tasks')),tag(db.runs.length+(db.runs.length===1?' plan':' plans')))+input('confirm','Type '+phrase+' to confirm','','autocomplete="off"'):'')+actionsRow(btn('Cancel',pop),btn(titles[kind],()=>{
  if(full&&vals().confirm!==phrase)return problem('Type '+phrase+' exactly to proceed.')
- let receipt=uid().slice(0,8).toUpperCase()
+ if(live&&kind==='account'){
+  // Not a save of a change: one request, and then there is no account to show.
+  if(saving)return
+  saving=true
+  return hooks.store.eraseAccount().then(async code=>{saving=false;await hooks.auth.forget?.();lock('Account deleted · Receipt '+code+'. A backup copy can exist for up to seven days, then it is gone too.')},
+   e=>{saving=false;if(e?.recent)return signInAgain('delete your account');if(e?.code!=='E13')problem(e?.message||'Not deleted. Try again.')})
+ }
+ // Signed in, the receipt is the service's own; it is known when the action runs for real after the save.
+ let receipt=live?(guard?.phase==='replay'&&guard.receipts?.[0]||''):uid().slice(0,8).toUpperCase()
  if(failNext==='delete'){failNext='';return modal('S30','Simulated processing failure',()=>hint('Demo receipt '+receipt+'. In the live service this would lock the target and alert the privacy lead. Here the action has been cancelled. No test data was erased.','warm')+btn('Return to review',pop))}
  db.epoch++
  if(kind==='account'){writeLocal(null);lock('Test account deleted locally · Receipt '+receipt+'. No remote copies were created by this demo.');return}
@@ -1502,10 +1521,11 @@ function erase(kind,id){
  if(kind==='project'){db.projects=db.projects.filter(p=>p.id!==id);for(let r of db.runs)if(r.cfg.project===id){r.cfg.project='';r.undo=null}for(let t of db.tasks)if(t.project===id)t.project='';if(which===id)which=''}
  if(kind==='brief'){db.runs=db.runs.filter(r=>r.id!==id);db.intros=db.intros.filter(x=>x.rid!==id);for(let t of [...db.tasks,...db.events])if(t.rid===id)t.rid=''}
  commit('Deletion completed · '+receipt);closeAll();draftBrief=original=editing=focusItem=which='';nav(full?'discover':kind==='brief'||kind==='project'?'projects':kind==='task'?'tasks':'network')
+ if(live)return modal('S30','Deleted',()=>hint('Receipt '+receipt+' · Deleted. A backup copy can exist for up to seven days, then it is gone too.','good','Check')+btn('Done',closeAll))
  modal('S30','Removed locally',()=>hint('Receipt '+receipt+' · Complete. This demo has no server or backups. The proposed production service would target primary removal within 24 hours.','good','Check')+btn('Done',closeAll))
  },'Trash2','btn danger')))
  }
- if(!practice)verify(open,'Deletion');else open()
+ if(!practice&&!live)verify(open,'Deletion');else open() // the simulated code step is the demo's; signed in, the service asks for a recent sign-in where it matters
 }
 function conflict(old){
  let still=old.sessions?.[session]
@@ -2213,19 +2233,26 @@ function dispatch(id,el){
  stack=ui.stack;for(let [f,keep,sc,fo] of ui.frames){f.preserve=keep;f.scroll=sc;f.focus=fo}panel.replaceChildren(...ui.nodes);if(ui.open&&!panel.open){panel.showModal();document.body.classList.add('dialog')}panel.scrollTop=ui.scroll
  saving=true;if(el?.isConnected){el.disabled=true;el.setAttribute('aria-busy','true')}
  hooks.store.save(before,after,{source:lastSource}).then(async result=>{
-  guard={phase:'replay',minted:g.minted,ids:result.ids,i:0}
+  guard={phase:'replay',minted:g.minted,ids:result.ids,i:0,receipts:result.receipts}
   try{fn()}finally{guard=null}
   if(db.user&&before.user){if(db.user.v==null)db.user.v=before.user.v;db.user.id=before.user.id}
   saving=false;if(el){el.disabled=false;el.removeAttribute('aria-busy')} // the save is done; what follows only re-reads it
   await hooks.store.refresh(db,result)
-  if(panel.open)draw();else paint()
+  if(result.reload&&live&&area!=='gate'){settleView();paint();if(panel.open)draw()}
+  else if(panel.open)draw();else paint()
  }).catch(e=>{
   if(!e?.code)console.error(e)
   // The record changed elsewhere, or the shortlist is out of date: read everything again and show the page as it now stands.
   // An open form is left alone, with its text and the message.
   if(e?.code==='E15')hooks.store.loadAll(db).then(()=>{if(live&&area!=='gate')paint()}).catch(()=>{})
+  // The record was deleted on another device: read everything again, close what was open on it, and say so.
+  if(e?.code==='E14')return hooks.store.loadAll(db).then(()=>{if(!live||area==='gate')return;closeAll();settleView();paint();toast('This record no longer exists.')}).catch(()=>problem('This record no longer exists. Reload to see what is left.'))
   if(e?.code!=='E13')problem(e?.message||'Not saved. Your text is still here. Try again.')
  }).finally(()=>{saving=false;if(el){el.disabled=false;el.removeAttribute('aria-busy')}})
+}
+function settleView(){
+ // After everything is read again, the page may be showing a shortlist that is gone.
+ if(area==='results'&&!db.runs.some(r=>r.id===current)){area='discover';current='';remember()}
 }
 function putBack(o,x){
  // Make o equal x without replacing the objects inside it.
