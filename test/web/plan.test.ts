@@ -62,13 +62,14 @@ test('logging a reply that fulfils a promise records the reply, then closes the 
   Object.assign(a.tasks[0], { status: 'Done', outcome: 'Got it, thanks', v: 3 }); a.events.unshift({ id: 'e2', pid: 'P', kind: 'Done', date: '2026-12-23', task: 'T' } as any)
   a.tasks.push({ id: 't2', pid: 'P', summary: 'Send a thank-you', side: 'Mine', type: 'Thank', status: 'Open', due: '', tags: [] } as any)
   const s = steps(b, a)
-  expect(s.map(x => x.m + ' ' + x.p)).toEqual(['POST /capture', 'POST /events', 'POST /tasks/T/transition'])
-  expect(s[0].b).toMatchObject({ personId: 'P', task: { action: 'thank', summary: 'Send a thank-you' } })
-  expect(s[0].b.task.dueOn).toBeUndefined(); expect(s[0].b.event).toBeUndefined()
-  expect(s[1].b).toEqual({ personId: 'P', kind: 'reply', happenedAt: '2026-12-23T12:00:00+01:00', summary: 'Got it, thanks', taskId: 'T', referenceId: 'e0' })
+  // the step that can be refused for a stale version goes first, so nothing new is saved if it is
+  expect(s.map(x => x.m + ' ' + x.p)).toEqual(['POST /tasks/T/transition', 'POST /capture', 'POST /events'])
+  expect(s[1].b).toMatchObject({ personId: 'P', task: { action: 'thank', summary: 'Send a thank-you' } })
+  expect(s[1].b.task.dueOn).toBeUndefined(); expect(s[1].b.event).toBeUndefined()
+  expect(s[2].b).toEqual({ personId: 'P', kind: 'reply', happenedAt: '2026-12-23T12:00:00+01:00', summary: 'Got it, thanks', taskId: 'T', referenceId: 'e0' })
 })
 test('editing a person sends only what changed, with the version held', () => {
-  const a = base(); Object.assign(a.people[0], { role: 'Producer', phone: '+2348030000000', website: 'https://x.example' })
+  const a = base(); Object.assign(a.people[0], { role: 'Producer', phone: '+2348030000000', v: 5 })
   expect(steps(base(), a)).toEqual([{ m: 'PATCH', p: '/people/P', b: { roleTitle: 'Producer', phoneE164: '+2348030000000' }, v: 4, makes: undefined }])
 })
 test('blocking a person maps to the service state', () => {
@@ -97,6 +98,22 @@ test('a new route between two people', () => {
 test('muting reminders updates the account', () => {
   const a = base(); a.user.remind = false
   expect(steps(base(), a)).toEqual([{ m: 'PATCH', p: '/account', b: { reminders: false }, v: 1, makes: undefined }])
+})
+test('text the service has no place for is refused, never dropped while the screen says saved', () => {
+  const change = (list: string, fields: object) => { const b = base(); b.facts.push({ id: 'F', version: 1, pid: 'P', body: 'x', kind: 'Skill', date: '2026-12-20', tags: [], match: false, source: 'Conversation', ref: '' }); const a = clone(b); Object.assign(a[list][0], fields); return () => plan(b, a, {}) }
+  expect(change('people', { website: 'https://x.example' })).toThrow(/not available/)
+  expect(change('people', { address: '1 Marina' })).toThrow(/not available/)
+  expect(change('tasks', { summary: 'Reworded promise' })).toThrow(/not available/)
+  expect(change('facts', { proof: 'Confirmed', version: 2 })).not.toThrow()   // the service decides the source status
+  const withSite = base(); withSite.people.push({ id: 'n', name: 'New Person', tie: 1, state: 'Active', website: 'https://x.example' } as any)
+  expect(() => plan(base(), withSite, {})).toThrow(/not available/)
+  const withProject = base(); withProject.tasks.push({ id: 'n', pid: 'P', summary: 'x', side: 'Mine', type: 'Promise', status: 'Open', project: 'buj' } as any)
+  expect(() => plan(base(), withProject, {})).toThrow(/not available/)
+})
+test('a corrected source and reference are sent', () => {
+  const b = base(); b.facts.push({ id: 'F', version: 2, pid: 'P', body: 'x', kind: 'Skill', date: '2026-12-20', tags: [], match: false, source: 'Conversation', ref: '' })
+  const a = clone(b); Object.assign(a.facts[0], { source: 'Email', ref: 'https://example.test/1' })
+  expect(steps(b, a)[0]).toMatchObject({ m: 'PATCH', p: '/facts/F', b: { sourceKind: 'Email', sourceRef: 'https://example.test/1' }, v: 2 })
 })
 test('what release 1A cannot store is refused, not half-saved', () => {
   const gone = base(); gone.tasks = []

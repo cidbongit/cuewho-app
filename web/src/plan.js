@@ -17,7 +17,13 @@ const index = list => new Map((list ?? []).map(x => [x.id, x]))
 const put = (o, k, v) => { if (v !== undefined && v !== '' && v !== null) o[k] = v }
 
 const plainName = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+/** Any change outside what the service stores is refused, so text is never dropped while the screen says "saved". */
+function strict(was, now, stored, bookkeeping = []) {
+  for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (!stored.includes(k) && !bookkeeping.includes(k) && !same(was[k] ?? '', now[k] ?? '')) throw unsupported()
+}
+const PERSON = ['name', 'org', 'role', 'city', 'place', 'email', 'phone', 'tie', 'state'], PERSON_BOOK = ['v', 'created', 'basis', 'entrySource', 'id']
 function personBody(p, everyone = []) {
+  if (p.website || p.address) throw unsupported()
   const b = { displayName: p.name, noticeRef: NOTICE_REF }
   // The screen has already shown its "similar name" prompt and the member chose to keep both.
   if (everyone.some(x => x.id !== p.id && plainName(x.name) === plainName(p.name))) b.keepSeparate = true
@@ -26,6 +32,7 @@ function personBody(p, everyone = []) {
   return b
 }
 function taskBody(t) {
+  if (t.project || t.parent || t.rid) throw unsupported()
   const b = { direction: toWire('side', t.side), action: toWire('task', t.type), summary: t.summary }
   if (t.tags?.length) b.tags = t.tags; put(b, 'dueOn', t.due)
   return b
@@ -102,9 +109,12 @@ export function plan(before, after, opts = {}) {
     }
   }
 
-  // 2. Edits to what already exists
+  // 2. Edits to what already exists. These carry the version the screen holds, so they go first:
+  //    if another device has changed the record, the save stops before anything new is created.
+  const created = steps.splice(0)
   for (const p of after.people ?? []) {
     const o = B.people.get(p.id); if (!o) continue
+    strict(o, p, PERSON, PERSON_BOOK)
     const body = {}, f = [['name', 'displayName'], ['org', 'organisation'], ['role', 'roleTitle'], ['city', 'city'], ['place', 'metAt'], ['email', 'email'], ['phone', 'phoneE164'], ['tie', 'tie']]
     for (const [k, w] of f) if ((p[k] ?? '') !== (o[k] ?? '')) body[w] = p[k] ?? ''
     if (p.state !== o.state) body.state = toWire('state', p.state)
@@ -112,8 +122,11 @@ export function plan(before, after, opts = {}) {
   }
   for (const f of after.facts ?? []) {
     const o = B.facts.get(f.id); if (!o) continue
+    strict(o, f, ['body', 'tags', 'kind', 'date', 'disputed', 'match', 'source', 'ref'], ['version', 'v', 'proof', 'template', 'id', 'pid'])
     const body = {}
     if (f.body !== o.body) body.body = f.body
+    if ((f.source ?? '') !== (o.source ?? '')) body.sourceKind = f.source ?? ''
+    if ((f.ref ?? '') !== (o.ref ?? '')) body.sourceRef = f.ref ?? ''
     if (!same(f.tags ?? [], o.tags ?? [])) body.tags = f.tags ?? []
     if (f.kind !== o.kind) body.kind = toWire('fact', f.kind)
     if ((f.date ?? '') !== (o.date ?? '')) body.observedOn = f.date
@@ -123,7 +136,7 @@ export function plan(before, after, opts = {}) {
     if (Object.keys(body).length) { steps.push({ method: 'PATCH', path: ['/facts/', f.id], version: o.version, body }); touched.add(f.pid) }
   }
   for (const l of fresh('links')) {
-    steps.push({ method: 'POST', path: ['/links'], body: { viaId: l.via, targetId: l.target, relation: toWire('link', l.type), sourceNote: l.source, observedOn: l.date }, makes: { self: l.id } })
+    created.push({ method: 'POST', path: ['/links'], body: { viaId: l.via, targetId: l.target, relation: toWire('link', l.type), sourceNote: l.source, observedOn: l.date }, makes: { self: l.id } })
     touched.add(l.via); touched.add(l.target)
   }
   for (const l of after.links ?? []) {
@@ -131,6 +144,8 @@ export function plan(before, after, opts = {}) {
     if (l.via !== o.via || l.target !== o.target || l.type !== o.type || (l.date ?? '') !== (o.date ?? '')) throw unsupported()
     if (l.source !== o.source) { steps.push({ method: 'PATCH', path: ['/links/', l.id], version: o.v, body: { sourceNote: l.source } }); touched.add(l.via); touched.add(l.target) }
   }
+  for (const t of after.tasks ?? []) { const o = B.tasks.get(t.id); if (o) strict(o, t, ['status', 'snooze', 'due', 'outcome'], ['v', 'id']) }
+  for (const e of after.events ?? []) { const o = B.events.get(e.id); if (o) strict(o, e, [], ['id']) }
   steps.push(...moves)
 
   // 3. The member's own settings. Only the name and reminders are kept by the service in release 1A.
@@ -138,5 +153,6 @@ export function plan(before, after, opts = {}) {
   if ((ua.name ?? '') !== (ub.name ?? '')) u.displayName = ua.name
   if (!!ua.remind !== !!ub.remind) u.reminders = !!ua.remind
   if (Object.keys(u).length) steps.push({ method: 'PATCH', path: ['/account'], version: ub.v, body: u })
+  steps.push(...created)
   return { steps, touched: [...touched], account: Object.keys(u).length > 0 }
 }

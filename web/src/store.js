@@ -6,7 +6,24 @@ import { toMirror } from './map.js'
 const KINDS = [['people', 'person', '/people'], ['facts', 'fact', '/facts'], ['links', 'link', '/links'], ['tasks', 'task', '/tasks'], ['events', 'event', '/events']]
 
 export function createServiceStore(api) {
-  let last = { sig: '', keys: [] } // one-time keys are kept while the same save is being retried
+  // One-time keys. A step keeps its key until the whole save has gone through, so pressing Save again after a lost
+  // answer replays what the service already holds and never writes it twice. Keys are per step: if the member edits
+  // one part and retries, only that part is new. The screen's made-up ids differ on every attempt, so they are
+  // replaced by their order before a step is compared with the last attempt.
+  let keys = new Map(), keysAt = 0
+  function keysFor(steps) {
+    if (Date.now() - keysAt > 600_000) keys = new Map()
+    keysAt = Date.now()
+    const locals = steps.flatMap(s => Object.values(s.makes ?? {}))
+    const neutral = v => typeof v === 'string' ? (locals.includes(v) ? '#' + locals.indexOf(v) : v) : Array.isArray(v) ? v.map(neutral) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, neutral(x)])) : v
+    const seen = new Map()
+    return steps.map(s => {
+      let sig = JSON.stringify(neutral({ m: s.method, p: s.path, b: s.body, v: s.version ?? null }))
+      const n = (seen.get(sig) ?? 0) + 1; seen.set(sig, n); sig += '#' + n // two identical steps in one save are still two saves
+      if (!keys.has(sig)) keys.set(sig, crypto.randomUUID())
+      return keys.get(sig)
+    })
+  }
 
   async function all(path) {
     const items = []
@@ -42,21 +59,20 @@ export function createServiceStore(api) {
     },
     /** Send one save. Returns the ids the service gave to things the screen created. */
     async save(before, after, opts) {
-      const p = plan(before, after, opts), sig = JSON.stringify(p.steps)
-      if (sig !== last.sig) last = { sig, keys: p.steps.map(() => crypto.randomUUID()) }
+      const p = plan(before, after, opts), stepKeys = keysFor(p.steps)
       const ids = new Map(), versions = new Map()
       const swap = v => typeof v === 'string' ? ids.get(v) ?? v : Array.isArray(v) ? v.map(swap) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v
       for (let i = 0; i < p.steps.length; i++) {
         const s = p.steps[i]
         const version = s.version && typeof s.version === 'object' ? versions.get(s.version.of) : s.version
-        const data = await api.request(s.method, s.path.map(swap).join(''), { body: swap(s.body), key: last.keys[i], version })
+        const data = await api.request(s.method, s.path.map(swap).join(''), { body: swap(s.body), key: stepKeys[i], version })
         for (const [slot, local] of Object.entries(s.makes ?? {})) {
           const made = slot === 'self' ? data : data?.[slot]
           if (made?.id) { ids.set(local, made.id); versions.set(local, made.version) }
         }
         if (s.method === 'PATCH' && data?.id) versions.set(data.id, data.version)
       }
-      last = { sig: '', keys: [] }
+      keys = new Map()
       return { ids, touched: p.touched.map(id => ids.get(id) ?? id), account: p.account }
     },
     /** Re-read the people a save touched, so the screens show what the service holds. */
