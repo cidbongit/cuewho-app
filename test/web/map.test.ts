@@ -12,7 +12,7 @@ const DEMO = {
 }
 test.each(Object.entries(DEMO))('every %s label the screens use maps to the service and back', (...args: any[]) => {
   const [kind, labels] = args
-  for (const label of labels) { const wire = toWire(kind, label); expect(wire).toMatch(/^[a-z_]+$/); expect(LABELS[kind][wire]).toBe(label) }
+  for (const label of labels) { const wire = toWire(kind, label); expect(wire).toMatch(/^[a-z_]+$/); expect((LABELS as any)[kind][wire]).toBe(label) }
 })
 test('an unknown label is an error, not a silent blank', () => { expect(() => toWire('task', 'Gossip')).toThrow() })
 test('a person row becomes the shape the screens read', () => {

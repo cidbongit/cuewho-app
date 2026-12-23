@@ -41,7 +41,8 @@ createServer(async (req, res) => {
       const headers = new Headers(); for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v)
       const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks)
       const out = await handle(new Request(url, { method: req.method, headers, body }), deps, routes)
-      res.writeHead(out.status, Object.fromEntries(out.headers)); return res.end(Buffer.from(await out.arrayBuffer()))
+      const h: Record<string, string> = {}; out.headers.forEach((v, k) => { h[k] = v })
+      res.writeHead(out.status, h); return res.end(Buffer.from(await out.arrayBuffer()))
     }
     const path = normalize(url.pathname).replace(/^(\.\.[/\\])+/, '')
     const file = join(ROOT, path === '/' ? 'index.html' : path)

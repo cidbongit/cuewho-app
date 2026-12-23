@@ -116,3 +116,49 @@ test('a sensitive detail is stopped in the form before anything is sent', async 
   await expect(panel(page).locator('#error')).toContainText(/politics|sensitive/i)
   expect(sent).toEqual([])
 })
+
+test('my network: add a person, correct them, add evidence and a route, log a conversation, block', async ({ page, request }) => {
+  const errors = watch(page)
+  const api = async (path: string) => (await (await request.get('/api/v1' + path, { headers: { authorization: `Bearer test:${A}:s1` } })).json()).data
+  await open(page, A); await tab(page, 'My network')
+  const addPerson = async (name: string, role: string, detail: string) => {
+    await page.locator('#main').getByRole('button', { name: 'Add person' }).first().click()
+    await panel(page).locator('input[name=name]').fill(name); await panel(page).locator('input[name=role]').fill(role)
+    await panel(page).locator('textarea[name=detail]').fill(detail); await panel(page).locator('input[name=basis]').check()
+    await panel(page).getByRole('button', { name: 'Save person' }).click()
+    await expect(panel(page)).toContainText(name); await expect(panel(page).getByRole('button', { name: 'Add detail' })).toBeVisible()
+  }
+  await addPerson('Tunde Bakare', 'Engineer', 'Met at the hub')
+  // evidence, approved for matching
+  await panel(page).getByRole('button', { name: 'Add detail' }).click()
+  await panel(page).locator('select[name=kind]').selectOption('Experience')
+  await panel(page).locator('textarea[name=body]').fill('Ran EV shuttle pilots in Abuja')
+  await panel(page).locator('input[name=tags]').fill('EV charging'); await panel(page).locator('input[name=match]').check()
+  await panel(page).getByRole('button', { name: 'Save detail' }).click()
+  await expect(panel(page)).toContainText('Ran EV shuttle pilots in Abuja')
+  // a correction
+  await panel(page).getByRole('button', { name: 'Edit person' }).click()
+  await panel(page).locator('input[name=role]').fill('Fleet engineer'); await panel(page).getByRole('button', { name: 'Save person' }).click()
+  await expect(panel(page)).toContainText('Fleet engineer')
+  await page.keyboard.press('Escape')
+  await addPerson('Kemi Ade', 'Buyer', 'Buys for two supermarkets')
+  // who can introduce whom
+  await panel(page).getByRole('button', { name: 'Add relationship' }).click()
+  await panel(page).locator('select[name=type]').selectOption('Can introduce'); await panel(page).locator('select[name=target]').selectOption({ label: 'Tunde Bakare' })
+  await panel(page).locator('textarea[name=source]').fill('Kemi offered to introduce Tunde'); await panel(page).getByRole('button', { name: 'Save relationship' }).click()
+  await expect(panel(page)).toContainText('can introduce me to')
+  await panel(page).getByRole('button', { name: 'We talked today' }).click(); await panel(page).getByRole('button', { name: 'Record conversation' }).click()
+  await expect(panel(page).getByRole('button', { name: 'Add detail' })).toBeVisible()
+  await panel(page).getByRole('button', { name: 'Do not contact' }).click(); await panel(page).getByRole('button', { name: 'Block contact' }).click()
+
+  await expect.poll(async () => (await api('/people')).items.map((p: any) => `${p.displayName}|${p.roleTitle}|${p.state}`).sort()).toEqual(['Kemi Ade|Buyer|blocked', 'Tunde Bakare|Fleet engineer|active'])
+  const facts = (await api('/facts')).items
+  expect(facts.map((f: any) => `${f.kind}|${f.searchable}|${f.body}`).sort()).toEqual(['experience|true|Ran EV shuttle pilots in Abuja', 'note|false|Buys for two supermarkets', 'note|false|Met at the hub'])
+  expect(facts.find((f: any) => f.kind === 'experience').tags).toEqual(['ev charging'])
+  expect((await api('/links')).items.map((l: any) => l.relation)).toEqual(['can_introduce'])
+  expect((await api('/events')).items.map((e: any) => e.kind)).toEqual(['spoke'])
+  // and it all comes back after a reload
+  await page.reload(); await expect(page.locator('#app nav')).toBeVisible(); await tab(page, 'My network')
+  await expect(page.locator('#main')).toContainText('Tunde Bakare'); await expect(page.locator('#main')).toContainText('Fleet engineer')
+  expect(errors).toEqual([])
+})

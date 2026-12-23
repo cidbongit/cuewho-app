@@ -1,10 +1,10 @@
 import { test, expect } from 'vitest'
 import { plan } from '../../web/src/plan.js'
 
-const empty = () => ({ user: { name: 'Felix', remind: true, v: 1 }, people: [], facts: [], links: [], tasks: [], events: [], projects: [], runs: [], intros: [] })
+const empty = (): any => ({ user: { name: 'Felix', remind: true, v: 1 }, people: [], facts: [], links: [], tasks: [], events: [], projects: [], runs: [], intros: [] })
 const ada = { id: 'P', v: 4, name: 'Ada Obi', city: 'Abuja', role: '', org: '', place: '', tie: 1, state: 'Active', email: '', phone: '' }
 const task = { id: 'T', v: 2, pid: 'P', summary: 'Send the rate card', side: 'Mine', type: 'Promise', status: 'Open', due: '2026-12-25', snooze: '', tags: [], outcome: '' }
-const base = () => ({ ...empty(), people: [{ ...ada }], tasks: [{ ...task }] })
+const base = (): any => ({ ...empty(), people: [{ ...ada }], tasks: [{ ...task }] })
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x))
 const steps = (b: any, a: any, o = {}) => plan(b, a, o).steps.map((s: any) => ({ m: s.method, p: s.path.join(''), b: s.body, v: s.version, makes: s.makes }))
 
