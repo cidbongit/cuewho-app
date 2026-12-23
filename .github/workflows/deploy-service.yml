@@ -1,0 +1,25 @@
+# Deploys the CueWho service (the edge function "api") to the cuewho Supabase project.
+# It runs only when someone with write access presses "Run workflow" on the Actions page, and only from main.
+# It needs one repository secret, SUPABASE_ACCESS_TOKEN, which Felix creates in his Supabase account and can revoke there.
+# The database is not touched: migrations are applied separately and checked with docs/ops/schema-fingerprint.sql.
+name: Deploy CueWho service
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: deploy-service
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      # supabase/config.toml already sets verify_jwt = false for this function; the flag says it again in plain sight.
+      - run: supabase functions deploy api --project-ref qfzptzointccxkdfodcs --no-verify-jwt
