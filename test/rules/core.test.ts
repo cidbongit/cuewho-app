@@ -2,7 +2,9 @@
 // practice network: each must reach the decision the pack recorded for demo 1.1.
 import { test, expect } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { demoCore } from '../../supabase/functions/_shared/rules/demo-core.js'
 
 type Locked = { id: string; query: string; interpretation: string[]; help: string; people: string[]; decision: 'clarify' | 'gap' | 'supported' }
@@ -31,7 +33,7 @@ test('a mentor or a reviewer is never offered as a funder', () => {
 })
 
 test('the generated file is exactly what the tool writes from the demo', () => {
-  const before = readFileSync('supabase/functions/_shared/rules/demo-core.js', 'utf8')
-  execFileSync('node', ['tools/port-core.mjs'])
-  expect(readFileSync('supabase/functions/_shared/rules/demo-core.js', 'utf8')).toBe(before)
+  const out = join(mkdtempSync(join(tmpdir(), 'cuewho-core-')), 'demo-core.js')
+  execFileSync('node', ['tools/port-core.mjs'], { env: { ...process.env, CUEWHO_CORE_OUT: out } })
+  expect(readFileSync(out, 'utf8')).toBe(readFileSync('supabase/functions/_shared/rules/demo-core.js', 'utf8'))
 })

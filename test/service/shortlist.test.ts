@@ -42,7 +42,8 @@ test('dismissing every call leaves an empty shortlist', async () => {
 })
 test('an order must be made of this shortlist’s own people, each once, at most three, none dismissed', async () => {
   const stranger = seed.uuid('buyer')
-  for (const order of [[people[0], people[0]], [...people, spare], [stranger], ['nonsense']]) expect((await patch({ order })).status, JSON.stringify(order)).toBeGreaterThanOrEqual(404)
+  const want: [string[], number, string][] = [[[people[0], people[0]], 422, 'E00'], [[...people, spare], 422, 'E00'], [[stranger], 404, 'E14'], [['nonsense'], 404, 'E14']] // an id that is not an id is answered as one that is not there
+  for (const [order, status, code] of want) { const r = await patch({ order }); expect([JSON.stringify(order), r.status, r.json.error.code]).toEqual([JSON.stringify(order), status, code]) }
   expect((await patch({ order: people, omit: [people[0]] })).status).toBe(422)
   expect(slots(await read())).toEqual(people) // nothing changed
 })

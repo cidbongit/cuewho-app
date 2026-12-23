@@ -93,7 +93,7 @@ test('the submit rules of the demo are enforced by the service', async () => {
   expect(await bad({ brief: 'x'.repeat(651) })).toBe(422)
   expect((await k.call('A', 'POST', '/requests', { body: { ...base, brief: 'Who can help? My NIN is 12345678901' } })).json.error.code).toBe('E11')
 })
-test('editing a piece of evidence a shortlist used marks it out of date and hides its drafts', async () => {
+test('editing a piece of evidence a shortlist used marks it out of date, in the list too, and asking again is ready', async () => {
   const id = (await ask('A', MENTOR)).json.data.id
   expect((await read('A', id)).status).toBe('ready')
   await k.owner.query(`update cue.facts set body = body || ' (edited)' where id = $1`, [seed.uuid('f1')])

@@ -33,6 +33,7 @@ export function question(v: unknown, name: string, max: number, required = false
   const s = plain(v, name, max, required)
   if (/\b\d{13,19}\b/.test(s) || /\b(?:passport number|credit card|national identity number|account number|password is|secret pin|private key)\b/i.test(s))
     throw new ApiError(422, 'E11', 'This looks like an identity, card or account detail. Remove it and try again.')
+  if (restricted(s)) throw new ApiError(422, 'E11', 'This looks sensitive. Remove the restricted information and try again.') // the screen's own list
   const kind = sensitive(s, { health: false })
   if (kind === 'identity') throw new ApiError(422, 'E11', 'This looks like an identity number. Remove it and try again.')
   if (kind) throw new ApiError(422, 'E11', `This looks like a ${kind} detail about a person. Remove it and try again.`)

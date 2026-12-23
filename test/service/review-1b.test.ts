@@ -154,3 +154,35 @@ test('a city both required and excluded is refused, and so is a question about u
   expect([unsafe.status, unsafe.json.error.code]).toEqual([422, 'E11'])
   expect(await count()).toBe(before)
 })
+
+// Carried into release 1C from the 1B review's minor findings.
+test('a question refuses every phrase the screen refuses, so the two cannot disagree', async () => {
+  const base = bodyFor(a.core, MENTOR)
+  for (const phrase of ['her medical diagnosis', 'the pupil details', 'restricted data', 'restricted\n data']) {
+    const r = await post('A', { ...base, brief: `Who can advise on mentoring, given ${phrase}?` })
+    expect([phrase, r.status, r.json.error?.code]).toEqual([phrase, 422, 'E11'])
+  }
+  expect((await post('A', { ...base, brief: 'Who can advise on our sickle cell awareness campaign and mentoring?' })).status).toBe(201) // a health topic is still allowed
+})
+test('a change with a malformed review, an emptied city under a city rule, or "by need" with no need chosen is refused and stores nothing', async () => {
+  const base = bodyFor(a.core, BRIEF)
+  const made = (await post('A', { ...base, filters: { ...base.filters, location: 'Prefer', cities: 'Lagos' } })).json.data
+  const before = await get('A', made.id)
+  const tries: [string, any][] = [['review as text', { review: 'yes' }], ['review as a list', { review: [true] }], ['review as nothing', { review: null }],
+    ['city emptied', { cities: '' }], ['city of spaces', { cities: '  ' }], ['by need, none chosen', { rankMode: 'need', priority: -1 }], ['by need, none sent', { rankMode: 'need' }]]
+  for (const [what, body] of tries) {
+    const r = await patchAs('A', made.id, before.version, body)
+    expect([what, r.status, r.json.error?.code]).toEqual([what, 422, 'E00'])
+  }
+  expect(await get('A', made.id)).toEqual(before)
+  expect((await patchAs('A', made.id, before.version, { rankMode: 'need', priority: 0 })).status).toBe(200) // with a need chosen it is accepted
+  const any = (await post('A', bodyFor(a.core, MENTOR))).json.data, anyNow = await get('A', any.id)
+  expect((await patchAs('A', any.id, anyNow.version, { cities: '' })).status).toBe(200) // with no city rule, the city may be cleared
+})
+test('a question whose filters are not an object is refused', async () => {
+  const base = bodyFor(a.core, MENTOR)
+  for (const filters of ['Lagos', ['Lagos'], 7, null]) {
+    const r = await post('A', { ...base, filters })
+    expect([JSON.stringify(filters), r.status, r.json.error?.code]).toEqual([JSON.stringify(filters), 422, 'E00'])
+  }
+})

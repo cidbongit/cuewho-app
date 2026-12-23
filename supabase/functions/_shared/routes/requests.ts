@@ -45,6 +45,7 @@ function readQuestion(core: Core, b: Record<string, unknown>, known: Set<string>
     return need
   })
   if (new Set(needs.map(n => core.norm(n.label))).size < needs.length) throw field('Each need should be different.')
+  if (sent(b, 'filters') && (b.filters === null || typeof b.filters !== 'object' || Array.isArray(b.filters))) throw field('Check the filters.')
   const f = (b.filters ?? {}) as Record<string, unknown>
   const filters: Filters = {
     cities: question(f.cities, 'Cities', REQUEST_LIMITS.cities), location: oneOf(f.location ?? 'Any', 'the location rule', LOCATIONS),
@@ -206,12 +207,17 @@ export const requestRoutes: Route[] = [
     }
     if (order.some(p => filters.omit.includes(p))) throw field('A dismissed call cannot stay in the order.')
     if (sent(b, 'custom')) filters.custom = flag(b.custom, 'the order')
-    if (sent(b, 'cities')) filters.cities = question(b.cities, 'The preferred city', REQUEST_LIMITS.cities)
+    if (sent(b, 'cities')) {
+      filters.cities = question(b.cities, 'The preferred city', REQUEST_LIMITS.cities)
+      if (filters.location !== 'Any' && !/[^\s,;]/.test(filters.cities)) throw field('Enter a city for that preference or choose Any.')
+    }
     if (sent(b, 'rankMode')) sets.rank_mode = ['', oneOf(b.rankMode, 'the order', MODES)]
     if (sent(b, 'priority')) {
       if (!Number.isInteger(b.priority) || (b.priority as number) < -1 || (b.priority as number) >= current.needs.length) throw field('Check the priority.')
       sets.priority = ['::smallint', (b.priority as number) < 0 ? null : (b.priority as number) + 1]
     }
+    if ((sent(b, 'rankMode') || sent(b, 'priority')) && (sent(b, 'rankMode') ? b.rankMode : current.rankMode) === 'need' && ((sent(b, 'priority') ? b.priority : current.priority) as number) < 0)
+      throw field('Choose which need comes first.')
     sets.filters = [json, JSON.stringify(filters)]
     const status = order.length ? 'ready' : 'empty'
     if (reorder) sets.status = ['', status]
@@ -240,7 +246,8 @@ export const requestRoutes: Route[] = [
       }
     }
     if (sent(b, 'review')) {
-      const v = (b.review ?? {}) as Record<string, unknown>, answer = (x: unknown) => { if (x !== null && typeof x !== 'boolean') throw field('Check the review.'); return x }
+      if (b.review === null || typeof b.review !== 'object' || Array.isArray(b.review)) throw field('Check the review.')
+      const v = b.review as Record<string, unknown>, answer = (x: unknown) => { if (x !== null && typeof x !== 'boolean') throw field('Check the review.'); return x }
       const useful = sent(v, 'useful') ? answer(v.useful) : current.review.useful, newValue = sent(v, 'newValue') ? answer(v.newValue) : current.review.newValue
       await ctx.sql.query(`insert into feedback(id, owner_id, request_id, useful, new_value, reviewed_at, created_at, updated_at)
         values($1::uuid, $2::uuid, $3::uuid, $4::boolean, $5::boolean, $6::timestamptz, $6::timestamptz, $6::timestamptz)
