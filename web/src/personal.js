@@ -756,11 +756,25 @@ ${live?` <div class="vPanel" id="vSpeech"><div id="vCan" hidden><div class="vCon
   if(live){
    // Offer Start speaking only where this browser says it can recognise this language on the device. Otherwise the
    // keyboard's own microphone does the same job, and CueWho receives text either way.
+   // On a phone or tablet the browser is never asked. On-device speech is not offered there, and on 23 December 2026
+   // asking (SpeechRecognition.available) crashed the tab in Samsung Internet on Android. A phone set to "desktop site"
+   // gives a desktop name, so a finger for a pointer counts too.
+   const handheld=()=>navigator.userAgentData?.mobile===true||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||!!window.matchMedia?.('(pointer: coarse)').matches
+   // Anywhere else, a note is left before asking and cleared when the answer comes. If the note is still there next
+   // time, the tab died while asking, and this browser is not asked again. It holds one word and nothing about anyone.
+   const KEY='cuewho.speech',noted=()=>{try{return localStorage.getItem(KEY)}catch{return null}},note=v=>{try{localStorage.setItem(KEY,v)}catch{}}
    const offer=async()=>{
-    let R=window.SpeechRecognition||window.webkitSpeechRecognition,ok=false
-    if(R&&'processLocally' in R.prototype){
-     if(typeof R.available!=='function')ok=true
-     else try{ok=await R.available({langs:[val('voiceLang').value],processLocally:true})==='available'}catch{ok=false}
+    let ok=false
+    if(!handheld()&&noted()!=='asking'){
+     let R=window.SpeechRecognition||window.webkitSpeechRecognition
+     if(R&&'processLocally' in R.prototype){
+      if(typeof R.available!=='function')ok=true
+      else{
+       note('asking')
+       try{ok=await R.available({langs:[val('voiceLang').value],processLocally:true})==='available'}catch{ok=false}
+       note(ok?'ok':'no')
+      }
+     }
     }
     if(closed)return
     $('#vCan').hidden=!ok;$('#vKeyboard').hidden=ok

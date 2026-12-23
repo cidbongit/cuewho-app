@@ -70,3 +70,51 @@ test('practice is as it was: sample notes, and no speech controls', async ({ pag
   await expect(panel(page).getByRole('button', { name: 'Start speaking' })).toBeHidden()
   await expect(panel(page).getByText(KEYBOARD)).toHaveCount(0)
 })
+
+// 23 December 2026, after release 1C went live: on Felix's phone (Samsung Internet on Android) opening "Type a note"
+// crashed the tab. The only new thing that screen did was ask the browser, through SpeechRecognition.available(),
+// whether on-device speech was ready. On a phone or tablet that question must never be asked.
+const ANDROID = 'Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/29.0 Chrome/136.0.0.0 Mobile Safari/537.36'
+const asked = (page: Page) => page.evaluate(() => (window as any).__asked ?? null)
+
+test('on a phone the browser is never asked about on-device speech: the keyboard line shows straight away', async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: ANDROID, viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await note(page, fake({ local: true, available: 'available' })) // even a browser that claims it can
+  await expect(panel(page)).toContainText(KEYBOARD); await expect(panel(page).getByRole('button', { name: 'Start speaking' })).toHaveCount(0)
+  await page.waitForTimeout(300)
+  expect(await asked(page)).toBeNull()
+  await panel(page).locator('textarea[name=spoken]').fill('Met Sade Bello at the Lagos summit. I promised to send the deck on Friday.')
+  await panel(page).getByRole('button', { name: 'Review details' }).click(); await expect(page.locator('#dialogTitle')).toHaveText('Review your note')
+  await context.close()
+})
+
+test('a phone showing the "desktop site" (a desktop name, but a finger for a pointer) is not asked either', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 980, height: 1800 }, hasTouch: true, isMobile: true }) // default desktop user agent
+  const page = await context.newPage()
+  await note(page, fake({ local: true, available: 'available' }))
+  await expect(panel(page)).toContainText(KEYBOARD); await page.waitForTimeout(300)
+  expect(await asked(page)).toBeNull()
+  await context.close()
+})
+
+test('if asking ever fails to come back (the tab died), this browser is not asked again: the note screen opens with the keyboard line', async ({ page }) => {
+  // a desktop browser whose answer never arrives
+  await note(page, fake({ local: true, available: 'available' }).replace('return "available"', 'return new Promise(() => {})'))
+  await expect.poll(() => asked(page)).not.toBeNull()
+  expect(await page.evaluate(() => localStorage.getItem('cuewho.speech'))).toBe('asking')
+  await page.reload(); await expect(page.locator('#app nav')).toBeVisible()
+  await page.evaluate(() => { (window as any).__asked = undefined })
+  await page.locator('#platCapture').click(); await panel(page).getByText('Type a note').first().click()
+  await expect(panel(page)).toContainText(KEYBOARD); await page.waitForTimeout(300)
+  expect(await asked(page)).toBeNull()
+})
+
+test('on a desktop where asking works, the answer is remembered as fine and Start speaking is offered each time', async ({ page }) => {
+  await note(page, fake({ local: true, available: 'available' }))
+  await expect(panel(page).getByRole('button', { name: 'Start speaking' })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('cuewho.speech'))).toBe('ok')
+  await page.reload(); await expect(page.locator('#app nav')).toBeVisible()
+  await page.locator('#platCapture').click(); await panel(page).getByText('Type a note').first().click()
+  await expect(panel(page).getByRole('button', { name: 'Start speaking' })).toBeVisible()
+})
