@@ -1,0 +1,32 @@
+// The page shell: mounts the Personal workspace and wires the top bar. Adapted from demo 1.1's platform shell.
+import { personal } from './personal.js'
+import { BUILD, SIGNED_IN } from './stage.js'
+
+const mount = document.getElementById('platform'), userButton = document.getElementById('platUser')
+const platformAccount = (html, action, description) => {
+  userButton.hidden = !html
+  userButton.innerHTML = html || ''
+  userButton.onclick = action || null
+  userButton.setAttribute('aria-label', description || 'Profile')
+}
+const body = document.createElement('div')
+body.id = 'personalLayer'
+body.innerHTML = '<a class="skip" href="#main">Skip to content</a><div id="app"></div><dialog id="panel" aria-labelledby="dialogTitle"></dialog><div id="toast" role="status" aria-live="polite"></div><div class="sr" aria-live="polite" id="say"></div>'
+mount.replaceChildren(body)
+// The workspace was written against `document`; give it one scoped to its own layer, as the demo does.
+const scoped = new Proxy(document, {
+  get(target, prop) {
+    if (prop === 'body' || prop === 'documentElement') return body
+    if (prop === 'querySelector') return s => body.querySelector(s)
+    if (prop === 'querySelectorAll') return s => body.querySelectorAll(s)
+    if (prop === 'getElementById') return s => body.querySelector('#' + CSS.escape(s))
+    if (prop === 'addEventListener' || prop === 'removeEventListener') return (type, ...args) => (type === 'visibilitychange' ? target : body)[prop](type, ...args)
+    const v = Reflect.get(target, prop, target)
+    return typeof v === 'function' ? v.bind(target) : v
+  },
+  set(target, prop, val) { Reflect.set(target, prop, val); return true },
+})
+const api = personal(scoped, platformAccount, { stage: { BUILD, SIGNED_IN }, store: null, auth: null })
+document.getElementById('platBrand').onclick = () => api.home()
+document.getElementById('platCapture').onclick = () => api.take('capture')
+document.getElementById('platGuide').onclick = () => api.guide()
