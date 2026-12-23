@@ -1925,23 +1925,29 @@ function readerParts(){return readerFiles??=Promise.all([READER.core,READER.eng]
 function startCardReader(canvas,sparse,notify){
  let handle,worker,finish,settled=false
  let promise=new Promise(resolve=>finish=value=>{if(settled)return;settled=true;clearTimeout(handle);worker?.terminate();resolve(value)})
- handle=setTimeout(()=>finish({failed:true}),35000)
- try{
-  worker=new Worker('/'+READER.worker)
-  worker.onerror=e=>{e.preventDefault();finish({failed:true})}
-  worker.onmessage=e=>e.data.progress!==undefined?notify(e.data.progress):finish(e.data)
-  let w=canvas.width,h=canvas.height,ocr=newSurface(w,h),ctx=ocr.getContext('2d')
-  ctx.filter='grayscale(1) contrast(1.23)';ctx.drawImage(canvas,0,0)
-  suppressEdgeArt(ocr)
-  ocr.toBlob(async file=>{
+ ;(async()=>{
+  try{
+   // The first scan of a sitting fetches the reader. On a slow connection that can take a while, so it has its own,
+   // longer limit and its own message; the 35 seconds below are for reading the card itself.
+   notify(-1);handle=setTimeout(()=>finish({failed:true}),120000)
+   let [wasm,english]=await readerParts()
    if(settled)return
-   try{
-    let photo=await file.arrayBuffer()
-    let [wasm,english]=await readerParts()
-    if(!settled)worker.postMessage({wasm,english,photo,sparse},[photo])
-   }catch{finish({failed:true})}
-  },'image/png')
- }catch{finish({failed:true})}
+   clearTimeout(handle);handle=setTimeout(()=>finish({failed:true}),35000);notify(1)
+   worker=new Worker('/'+READER.worker)
+   worker.onerror=e=>{e.preventDefault();finish({failed:true})}
+   worker.onmessage=e=>e.data.progress!==undefined?notify(e.data.progress):finish(e.data)
+   let w=canvas.width,h=canvas.height,ocr=newSurface(w,h),ctx=ocr.getContext('2d')
+   ctx.filter='grayscale(1) contrast(1.23)';ctx.drawImage(canvas,0,0)
+   suppressEdgeArt(ocr)
+   ocr.toBlob(async file=>{
+    if(settled)return
+    try{
+     let photo=await file.arrayBuffer()
+     if(!settled)worker.postMessage({wasm,english,photo,sparse},[photo])
+    }catch{finish({failed:true})}
+   },'image/png')
+  }catch{finish({failed:true})}
+ })()
  return {promise,cancel:()=>finish({cancelled:true})}
 }
 
@@ -2250,7 +2256,7 @@ function scanCard(action=''){
   lastText='';raw.innerHTML='';choicesBox.innerHTML='';choicesBox.hidden=true
   controls();waiting(true)
   let loading=$('strong',msg)
-  reader=startCardReader(preview,sparse,p=>{if(n===turn&&loading&&p>0)loading.textContent='Reading the card… '+Math.min(99,p)+'%'})
+  reader=startCardReader(preview,sparse,p=>{if(n!==turn||!loading)return;if(p<0)loading.textContent='Getting the card reader… (about 3 MB, the first time only)';else if(p>0)loading.textContent='Reading the card… '+Math.min(99,p)+'%'})
   const response=await reader.promise
   if(response.cancelled||!activeFrame()||n!==turn)return
   reader=null;waiting(false)

@@ -92,3 +92,13 @@ test('with no camera, Scan says so and the other ways stay open; no camera stays
   await expect(panel(page).getByRole('button', { name: 'Choose photo' })).toBeVisible()
   expect(await page.evaluate(() => Array.from(document.querySelectorAll('video')).filter(v => v.srcObject).length)).toBe(0)
 })
+
+test('the first scan says it is fetching the reader (about 3 MB), then reads the card', async ({ page }) => {
+  await page.route(/reader-eng\./, async r => { await new Promise(x => setTimeout(x, 2500)); await r.continue() })
+  await page.goto('/'); await page.getByRole('button', { name: /practice/i }).click()
+  await page.locator('#platCapture').click()
+  await panel(page).getByRole('button', { name: 'Try sample card' }).click()
+  await expect(panel(page)).toContainText('Getting the card reader')
+  await expect(panel(page)).toContainText('about 3 MB')
+  await expect(field(page, 'name')).toHaveValue('Teni Adebayo', { timeout: 50_000 })
+})
