@@ -55,11 +55,14 @@ test('signed-in screens carry no demo wording, simulated controls or held-back f
   await panel(page).getByText('Privacy notice').click()
   await expect(panel(page)).toContainText('London'); await expect(panel(page)).toContainText('Only you can see')
   await expect(panel(page)).not.toContainText('Felix') // the notice names no individual
+  // release 2A: the notice says what card scanning does, and that a meeting can be edited and deleted
+  await expect(panel(page)).toContainText('the picture is read on your own device and is not sent to CueWho or kept'); await expect(panel(page)).toContainText('a follow-up, a meeting, a project or a question')
+  await expect(panel(page)).toContainText('How you met (the event, the place, the date and your note) can be edited')
   // release 1C, after its review: the notice says only what the build does
   await expect(panel(page)).toContainText('by your phone, keyboard or browser, not by CueWho'); await expect(panel(page)).toContainText('set on your device')
   await expect(panel(page)).not.toContainText('correct any record'); await expect(panel(page)).toContainText('cannot be edited once saved')
   await expect(panel(page)).toContainText('log of sign-in events'); await expect(panel(page)).toContainText('including drafts on questions that have gone out of date')
-  await expect(panel(page).getByText(/in this browser|card|voice|prototype/i)).toHaveCount(0)
+  await expect(panel(page).getByText(/in this browser|voice|prototype/i)).toHaveCount(0)
   await page.keyboard.press('Escape'); await panel(page).getByText('Profile and preferences').click()
   await expect(page.locator('#main').getByText(/Clear data|Privacy centre|Try practice|Reset practice/)).toHaveCount(0)
   await expect(page.locator('#main').getByRole('button', { name: 'Delete account' })).toBeVisible() // release 1C: the real one, done by the service
