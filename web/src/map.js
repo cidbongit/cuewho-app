@@ -1,22 +1,6 @@
 // Between the service's rows and the shapes demo 1.1's screens read. Labels map one to one; an unknown label is an error.
-const pairs = {
-  task: { promise: 'Promise', reconnect: 'Reconnect', ask_advice: 'Ask advice', offer_help: 'Offer help', request_intro: 'Request introduction', share_feedback: 'Share feedback', collaborate: 'Collaborate', thank: 'Thank', check_in: 'Check in' },
-  event: { spoke: 'Spoke', met: 'Met', received: 'Received', reply: 'Reply', attempted: 'Attempted', sent: 'Sent', delivered: 'Delivered', completed: 'Done', skipped: 'Skipped', reopened: 'Reopened', snoozed: 'Snoozed', rescheduled: 'Rescheduled' },
-  fact: { skill: 'Skill', experience: 'Experience', interest: 'Interest', role: 'Role', offer: 'Offer', note: 'Private note' },
-  state: { active: 'Active', archived: 'Archived', blocked: 'Do not contact' },
-  link: { can_introduce: 'Can introduce', introduced_before: 'Introduced before', worked_with: 'Worked with', other: 'Other' },
-  status: { open: 'Open', done: 'Done', skipped: 'Skipped' },
-  side: { mine: 'Mine', theirs: 'Theirs' },
-  proof: { entered: 'Entered', confirmed: 'Confirmed', linked: 'Linked' },
-}
-export const LABELS = pairs
-const back = Object.fromEntries(Object.entries(pairs).map(([k, m]) => [k, Object.fromEntries(Object.entries(m).map(([w, l]) => [l, w]))]))
-export function toWire(kind, label) {
-  const w = back[kind]?.[label]
-  if (!w) throw new Error(`No ${kind} called "${label}"`)
-  return w
-}
-const label = (kind, wire) => pairs[kind][wire] ?? wire
+import { LABELS, toWire, label } from '../../supabase/functions/_shared/labels.js'
+export { LABELS, toWire }
 const lagos = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' })
 
 export function toMirror(kind, r) {

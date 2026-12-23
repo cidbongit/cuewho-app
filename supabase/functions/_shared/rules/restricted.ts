@@ -18,8 +18,11 @@ const LISTS: [Sensitive, RegExp][] = [
   ['ethnicity', /(?:\b(?:is|are|was|being)|['’]s) (?:a |an )?(?:yoruba|igbo|hausa|fulani|ijaw|tiv|efik|kanuri|urhobo)\b|\b(?:tribe|tribal|ethnic(?:ity| group)?)\b/i],
   ['politics', /\b(?:(?:member|supporter|chieftain|card.carrier) of (?:the )?(?:apc|pdp|lp|labour party|nnpp|adc)|votes? for|voted for|political (?:leaning|views|affiliation))\b/i],
 ]
-export function sensitive(text: string): Sensitive | null {
+/** health: false is for questions and drafts, which are about the member's project and not a note about a person. */
+export function sensitive(text: string, opts: { health?: boolean } = {}): Sensitive | null {
   const t = flat(text)
-  for (const [kind, re] of LISTS) if (re.test(t)) return kind
+  for (const [kind, re] of LISTS) if ((kind !== 'health' || opts.health !== false) && re.test(t)) return kind
   return null
 }
+/** The demo's rule for text that will leave CueWho in a draft: no address, link or phone number. */
+export const risky = (text: string): boolean => /@|https?:\/\/|\+?\d[\d\s()-]{8,}\d/i.test(text)
