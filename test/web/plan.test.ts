@@ -108,18 +108,18 @@ test('text the service has no place for is refused, never dropped while the scre
   const withSite = base(); withSite.people.push({ id: 'n', name: 'New Person', tie: 1, state: 'Active', website: 'https://x.example' } as any)
   expect(() => plan(base(), withSite, {})).toThrow(/not available/)
   const withProject = base(); withProject.tasks.push({ id: 'n', pid: 'P', summary: 'x', side: 'Mine', type: 'Promise', status: 'Open', project: 'buj' } as any)
-  expect(() => plan(base(), withProject, {})).toThrow(/not available/)
+  expect(steps(base(), withProject)[0].b.task.projectId).toBe('buj') // release 1B: a follow-up can sit under a project
 })
 test('a corrected source and reference are sent', () => {
   const b = base(); b.facts.push({ id: 'F', version: 2, pid: 'P', body: 'x', kind: 'Skill', date: '2026-12-20', tags: [], match: false, source: 'Conversation', ref: '' })
   const a = clone(b); Object.assign(a.facts[0], { source: 'Email', ref: 'https://example.test/1' })
   expect(steps(b, a)[0]).toMatchObject({ m: 'PATCH', p: '/facts/F', b: { sourceKind: 'Email', sourceRef: 'https://example.test/1' }, v: 2 })
 })
-test('what release 1A cannot store is refused, not half-saved', () => {
+test('what this release cannot store is refused, not half-saved', () => {
   const gone = base(); gone.tasks = []
   expect(() => plan(base(), gone, {})).toThrow(/later release/)
-  const proj = base(); (proj.projects as any[]).push({ id: 'x', name: 'New project' })
-  expect(() => plan(base(), proj, {})).toThrow(/not available/)
+  const intro = base(); (intro.intros as any[]).push({ id: 'x', rid: 'r', link: 'l', status: 'Asked' })
+  expect(() => plan(base(), intro, {})).toThrow(/not available/) // introductions with two permissions arrive in a later stage
   const b = base(); b.links.push({ id: 'L', v: 1, via: 'P', target: 'Q', type: 'Other', source: 's', date: '2026-12-20' } as any)
   const a = clone(b); (a.links[0] as any).target = 'Z'
   expect(() => plan(b, a, {})).toThrow(/not available/)

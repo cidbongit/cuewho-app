@@ -5,6 +5,22 @@ import { toMirror } from './map.js'
 
 const KINDS = [['people', 'person', '/people'], ['facts', 'fact', '/facts'], ['links', 'link', '/links'], ['tasks', 'task', '/tasks'], ['events', 'event', '/events']]
 
+/**
+ * Make `target` equal to `source` without replacing the objects inside it, so a screen that is holding one of them
+ * (a call card, the question's settings) keeps holding the live one. Arrays are replaced whole. `keep` names keys
+ * of the top object that belong to this sitting only and are left alone.
+ */
+export function settle(target, source, keep = []) {
+  const plain = v => v && typeof v === 'object' && !Array.isArray(v)
+  for (const k of Object.keys(target)) if (!(k in source) && !keep.includes(k)) delete target[k]
+  for (const [k, v] of Object.entries(source)) {
+    if (keep.includes(k) && k in target) continue
+    if (plain(v) && plain(target[k])) settle(target[k], v); else target[k] = v
+  }
+  return target
+}
+const newestFirst = (a, b) => String(b.at ?? '').localeCompare(String(a.at ?? ''))
+
 export function createServiceStore(api) {
   // One-time keys. A step keeps its key until the whole save has gone through, so pressing Save again after a lost
   // answer replays what the service already holds and never writes it twice. Keys are per step: if the member edits
@@ -56,6 +72,8 @@ export function createServiceStore(api) {
         db[list] = rows.filter(r => kind !== 'link' || r.active).map(r => toMirror(kind, r))
       }
       if (db.events) db.events.sort((a, b) => b.date.localeCompare(a.date))
+      db.projects = (await all('/projects')).map(r => toMirror('project', r))
+      db.runs = (await all('/requests')).map(r => toMirror('run', r)).sort(newestFirst)
     },
     /** Send one save. Returns the ids the service gave to things the screen created. */
     async save(before, after, opts) {
@@ -73,11 +91,11 @@ export function createServiceStore(api) {
         if (s.method === 'PATCH' && data?.id) versions.set(data.id, data.version)
       }
       keys = new Map()
-      return { ids, touched: p.touched.map(id => ids.get(id) ?? id), account: p.account }
+      return { ids, touched: p.touched.map(id => ids.get(id) ?? id), account: p.account, runs: (p.runs ?? []).map(id => ids.get(id) ?? id), projects: !!p.projects }
     },
     /** Re-read the people a save touched, so the screens show what the service holds. */
     async refresh(db, result) {
-      for (const pid of result.touched) {
+      for (const pid of result.touched ?? []) {
         let b
         try { b = await api.request('GET', '/people/' + pid) } catch (e) { if (e.code === 'E14') continue; throw e }
         merge(db.people, toMirror('person', b.person))
@@ -93,6 +111,17 @@ export function createServiceStore(api) {
       }
       db.events.sort((a, b) => b.date.localeCompare(a.date))
       if (result.account) db.user = userOf(await api.request('GET', '/account'), db.user)
+      if (result.projects) {
+        const rows = (await all('/projects')).map(r => toMirror('project', r))
+        db.projects = rows.map(r => { const have = db.projects.find(x => x.id === r.id); return have ? settle(have, r) : r })
+      }
+      for (const id of result.runs ?? []) {
+        let row
+        try { row = toMirror('run', await api.request('GET', '/requests/' + id)) } catch (e) { if (e.code === 'E14') continue; throw e }
+        const have = db.runs.find(x => x.id === id)
+        if (have) settle(have, row, ['undo']); else db.runs.unshift(row)
+      }
+      if (result.runs?.length) db.runs.sort(newestFirst)
     },
   }
 }

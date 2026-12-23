@@ -1,7 +1,7 @@
 // Turns "what the screen changed" into the service requests that save it.
 // The screens are demo 1.1's: they change an in-memory copy and call commit(). plan() compares the copy before and
-// after one save and works out the requests. Anything release 1A cannot store is refused here, before anything is sent.
-import { toWire } from './map.js'
+// after one save and works out the requests. Anything the service cannot store is refused here, before anything is sent.
+import { runBody, toWire } from './map.js'
 
 export class StoreError extends Error {
   constructor(code, message, retryable = false, extra = {}) { super(message); this.code = code; this.retryable = retryable; Object.assign(this, extra) }
@@ -32,10 +32,40 @@ function personBody(p, everyone = []) {
   return b
 }
 function taskBody(t) {
-  if (t.project || t.parent || t.rid) throw unsupported()
   const b = { direction: toWire('side', t.side), action: toWire('task', t.type), summary: t.summary }
   if (t.tags?.length) b.tags = t.tags; put(b, 'dueOn', t.due)
+  put(b, 'projectId', t.project); put(b, 'requestId', t.rid); put(b, 'parentId', t.parent)
   return b
+}
+const yesNo = v => v === 'Yes' ? true : v === 'No' ? false : null
+/** What changed on a shortlist, as one request. null when nothing the service keeps has changed. */
+function runChange(was, now) {
+  if (now.stale && !was.stale) return null // the screen marked it out of date and cleared its drafts; the service works that out itself
+  strict(was, now, ['order', 'omit', 'custom', 'cfg', 'cards', 'rating', 'missed'], ['undo', 'stale', 'v', 'id', 'family', 'number', 'date', 'at', 'rule'])
+  const body = {}
+  if (!same(was.order, now.order)) body.order = now.order
+  if (!same(was.omit ?? [], now.omit ?? [])) body.omit = now.omit ?? []
+  if (!!was.custom !== !!now.custom) body.custom = !!now.custom
+  strict(was.cfg, now.cfg, ['mode', 'priority', 'cities'])
+  if (was.cfg.mode !== now.cfg.mode) body.rankMode = toWire('mode', now.cfg.mode)
+  if ((was.cfg.priority ?? -1) !== (now.cfg.priority ?? -1)) body.priority = now.cfg.priority ?? -1
+  if ((was.cfg.cities ?? '') !== (now.cfg.cities ?? '')) body.cities = now.cfg.cities ?? ''
+  if (!same(Object.keys(was.cards).sort(), Object.keys(now.cards).sort())) throw unsupported()
+  for (const pid of Object.keys(now.cards)) {
+    const a = was.cards[pid], b = now.cards[pid]
+    strict(a, b, ['saved', 'prepared', 'rating', 'drafts'])
+    if (!!a.saved !== !!b.saved) (body.saved ??= {})[pid] = !!b.saved
+    if (!!a.prepared !== !!b.prepared) (body.prepared ??= {})[pid] = !!b.prepared
+    if ((a.rating || '') !== (b.rating || '')) (body.ratings ??= {})[pid] = b.rating ? toWire('rating', b.rating) : null
+    for (const ch of new Set([...Object.keys(a.drafts ?? {}), ...Object.keys(b.drafts ?? {})])) {
+      const d = b.drafts?.[ch]
+      if (same(a.drafts?.[ch], d)) continue
+      ((body.drafts ??= {})[pid] ??= {})[toWire('channel', ch)] = !d ? null : ch === 'Email' ? { subject: d.subject, body: d.body } : { body: d.body }
+    }
+  }
+  if ((was.rating || '') !== (now.rating || '')) (body.review ??= {}).useful = yesNo(now.rating)
+  if ((was.missed || '') !== (now.missed || '')) (body.review ??= {}).newValue = yesNo(now.missed)
+  return Object.keys(body).length ? body : null
 }
 const noteBody = f => { const b = { body: f.body }; put(b, 'observedOn', f.date); if (f.tags?.length) b.tags = f.tags; return b }
 
@@ -45,7 +75,33 @@ const noteBody = f => { const b = { body: f.body }; put(b, 'observedOn', f.date)
  */
 export function plan(before, after, opts = {}) {
   const steps = [], touched = new Set(), source = opts.source === 'pasted' ? 'pasted' : 'typed'
-  for (const k of ['projects', 'runs', 'intros']) if (!same(before[k], after[k])) throw unsupported()
+  if (!same(before.intros ?? [], after.intros ?? [])) throw unsupported() // introductions with two permissions arrive in a later stage
+  const runs = new Set(), early = [], firstCreates = []
+  let projects = false
+  // Projects and shortlists. Edits carry the version the screen holds; new ones are created before anything that points at them.
+  const PB = index(before.projects), RB = index(before.runs)
+  for (const id of PB.keys()) if (!(after.projects ?? []).some(x => x.id === id)) throw later()
+  for (const id of RB.keys()) if (!(after.runs ?? []).some(x => x.id === id)) throw later()
+  for (const p of after.projects ?? []) {
+    const o = PB.get(p.id)
+    if (!o) { const body = { title: p.name }; put(body, 'purpose', p.desc); firstCreates.push({ method: 'POST', path: ['/projects'], body, makes: { self: p.id } }); projects = true; continue }
+    strict(o, p, ['name', 'desc', 'archived'], ['v', 'id', 'date', 'icon'])
+    const body = {}
+    if (p.name !== o.name) body.title = p.name
+    if ((p.desc ?? '') !== (o.desc ?? '')) body.purpose = p.desc ?? ''
+    if (!!p.archived !== !!o.archived) body.archived = !!p.archived
+    if (Object.keys(body).length) { early.push({ method: 'PATCH', path: ['/projects/', p.id], version: o.v, body }); projects = true }
+  }
+  for (const r of after.runs ?? []) {
+    const o = RB.get(r.id)
+    if (!o) {
+      const body = runBody(r)
+      if ((before.runs ?? []).some(x => x.family === r.family)) body.familyId = r.family
+      firstCreates.push({ method: 'POST', path: ['/requests'], body, makes: { self: r.id } }); runs.add(r.id); continue
+    }
+    const body = runChange(o, r)
+    if (body) { early.push({ method: 'PATCH', path: ['/requests/', r.id], version: o.v, body }); runs.add(r.id) }
+  }
   const B = {}, A = {}
   for (const k of ['people', 'facts', 'links', 'tasks', 'events']) {
     B[k] = index(before[k]); A[k] = index(after[k])
@@ -91,7 +147,7 @@ export function plan(before, after, opts = {}) {
       if (isNew) { body.person = personBody(g.person, after.people); makes.person = pid } else body.personId = pid
       if (first.task) { body.task = taskBody(first.task); makes.task = first.task.id }
       if (first.note) { body.fact = noteBody(first.note); if (first.note.id) makes.fact = first.note.id }
-      if (first.event) { body.event = { kind: toWire('event', first.event.kind), happenedAt: noon(first.event.date) }; put(body.event, 'summary', first.event.summary); makes.event = first.event.id }
+      if (first.event) { body.event = { kind: toWire('event', first.event.kind), happenedAt: noon(first.event.date) }; put(body.event, 'summary', first.event.summary); put(body.event, 'requestId', first.event.rid); makes.event = first.event.id }
       steps.push({ method: 'POST', path: ['/capture'], body, makes })
     }
     for (const t of g.tasks) steps.push({ method: 'POST', path: ['/capture'], body: { sourceKind: source, personId: pid, task: taskBody(t) }, makes: { task: t.id } })
@@ -103,7 +159,7 @@ export function plan(before, after, opts = {}) {
     }
     for (const e of g.events) {
       const body = { personId: pid, kind: toWire('event', e.kind), happenedAt: noon(e.date) }
-      put(body, 'summary', e.summary); put(body, 'taskId', e.task); put(body, 'referenceId', e.ref)
+      put(body, 'summary', e.summary); put(body, 'taskId', e.task); put(body, 'referenceId', e.ref); put(body, 'requestId', e.rid)
       steps.push({ method: 'POST', path: ['/events'], body, makes: { self: e.id } })
       if (e.note) steps.push({ method: 'POST', path: ['/facts'], body: { personId: pid, kind: 'note', body: e.note, sourceKind: 'Conversation', observedOn: e.date } })
     }
@@ -111,7 +167,8 @@ export function plan(before, after, opts = {}) {
 
   // 2. Edits to what already exists. These carry the version the screen holds, so they go first:
   //    if another device has changed the record, the save stops before anything new is created.
-  const created = steps.splice(0)
+  const created = [...firstCreates, ...steps.splice(0)]
+  steps.push(...early)
   for (const p of after.people ?? []) {
     const o = B.people.get(p.id); if (!o) continue
     strict(o, p, PERSON, PERSON_BOOK)
@@ -154,5 +211,5 @@ export function plan(before, after, opts = {}) {
   if (!!ua.remind !== !!ub.remind) u.reminders = !!ua.remind
   if (Object.keys(u).length) steps.push({ method: 'PATCH', path: ['/account'], version: ub.v, body: u })
   steps.push(...created)
-  return { steps, touched: [...touched], account: Object.keys(u).length > 0 }
+  return { steps, touched: [...touched], account: Object.keys(u).length > 0, runs: [...runs], projects }
 }
