@@ -1,7 +1,7 @@
 // Turns "what the screen changed" into the service requests that save it.
 // The screens are demo 1.1's: they change an in-memory copy and call commit(). plan() compares the copy before and
 // after one save and works out the requests. Anything the service cannot store is refused here, before anything is sent.
-import { runBody, toWire } from './map.js'
+import { runBody, toWire, SOURCE_LABEL } from './map.js'
 
 export class StoreError extends Error {
   constructor(code, message, retryable = false, extra = {}) { super(message); this.code = code; this.retryable = retryable; Object.assign(this, extra) }
@@ -20,14 +20,15 @@ const plainName = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[
 function strict(was, now, stored, bookkeeping = []) {
   for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (!stored.includes(k) && !bookkeeping.includes(k) && !same(was[k] ?? '', now[k] ?? '')) throw unsupported()
 }
-const PERSON = ['name', 'org', 'role', 'city', 'place', 'email', 'phone', 'tie', 'state'], PERSON_BOOK = ['v', 'created', 'basis', 'entrySource', 'id']
+const PERSON = ['name', 'org', 'role', 'city', 'place', 'email', 'phone', 'tie', 'state', 'website', 'address'], PERSON_BOOK = ['v', 'created', 'basis', 'entrySource', 'id']
 function personBody(p, everyone = []) {
-  if (p.website || p.address) throw unsupported()
   const b = { displayName: p.name, noticeRef: NOTICE_REF }
   // The screen has already shown its "similar name" prompt and the member chose to keep both.
   if (everyone.some(x => x.id !== p.id && plainName(x.name) === plainName(p.name))) b.keepSeparate = true
   put(b, 'organisation', p.org); put(b, 'roleTitle', p.role); put(b, 'city', p.city); put(b, 'metAt', p.place)
   put(b, 'email', p.email); put(b, 'phoneE164', p.phone); if (typeof p.tie === 'number') b.tie = p.tie
+  put(b, 'website', p.website); put(b, 'workAddress', p.address)
+  put(b, 'source', Object.keys(SOURCE_LABEL).find(k => SOURCE_LABEL[k] === p.entrySource)) // a typed person needs no source: it is the default
   return b
 }
 function taskBody(t) {
@@ -76,6 +77,11 @@ const noteBody = f => { const b = { body: f.body }; put(b, 'observedOn', f.date)
  * What the member deleted, as one request each. Rows that go with a deleted person (their details, follow-ups, history
  * and routes) make no request of their own: the service removes them with the person.
  */
+/** How you met: a `Met` history line the screens keep an event, a place and a private note on. */
+const isMeeting = e => !!e.memory && e.kind === 'Met'
+/** Photos arrive in release 2B. Until then a meeting carrying one is refused, so the screen never says a photo was saved. */
+const noPhoto = e => { if (e.photo || e.photoSample) throw unsupported() }
+function meetingBody(e) { const b = { personId: e.pid, metOn: e.date }; put(b, 'event', e.event); put(b, 'venue', e.venue); put(b, 'note', e.note); return b }
 function erasures(before, after) {
   const gone = k => (before[k] ?? []).filter(x => !(after[k] ?? []).some(y => y.id === x.id))
   const people = new Set(gone('people').map(p => p.id)), steps = []
@@ -84,7 +90,10 @@ function erasures(before, after) {
   for (const f of gone('facts')) if (!people.has(f.pid)) add('fact', f.id)
   for (const l of gone('links')) if (!people.has(l.via) && !people.has(l.target)) add('link', l.id)
   for (const t of gone('tasks')) if (!people.has(t.pid)) add('task', t.id)
-  for (const e of gone('events')) if (!people.has(e.pid)) throw unsupported() // a history line cannot be deleted on its own in this release
+  for (const e of gone('events')) if (!people.has(e.pid)) {
+    if (!isMeeting(e)) throw unsupported() // only a meeting can be deleted on its own; any other history line cannot
+    add('meeting', e.id)
+  }
   for (const p of gone('projects')) add('project', p.id)
   for (const r of gone('runs')) add('request', r.id)
   return steps
@@ -146,7 +155,9 @@ export function plan(before, after, opts = {}) {
     if (line) explained.add(line.id)
     moves.push({ method: 'POST', path: ['/tasks/', t.id, '/transition'], version: o.v, body }); touched.add(t.pid)
   }
+  const meetings = []
   for (const e of fresh('events')) {
+    if (isMeeting(e)) { noPhoto(e); meetings.push(e); touched.add(e.pid); continue } // saved on its own, so its note stays a meeting note
     if (explained.has(e.id)) continue
     if (TRANSITIONS.has(e.kind)) throw unsupported()
     group(e.pid).events.push(e)
@@ -183,6 +194,8 @@ export function plan(before, after, opts = {}) {
     }
   }
 
+  for (const e of meetings) steps.push({ method: 'POST', path: ['/meetings'], body: meetingBody(e), makes: { self: e.id } })
+
   // 2. Edits to what already exists. These carry the version the screen holds, so they go first:
   //    if another device has changed the record, the save stops before anything new is created.
   const created = [...firstCreates, ...steps.splice(0)]
@@ -190,7 +203,7 @@ export function plan(before, after, opts = {}) {
   for (const p of after.people ?? []) {
     const o = B.people.get(p.id); if (!o) continue
     strict(o, p, PERSON, PERSON_BOOK)
-    const body = {}, f = [['name', 'displayName'], ['org', 'organisation'], ['role', 'roleTitle'], ['city', 'city'], ['place', 'metAt'], ['email', 'email'], ['phone', 'phoneE164'], ['tie', 'tie']]
+    const body = {}, f = [['name', 'displayName'], ['org', 'organisation'], ['role', 'roleTitle'], ['city', 'city'], ['place', 'metAt'], ['email', 'email'], ['phone', 'phoneE164'], ['tie', 'tie'], ['website', 'website'], ['address', 'workAddress']]
     for (const [k, w] of f) if ((p[k] ?? '') !== (o[k] ?? '')) body[w] = p[k] ?? ''
     if (p.state !== o.state) body.state = toWire('state', p.state)
     if (Object.keys(body).length) { steps.push({ method: 'PATCH', path: ['/people/', p.id], version: o.v, body }); touched.add(p.id) }
@@ -220,7 +233,15 @@ export function plan(before, after, opts = {}) {
     if (l.source !== o.source) { steps.push({ method: 'PATCH', path: ['/links/', l.id], version: o.v, body: { sourceNote: l.source } }); touched.add(l.via); touched.add(l.target) }
   }
   for (const t of after.tasks ?? []) { const o = B.tasks.get(t.id); if (o) strict(o, t, ['status', 'snooze', 'due', 'outcome'], ['v', 'id']) }
-  for (const e of after.events ?? []) { const o = B.events.get(e.id); if (o) strict(o, e, [], ['id']) }
+  for (const e of after.events ?? []) {
+    const o = B.events.get(e.id); if (!o) continue
+    if (!isMeeting(o)) { strict(o, e, [], ['id', 'v']); continue }
+    noPhoto(e); strict(o, e, ['date', 'event', 'venue', 'note'], ['id', 'v', 'summary']) // the service writes the summary from the event and the place
+    const body = {}
+    if (e.date !== o.date) body.metOn = e.date
+    for (const k of ['event', 'venue', 'note']) if ((e[k] ?? '') !== (o[k] ?? '')) body[k] = e[k] ?? ''
+    if (Object.keys(body).length) { steps.push({ method: 'PATCH', path: ['/meetings/', e.id], version: o.v, body }); touched.add(e.pid) }
+  }
   steps.push(...moves)
 
   // 3. The member's own settings. Only the name and reminders are kept by the service in release 1A.

@@ -31,3 +31,19 @@ test('evidence keeps its private-by-default flags', () => {
   expect(toMirror('fact', { id: 'f1', version: 1, personId: 'p1', kind: 'note', body: 'Prefers calls', sourceKind: 'typed', sourceRef: '', provenance: 'entered', observedOn: '2026-12-20', tags: [], searchable: false, disputed: false }))
     .toMatchObject({ id: 'f1', version: 1, pid: 'p1', kind: 'Private note', body: 'Prefers calls', date: '2026-12-20', match: false, proof: 'Entered', disputed: false })
 })
+
+// Release 2A
+test('a person carries a website, a work address and where they came from', () => {
+  const row = { id: 'p', version: 2, displayName: 'Ife Card', organisation: '', roleTitle: '', city: '', email: '', phoneE164: '', tie: 1, metAt: '', noticeRef: 'n', state: 'active', createdAt: '2026-12-23T10:00:00Z' }
+  expect(toMirror('person', { ...row, website: 'example.org', workAddress: '12 Marina Road', source: 'card' })).toMatchObject({ website: 'example.org', address: '12 Marina Road', entrySource: 'Business card' })
+  for (const source of ['typed', 'phone', 'file']) expect(toMirror('person', { ...row, website: '', workAddress: '', source }).entrySource).toBe(source === 'typed' ? 'Manual' : source === 'phone' ? 'Phone contact' : 'Connections file')
+})
+test('a meeting reads its event, place and note from the service, with the line\'s version', () => {
+  const line = { id: 'e', version: 3, personId: 'p', taskId: null, requestId: null, kind: 'met', happenedAt: '2026-12-20T11:00:00Z', summary: 'Forum · Eko Hotel', referenceId: null }
+  expect(toMirror('event', { ...line, meeting: { event: 'Forum', venue: 'Eko Hotel', note: 'Spoke after the panel' } }))
+    .toMatchObject({ id: 'e', v: 3, pid: 'p', kind: 'Met', date: '2026-12-20', memory: true, event: 'Forum', venue: 'Eko Hotel', note: 'Spoke after the panel', summary: 'Forum · Eko Hotel' })
+  // a met line from before release 2A: what was written shows as the event, as it did then
+  expect(toMirror('event', { ...line, summary: 'Coffee at the hub', meeting: null })).toMatchObject({ memory: true, event: 'Coffee at the hub', venue: '', note: '' })
+  expect(toMirror('event', { ...line, summary: 'Met in person', meeting: null })).toMatchObject({ memory: true, event: '', venue: '' })
+  expect(toMirror('event', { ...line, kind: 'spoke', meeting: null }).memory).toBeUndefined()
+})

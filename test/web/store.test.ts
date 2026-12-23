@@ -48,7 +48,7 @@ test('once a save has gone through, doing the same thing again is a new save', a
   expect(calls[3].key).not.toBe(calls[0].key)
 })
 test('a change that cannot be stored sends nothing', async () => {
-  const { store, calls } = fake(); const a = empty(); a.people[0].website = 'https://x.example'
+  const { store, calls } = fake(); const a = empty(); a.people[0].nickname = 'Bisi'
   await expect(store.save(empty(), a, {})).rejects.toThrow(/not available/); expect(calls).toEqual([])
 })
 

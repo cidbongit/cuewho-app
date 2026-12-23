@@ -32,12 +32,15 @@ test('a pasted message is marked as pasted', () => {
 })
 test('a reviewed note with a meeting, a confirmed offer and a promise keeps every part', () => {
   const a = base(); a.people.push({ id: 'n1', name: 'Amina Bello', tie: 1, state: 'Active' } as any)
-  a.events.push({ id: 'e', pid: 'n1', kind: 'Met', date: '2026-12-22', summary: 'Education Forum · Abuja', note: 'She manages sponsorships', memory: true } as any)
+  a.events.push({ id: 'e', pid: 'n1', kind: 'Met', date: '2026-12-22', event: 'Education Forum', venue: 'Abuja', summary: 'Education Forum · Abuja', note: 'She manages sponsorships', memory: true } as any)
   a.facts.push({ id: 'f', pid: 'n1', body: 'Offered to review our pilot budget', kind: 'Offer', date: '2026-12-22', tags: ['sponsorship review'], match: true } as any)
   a.tasks.push({ id: 't', pid: 'n1', summary: 'Send the concept note', side: 'Mine', type: 'Promise', status: 'Open', due: '2026-12-25', tags: [] } as any)
   const s = steps(base(), a)
-  expect(s.map(x => x.m + ' ' + x.p)).toEqual(['POST /capture', 'POST /facts', 'PATCH /facts/f'])
-  expect(s[0].b).toMatchObject({ person: { displayName: 'Amina Bello' }, task: { summary: 'Send the concept note' }, event: { kind: 'met', happenedAt: '2026-12-22T12:00:00+01:00', summary: 'Education Forum · Abuja' }, fact: { body: 'She manages sponsorships' } })
+  // since release 2A the meeting is saved as a meeting, and its note stays on it (it used to become a private note)
+  expect(s.map(x => x.m + ' ' + x.p)).toEqual(['POST /capture', 'POST /facts', 'PATCH /facts/f', 'POST /meetings'])
+  expect(s[0].b).toMatchObject({ person: { displayName: 'Amina Bello' }, task: { summary: 'Send the concept note' } })
+  expect(s[0].b.event).toBeUndefined(); expect(s[0].b.fact).toBeUndefined()
+  expect(s[3]).toMatchObject({ b: { personId: 'n1', metOn: '2026-12-22', event: 'Education Forum', venue: 'Abuja', note: 'She manages sponsorships' }, makes: { self: 'e' } })
   expect(s[1].b).toMatchObject({ personId: 'n1', kind: 'offer', body: 'Offered to review our pilot budget', tags: ['sponsorship review'] })
   expect(s[1].makes).toEqual({ self: 'f' })
   expect(s[2]).toMatchObject({ b: { searchable: true }, v: { of: 'f' } })
@@ -101,12 +104,10 @@ test('muting reminders updates the account', () => {
 })
 test('text the service has no place for is refused, never dropped while the screen says saved', () => {
   const change = (list: string, fields: object) => { const b = base(); b.facts.push({ id: 'F', version: 1, pid: 'P', body: 'x', kind: 'Skill', date: '2026-12-20', tags: [], match: false, source: 'Conversation', ref: '' }); const a = clone(b); Object.assign(a[list][0], fields); return () => plan(b, a, {}) }
-  expect(change('people', { website: 'https://x.example' })).toThrow(/not available/)
-  expect(change('people', { address: '1 Marina' })).toThrow(/not available/)
+  expect(change('people', { nickname: 'Bisi' })).toThrow(/not available/)
+  expect(change('people', { website: 'x.example', address: '1 Marina' })).not.toThrow() // kept by the service since release 2A
   expect(change('tasks', { summary: 'Reworded promise' })).toThrow(/not available/)
   expect(change('facts', { proof: 'Confirmed', version: 2 })).not.toThrow()   // the service decides the source status
-  const withSite = base(); withSite.people.push({ id: 'n', name: 'New Person', tie: 1, state: 'Active', website: 'https://x.example' } as any)
-  expect(() => plan(base(), withSite, {})).toThrow(/not available/)
   const withProject = base(); withProject.tasks.push({ id: 'n', pid: 'P', summary: 'x', side: 'Mine', type: 'Promise', status: 'Open', project: 'buj' } as any)
   expect(steps(base(), withProject)[0].b.task.projectId).toBe('buj') // release 1B: a follow-up can sit under a project
 })
@@ -157,4 +158,73 @@ test('a deletion step carries no version and nothing it could be confused with',
   const b = full(), a = clone(b); a.runs = []
   const step = plan(b, a, {}).steps[0]
   expect(Object.keys(step).sort()).toEqual(['body', 'erase', 'method', 'path']); expect(step.erase).toBe(true)
+})
+
+// Release 2A: the card and the meeting
+const met = (o: any = {}) => ({ id: 'E', v: 3, pid: 'P', kind: 'Met', task: '', ref: '', rid: '', date: '2026-12-20', memory: true, event: 'Forum', venue: 'Eko Hotel', note: 'Spoke after the panel', summary: 'Forum · Eko Hotel', ...o })
+
+test('a person from a card is created with their website, work address and source', () => {
+  const a = base(); a.people.push({ id: 'n1', name: 'Ife Card', city: 'Lagos', role: '', org: '', place: '', tie: 0, state: 'Active', website: 'example.org', address: '12 Marina Road', entrySource: 'Business card' } as any)
+  const s = steps(base(), a)
+  expect(s).toHaveLength(1)
+  expect(s[0]).toMatchObject({ m: 'POST', p: '/people', b: { displayName: 'Ife Card', website: 'example.org', workAddress: '12 Marina Road', source: 'card' } })
+  const typed = base(); typed.people.push({ id: 'n1', name: 'Typed Person', tie: 0, state: 'Active', entrySource: 'Manual' } as any)
+  expect(steps(base(), typed)[0].b.source).toBeUndefined()
+})
+
+test('a new person and how you met are two steps: the person, then the meeting against the made id, and no detail for its note', () => {
+  const a = base(); a.people.push({ id: 'n1', name: 'Ife Card', tie: 1, state: 'Active', entrySource: 'Business card' } as any)
+  a.events.push(met({ id: 'n2', pid: 'n1', v: undefined }))
+  const s = steps(base(), a)
+  expect(s.map((x: any) => [x.m, x.p])).toEqual([['POST', '/people'], ['POST', '/meetings']])
+  expect(s[0].makes).toEqual({ self: 'n1' })
+  expect(s[1]).toMatchObject({ b: { personId: 'n1', metOn: '2026-12-20', event: 'Forum', venue: 'Eko Hotel', note: 'Spoke after the panel' }, makes: { self: 'n2' } })
+  expect(JSON.stringify(s)).not.toContain('/facts')
+  expect(plan(base(), a, {}).touched).toEqual(['n1'])
+})
+
+test('a meeting saved with a promise keeps the promise in the capture and the meeting on its own', () => {
+  const a = base(); a.people.push({ id: 'n1', name: 'Ife Card', tie: 1, state: 'Active' } as any)
+  a.events.push(met({ id: 'n2', pid: 'n1', v: undefined, event: '', venue: '', note: '', summary: 'Met in person' }))
+  a.tasks.push({ id: 'n3', pid: 'n1', summary: 'Send the brief', side: 'Mine', type: 'Promise', status: 'Open', due: '2026-12-25', snooze: '', tags: [] } as any)
+  const s = steps(base(), a)
+  expect(s.map((x: any) => x.p)).toEqual(['/capture', '/meetings'])
+  expect(s[0].b.event).toBeUndefined()
+  expect(s[1].b).toEqual({ personId: 'n1', metOn: '2026-12-20' })
+})
+
+test('how you met added to someone already saved is one step', () => {
+  const a = base(); a.events.push(met({ id: 'n2', v: undefined }))
+  expect(steps(base(), a)).toMatchObject([{ m: 'POST', p: '/meetings', b: { personId: 'P', metOn: '2026-12-20', event: 'Forum' }, makes: { self: 'n2' } }])
+})
+
+test('an edited meeting is one change carrying the version the screen holds and only what changed', () => {
+  const b = base(); b.events.push(met())
+  const a = clone(b); Object.assign(a.events[0], { venue: 'Abuja', summary: 'Forum · Abuja', date: '2026-12-21' })
+  expect(steps(b, a)).toEqual([{ m: 'PATCH', p: '/meetings/E', v: 3, b: { metOn: '2026-12-21', venue: 'Abuja' }, makes: undefined }])
+  expect(plan(b, a, {}).touched).toEqual(['P'])
+  const cleared = clone(b); Object.assign(cleared.events[0], { note: '', summary: 'Forum · Eko Hotel' })
+  expect(steps(b, cleared)[0].b).toEqual({ note: '' })
+})
+
+test('a removed meeting is a deletion; any other removed history line is still refused', () => {
+  const b = base(); b.events.push(met(), { id: 'S', pid: 'P', kind: 'Spoke', task: '', ref: '', rid: '', date: '2026-12-19', summary: 'Call' })
+  const a = clone(b); a.events = a.events.filter((e: any) => e.id !== 'E')
+  const p = plan(b, a, {})
+  expect(p.steps).toEqual([{ method: 'POST', path: ['/erase'], body: { kind: 'meeting', id: 'E' }, erase: true }]); expect(p.reload).toBe(true)
+  const gone = clone(b); gone.events = gone.events.filter((e: any) => e.id !== 'S')
+  expect(() => plan(b, gone, {})).toThrow(/not available/)
+})
+
+test('a photo on a meeting is refused in this release, new or added later', () => {
+  const a = base(); a.events.push(met({ id: 'n2', v: undefined, photo: 'data:image/jpeg;base64,AAAA' }))
+  expect(() => plan(base(), a, {})).toThrow(/not available/)
+  const b = base(); b.events.push(met())
+  const later = clone(b); later.events[0].photo = 'data:image/jpeg;base64,AAAA'
+  expect(() => plan(b, later, {})).toThrow(/not available/)
+})
+
+test('a website or work address added to someone already saved is an edit', () => {
+  const a = base(); Object.assign(a.people[0], { website: 'example.org', address: '12 Marina Road' })
+  expect(steps(base(), a)).toEqual([{ m: 'PATCH', p: '/people/P', v: 4, b: { website: 'example.org', workAddress: '12 Marina Road' }, makes: undefined }])
 })
