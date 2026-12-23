@@ -36,7 +36,7 @@ test('evidence keeps its private-by-default flags', () => {
 test('a person carries a website, a work address and where they came from', () => {
   const row = { id: 'p', version: 2, displayName: 'Ife Card', organisation: '', roleTitle: '', city: '', email: '', phoneE164: '', tie: 1, metAt: '', noticeRef: 'n', state: 'active', createdAt: '2026-12-23T10:00:00Z' }
   expect(toMirror('person', { ...row, website: 'example.org', workAddress: '12 Marina Road', source: 'card' })).toMatchObject({ website: 'example.org', address: '12 Marina Road', entrySource: 'Business card' })
-  for (const source of ['typed', 'phone', 'file']) expect(toMirror('person', { ...row, website: '', workAddress: '', source }).entrySource).toBe(source === 'typed' ? 'Manual' : source === 'phone' ? 'Phone contact' : 'Connections file')
+  for (const source of ['typed', 'phone', 'file']) expect((toMirror('person', { ...row, website: '', workAddress: '', source }) as any).entrySource).toBe(source === 'typed' ? 'Manual' : source === 'phone' ? 'Phone contact' : 'Connections file')
 })
 test('a meeting reads its event, place and note from the service, with the line\'s version', () => {
   const line = { id: 'e', version: 3, personId: 'p', taskId: null, requestId: null, kind: 'met', happenedAt: '2026-12-20T11:00:00Z', summary: 'Forum · Eko Hotel', referenceId: null }
@@ -45,5 +45,5 @@ test('a meeting reads its event, place and note from the service, with the line\
   // a met line from before release 2A: what was written shows as the event, as it did then
   expect(toMirror('event', { ...line, summary: 'Coffee at the hub', meeting: null })).toMatchObject({ memory: true, event: 'Coffee at the hub', venue: '', note: '' })
   expect(toMirror('event', { ...line, summary: 'Met in person', meeting: null })).toMatchObject({ memory: true, event: '', venue: '' })
-  expect(toMirror('event', { ...line, kind: 'spoke', meeting: null }).memory).toBeUndefined()
+  expect((toMirror('event', { ...line, kind: 'spoke', meeting: null }) as any).memory).toBeUndefined()
 })

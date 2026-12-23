@@ -146,7 +146,7 @@ test('the workbook holds every sheet as its own part, named in order, and every 
     ['About', 'People', 'Notes', 'Meetings', 'Follow-ups', 'History', 'Routes', 'Projects', 'Questions', 'Drafts'].map((n, i) => [n, String(i + 1), String(i + 1)]))
   for (let i = 1; i <= 10; i++) { expect(parts['[Content_Types].xml']).toContain(`/xl/worksheets/sheet${i}.xml`); expect(parts['xl/_rels/workbook.xml.rels']).toContain(`Target="worksheets/sheet${i}.xml"`) }
   expect(parts['xl/_rels/workbook.xml.rels']).toContain('Target="styles.xml"')
-  expect(cells(parts['xl/worksheets/sheet2.xml']).map(r => r.map(c => c[0]))).toEqual(sheet('People').map(r => r.filter(c => c !== '')))
+  expect(cells(parts['xl/worksheets/sheet2.xml']).map(r => r.map(c => c[0]))).toEqual(sheet('People').map(r => r.filter((c: string) => c !== '')))
   const notes = parts['xl/worksheets/sheet3.xml']
   expect(notes).not.toContain('<f>'); expect(cells(notes)[2].find(c => c[0] === '=cmd')).toEqual(['=cmd', '2'])
   expect(Object.keys(unzip(toXlsx(all))).filter(n => n.startsWith('xl/worksheets/'))).toEqual(['xl/worksheets/sheet1.xml']) // "People and notes" is still one sheet

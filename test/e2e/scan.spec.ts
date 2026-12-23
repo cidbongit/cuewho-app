@@ -90,5 +90,5 @@ test('with no camera, Scan says so and the other ways stay open; no camera stays
   await panel(page).getByRole('button', { name: /Scan business card/ }).click()
   await expect(panel(page)).toContainText('Camera unavailable', { timeout: 15_000 })
   await expect(panel(page).getByRole('button', { name: 'Choose photo' })).toBeVisible()
-  expect(await page.evaluate(() => [...document.querySelectorAll('video')].filter(v => (v as HTMLVideoElement).srcObject).length)).toBe(0)
+  expect(await page.evaluate(() => Array.from(document.querySelectorAll('video')).filter(v => v.srcObject).length)).toBe(0)
 })
