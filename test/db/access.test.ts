@@ -34,7 +34,7 @@ test('every table is closed by forced row rules, and every rule keys on the sign
   const policies = await t.owner.query(`select tablename, cmd, roles::text roles, qual, with_check from pg_policies where schemaname = 'cue' order by tablename`)
   expect(policies.length).toBe(18)
   const owner = /^\(\(?(owner_id|id) = \(?NULLIF\(current_setting\('cue\.account_id'::text, true\), ''::text\)\)?::uuid\)?\)$/
-  for (const p of policies) { expect([p.tablename, p.cmd, p.roles]).toEqual([p.tablename, 'ALL', '{public}']); expect(p.qual, p.tablename).toMatch(owner); expect(p.with_check, p.tablename).toMatch(owner) }
+  for (const p of policies) { expect([p.tablename, p.cmd, p.roles]).toEqual([p.tablename, 'ALL', '{public}']); expect([p.tablename, owner.test(String(p.qual)), owner.test(String(p.with_check))]).toEqual([p.tablename, true, true]) }
   expect(policies.map((p: any) => p.tablename)).not.toContain('erasures') // no rule at all: closed to everyone but the two functions
 })
 test('with no account set, the service login sees and can write nothing', async () => {
