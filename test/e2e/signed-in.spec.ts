@@ -162,3 +162,15 @@ test('my network: add a person, correct them, add evidence and a route, log a co
   await expect(page.locator('#main')).toContainText('Tunde Bakare'); await expect(page.locator('#main')).toContainText('Fleet engineer')
   expect(errors).toEqual([])
 })
+
+// Release 1C, from the 1B review: a save that went in must never read as "not saved" because reading it back failed.
+test('when the save goes in but reading it back fails, the member is told it is saved', async ({ page, request }) => {
+  await open(page, A)
+  await quickCapture(page, { name: 'Bola Ige', summary: 'Share the tender list' })
+  await page.route('**/api/v1/people/*', route => route.request().method() === 'GET' ? route.abort() : route.continue())
+  await save(page)
+  await expect(page.locator('#toast')).toContainText('Saved. Reload to see it.')
+  await expect(panel(page).locator('#error')).toBeHidden()
+  const tasks = (await (await request.get('/api/v1/tasks?limit=500', { headers: { authorization: `Bearer test:${A}:s1` } })).json()).data.items
+  expect(tasks.filter((t: any) => t.summary === 'Share the tender list').length).toBe(1)
+})

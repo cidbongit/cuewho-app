@@ -52,3 +52,21 @@ test('if asking for a code gets no answer, the button comes back and says so', a
   await expect(page.locator('#dialogTitle')).toHaveText('Sign in')
   await expect(panel(page).locator('input[name=email]')).toHaveValue('felix@example.test')
 })
+
+// Release 1C, from the 1B review: going back and asking again must not get round the one-minute wait.
+test('asking again for the same address within a minute goes to the code step without sending; another address, or after a minute, sends', async ({ page }) => {
+  await page.clock.install()
+  let sent: string[] = []; await page.route('**/__auth/code', async route => { sent.push(JSON.parse(route.request().postData() ?? '{}').email); await route.continue() })
+  await toSignIn(page)
+  const ask = async (email: string) => { await panel(page).locator('input[name=email]').fill(email); await panel(page).getByRole('button', { name: 'Email me a code' }).click(); await expect(page.locator('#dialogTitle')).toHaveText('Enter your code') }
+  await ask('felix@example.test'); expect(sent).toEqual(['felix@example.test'])
+  await panel(page).getByRole('button', { name: 'Use another address' }).click(); await expect(page.locator('#dialogTitle')).toHaveText('Sign in')
+  await ask('Felix@Example.test '); expect(sent.length).toBe(1) // same address: nothing sent
+  await expect(page.locator('#toast')).toContainText('A code was sent to this address a moment ago')
+  await expect(panel(page).getByRole('button', { name: /Send a new code/ })).toBeDisabled() // and the wait is still counting from the first send
+  await panel(page).getByRole('button', { name: 'Use another address' }).click()
+  await ask('christiana@example.test'); expect(sent.length).toBe(2) // a different address is a different request
+  await panel(page).getByRole('button', { name: 'Use another address' }).click()
+  await page.clock.fastForward(61_000)
+  await ask('christiana@example.test'); expect(sent.length).toBe(3) // after a minute it sends again
+})

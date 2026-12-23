@@ -4,7 +4,7 @@ import { toCsv, fileName } from './export.js'
 export function personal(document, platformAccount, hooks) {
 const {BUILD,SIGNED_IN}=hooks.stage
 // Release 1A. live: signed in, with records kept by the service. guard: the save in progress (see dispatch).
-let live=false,liveId='',guard=null,saving=false,lastSource='typed'
+let live=false,liveId='',guard=null,saving=false,lastSource='typed',lastCode={email:'',at:0}
 const SAVE={},LOCAL_ONLY=new Set(['Due prompt shown','Advanced simulation date'])
 // Shared classification for explicit funding, review and introduction requests.
 function briefIntent(raw){
@@ -501,7 +501,50 @@ function on(fn){let id='a'+(++seq);actions.set(id,fn);return id}
 const btn=(label,fn,icon='',cls='btn',attrs='')=>`<button type="button" class="${cls}" data-go="${on(fn)}" ${attrs}>${ic(icon)}${label?'<span>'+esc(label)+'</span>':''}</button>`,iconBtn=(label,fn,icon,cls='icon')=>btn('',fn,icon,cls,`aria-label="${esc(label)}" title="${esc(label)}"`),cta=(label,fn,icon,attrs='')=>btn(label,fn,icon,'btn primary',attrs),linkBtn=(label,fn,icon,attrs='')=>btn(label,fn,icon,'link',attrs),wrap=(inner,fn,cls='rowbtn',attrs='')=>`<button type="button" class="${cls}" data-go="${on(fn)}" ${attrs}>${inner}</button>`
 const row=(...a)=>`<div class="row">${a.join('')}</div>`,between=(...a)=>`<div class="between">${a.join('')}</div>`,actionsRow=(...a)=>`<div class="actions">${a.join('')}</div>`,box=(...a)=>`<div class="box">${a.join('')}</div>`,block=(title,...a)=>`<section class="block"><h3>${esc(title)}</h3>${a.join('')}</section>`,para=(s,cls='muted')=>`<p class="${cls}">${esc(s)}</p>`,tag=(s,tone='',icon='')=>`<span class="tag ${tone}">${ic(icon,15)}${esc(s)}</span>`,hint=(s,tone='',icon='Info')=>`<div class="hint ${tone}">${ic(icon)}<div>${esc(s)}</div></div>`,title=(s,sub='')=>`<span class="grow text"><strong>${esc(s)}</strong>${sub?'<small>'+esc(sub)+'</small>':''}</span>`,tile=(i,tone='')=>`<span class="tile ${tone}">${ic(i,21)}</span>`,out=(s)=>`<div class="ink break">${esc(s)}</div>`
 const avatar=(p,cls='')=>p?`<span aria-hidden="true" class="avatar ${cls} ${p.face!=null?'portrait':''}" ${p.face!=null?'style="background-position:'+p.face%4*100/3+'% '+Math.floor(p.face/4)*100/3+'%"':''}>${p.face!=null?'':esc(p.name.split(' ').slice(0,2).map(s=>s[0]).join('').toUpperCase())}</span>`:'',phead=(p,sub='',cls='big')=>row(avatar(p,cls),title(p.name,sub||[p.role,p.org,p.city].filter(Boolean).join(' · ')||'No role added'))
-const input=(name,label,val='',opts='')=>`<label class="field">${esc(label)}<input name="${name}" value="${esc(val)}" ${opts}></label>`,dateInput=(name,label,val='',opts='')=>input(name,label,val,'type="date" '+opts),textArea=(name,label,val='',opts='')=>`<label class="field">${esc(label)}<textarea name="${name}" rows="3" ${opts}>${esc(val)}</textarea></label>`,options=(items,v)=>items.map(x=>{let [a,b]=Array.isArray(x)?x:[x,x];return `<option value="${esc(a)}" ${String(v)===String(a)?'selected':''}>${esc(b)}</option>`}).join(''),select=(name,label,items,v='',attr='')=>`<label class="field">${esc(label)}<select name="${name}" ${attr}>${options(items,v)}</select></label>`,check=(name,label,v=false,attr='')=>`<label class="check"><input name="${name}" type="checkbox" ${v?'checked':''} ${attr}><span>${esc(label)}</span></label>`,grid=(a,b)=>`<div class="two">${a}${b}</div>`
+// Release 1C. What to enter, shown from a small mark beside the field (signed in only; practice is the demo as it was).
+// Keyed by the field's label; where one label is used for two different fields, by "name:label".
+const HELP={
+ 'Full name':'The name you know them by. A first name and surname is enough.',
+ 'Role':'Their job or what they do, in a few words. For example: Engineering lead.',
+ 'Organisation':'Where they work, or the group they belong to. Leave it blank if you do not know.',
+ 'City':'The city they are usually in. CueWho uses it when you ask for people in a place.',
+ 'How you met':'The event or occasion where you met. It helps you place them later.',
+ 'Email':'Their email address, if you have it. Only you can see it.',
+ 'Phone with country code':'Start with the country code. For example: +234 803 000 0000.',
+ 'tie:Relationship':'How well you know them. People you know directly are suggested before people you have only heard of.',
+ 'One detail (optional, private)':'One thing worth remembering about them. It stays private and is not used to find people until you approve it.',
+ 'Kind':'What sort of detail this is: something they can do, something they offered, experience, an interest, or a private note.',
+ 'What was actually said?':'Write what they said or did, plainly. Leave out health, faith, ethnicity and politics.',
+ 'Source':'Where this came from. For example: a conversation, an email, their public profile.',
+ 'Reference or HTTPS link':'Optional. A link or a short note that lets you check this later.',
+ 'Observation date':'The day you learned this. Older details are treated as less certain.',
+ 'Topics, separated by commas':'Words you would search for later. For example: mentoring, solar, film.',
+ 'From':'The person who can make the introduction.',
+ 'To':'The person they can introduce you to.',
+ 'type:Relationship':'How the two are connected. Only “Can introduce” is used to suggest an introduction.',
+ 'Source or context':'How you know this. For example: at breakfast, Amaka offered to introduce me.',
+ 'What should you remember?':'The promise or note in one line. For example: Send the rate card by Friday.',
+ 'Save as':'Choose whether you owe this, they owe it to you, or it is only a note.',
+ 'Due date (optional)':'The day it should be done by. You are reminded on that day.',
+ 'Project name':'A short name for what you are working on. Up to 100 characters.',
+ 'Purpose (optional)':'One or two lines on what the project is for.',
+ 'Kind of help':'What you want from the people CueWho finds: advice, an introduction, funding, and so on.',
+ 'Cities':'One or more cities, separated by commas.',
+ 'Location rule':'Any ignores location. Prefer puts people in these cities first. Only shows nobody outside them.',
+ 'Exclude names or topics':'People or topics to leave out of this search.',
+ 'Exclude cities':'Cities to leave out of this search.',
+ 'Your note':'Write it the way you would say it: who you met, what they offered, what you promised.',
+ 'What happened?':'What was said or done, in a line or two. It is added to the history with this person.',
+}
+let tipSeq=0
+const INFO='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>'
+const fieldWrap=(name,label,control)=>{
+ let t=live&&(HELP[name+':'+label]||HELP[label])
+ if(!t)return `<label class="field">${esc(label)}${control}</label>`
+ let id='tip'+(++tipSeq)
+ return `<div class="helped"><label class="field"><span class="ftext">${esc(label)}</span>${control}</label><button type="button" class="info" aria-label="About ${esc(label)}" aria-expanded="false" aria-describedby="${id}">${INFO}</button><span class="infotip" role="tooltip" id="${id}" hidden>${esc(t)}</span></div>`
+}
+const input=(name,label,val='',opts='')=>fieldWrap(name,label,`<input name="${name}" value="${esc(val)}" ${opts}>`),dateInput=(name,label,val='',opts='')=>input(name,label,val,'type="date" '+opts),textArea=(name,label,val='',opts='')=>fieldWrap(name,label,`<textarea name="${name}" rows="3" ${opts}>${esc(val)}</textarea>`),options=(items,v)=>items.map(x=>{let [a,b]=Array.isArray(x)?x:[x,x];return `<option value="${esc(a)}" ${String(v)===String(a)?'selected':''}>${esc(b)}</option>`}).join(''),select=(name,label,items,v='',attr='')=>fieldWrap(name,label,`<select name="${name}" ${attr}>${options(items,v)}</select>`),check=(name,label,v=false,attr='')=>`<label class="check"><input name="${name}" type="checkbox" ${v?'checked':''} ${attr}><span>${esc(label)}</span></label>`,grid=(a,b)=>`<div class="two">${a}${b}</div>`
 const vals=(root=panel)=>Object.fromEntries($$('input[name],select[name],textarea[name]',root).map(x=>[x.name,x.type==='checkbox'?x.checked:x.value.trim()])),val=(name,root=panel)=>$('[name="'+name+'"]',root),choices=(arr,s='Choose a person')=>[['',s],...arr.map(p=>[p.id,p.name+(p.place?' · '+p.place:'')])],projectOpts=(all=false)=>[['',all?'All projects':'No project'],...db.projects.filter(p=>!p.archived||all).map(p=>[p.id,p.name+(p.archived?' · Archived':'')])],viewEmpty=(h,s,a='',ico='Search')=>`<div class="empty">${tile(ico)}<h3>${esc(h)}</h3>${para(s)}${a}</div>`
 const toast=(s)=>{let t=$('#toast');(panel.open?panel:document.body).append(t);clearTimeout(pulse);t.textContent=s;t.classList.add('show');pulse=setTimeout(()=>t.classList.remove('show'),3700)}
 const say=s=>{$('#say').textContent=s}
@@ -652,7 +695,7 @@ function listenInBrowser({Recognition,lang,local,onText,onStatus,onEnd}){
 }
 function voiceNote(pid='',card=null,proj='',pasted=false){
  lastSource=pasted?'pasted':'typed'
- let live=null,started=false,closed=false,frame,field,areaNode,status,voicePending=false
+ let listener=null,started=false,closed=false,frame,field,areaNode,status,voicePending=false // (`live`, outside, is the signed-in flag)
  function speaking(flag){
   if(closed)return
   field.readOnly=flag
@@ -662,21 +705,22 @@ function voiceNote(pid='',card=null,proj='',pasted=false){
   if(!flag)voicePending=false
  }
  function message(s){if(!closed)status.textContent=s}
- function cancel(){const old=live;live=null;old?.dispose()}
+ function cancel(){const old=listener;listener=null;old?.dispose()}
  function begin(){
   if(voicePending)return
-  let local=val('engine').value==='device'
+  // Signed in, speech is turned into words on the device or not at all: the browser's remote service is never started.
+  let local=live||val('engine').value==='device'
   if(!local&&!val('allowProvider').checked)return problem('Confirm the browser speech service before using it.')
   const prefix=field.value.trim()
   if(prefix.length>=800)return problem('Shorten your note to add more speech.')
   voicePending=true;started=true;message('Waiting for microphone permission…');speaking(true)
   $('#error').hidden=true
-  live=listenInBrowser({Recognition:window.SpeechRecognition||window.webkitSpeechRecognition,lang:val('voiceLang').value,local,onText:s=>{
+  listener=listenInBrowser({Recognition:window.SpeechRecognition||window.webkitSpeechRecognition,lang:val('voiceLang').value,local,onText:s=>{
    if(stack.at(-1)!==frame||closed)return
    field.value=(prefix+(prefix?' ':'')+s).slice(0,800);count()
-   if(field.value.length>=800){live?.stop();message('800 characters reached. Check the end of your note.')}
-  },onStatus:message,onEnd:()=>{if(!closed){speaking(false);val('allowProvider').checked=false}}})
-  live.start()
+   if(field.value.length>=800){listener?.stop();message('800 characters reached. Check the end of your note.')}
+  },onStatus:message,onEnd:()=>{if(!closed){speaking(false);if(!live)val('allowProvider').checked=false}}})
+  listener.start()
  }
  function count(){$('#voiceLeft').textContent=field.value.length+' / 800'}
  function useSample(i){
@@ -694,18 +738,39 @@ function voiceNote(pid='',card=null,proj='',pasted=false){
  function close(){closed=true;cancel();document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',cancel);if(field)field.value=''}
  modal('S23',pasted?'Paste one message':'Type a note',()=>`<div class="vPanel" id="vInput">
  <div class="vIntro"><div class="vWave" aria-hidden="true">${[9,20,28,13,35,20,10].map((v,i)=>'<i style="height:'+v+'px;animation-delay:'+i*.11+'s"></i>').join('')}</div>${title('What should CueWho remember?',pasted?(live?'Paste one message you chose. Check who made each promise. CueWho never opens the conversation.':'Paste one fictional message. Check who made each promise. CueWho never opens the conversation.'):card?'Add context to the card you just received.':pid?'Record an update about '+person(pid).name+'.':'Write who you met, what they offered and what you promised.')}</div>
- <div class="vPanel" hidden><div class="vControls">${select('engine','Speech processing',[['device','On this device'],['provider','Browser service']],'device')}${select('voiceLang','Spoken language',[['en-NG','English · Nigeria'],['en-GB','English · UK'],['en-US','English · US']],'en-NG')}</div>
+${live?` <div class="vPanel" id="vSpeech"><div id="vCan" hidden><div class="vControls">${select('voiceLang','Spoken language',[['en-NG','English · Nigeria'],['en-GB','English · UK'],['en-US','English · US']],'en-NG')}</div>
+ ${para('Speech is turned into words on this device. CueWho receives the words, not the audio.','meta')}
+ <div class="vAction">${cta('Start speaking',begin,'Mic2','id="speak"')}${btn('Stop',()=>listener?.stop(),'Minus','btn danger','id="stopSpeech" hidden')}<span class="meta" role="status" id="vStatus">Up to 30 seconds per take.</span></div></div>
+ <p class="meta" id="vKeyboard" hidden>Use the microphone on your keyboard to dictate. CueWho receives the words, not the audio.</p></div>
+`:` <div class="vPanel" hidden><div class="vControls">${select('engine','Speech processing',[['device','On this device'],['provider','Browser service']],'device')}${select('voiceLang','Spoken language',[['en-NG','English · Nigeria'],['en-GB','English · UK'],['en-US','English · US']],'en-NG')}</div>
  <div id="vPrivacy">${para('Use fictional details. On-device speech requires a supported browser and language pack. CueWho saves no audio.','meta')}</div>
  <div id="vRemote" hidden>${check('allowProvider','I agree to use my browser’s speech service for this take. It may send audio to its provider. Use invented details only.')}</div>
- <div class="vAction">${cta('Start speaking',begin,'Mic2','id="speak"')}${btn('Stop',()=>live?.stop(),'Minus','btn danger','id="stopSpeech" hidden')}<span class="meta" role="status" id="vStatus">Up to 30 seconds per take.</span></div></div>
+ <div class="vAction">${cta('Start speaking',begin,'Mic2','id="speak"')}${btn('Stop',()=>listener?.stop(),'Minus','btn danger','id="stopSpeech" hidden')}<span class="meta" role="status" id="vStatus">Up to 30 seconds per take.</span></div></div>
+`}
  ${textArea('spoken','Your note','','maxlength="800" placeholder="I met Amina at the forum in Abuja. She offered to review our pilot budget. I promised to send it on Friday."')}<div class="vMeta"><span>Write it the way you would say it.</span><span id="voiceLeft">0 / 800</span></div>
- <div class="vSamples" ${live?"hidden":""}><strong>Try a sample note</strong>${row(...voiceExamples.map(([name],i)=>btn(name,()=>useSample(i),'','btn chip')))}</div>
+ ${live?'':`<div class="vSamples"><strong>Try a sample note</strong>${row(...voiceExamples.map(([name],i)=>btn(name,()=>useSample(i),'','btn chip')))}</div>`}
  ${actionsRow(btn('Cancel',back),cta('Review details',next,'Check'))}</div>`,{
  nested:!!card||pasted,guard(){cancel();return !!field?.value.trim()},cleanup:close,
  after(){
   frame=stack.at(-1);areaNode=$('#vInput');field=val('spoken');field.oninput=count;status=$('#vStatus')
+  if(live){
+   // Offer Start speaking only where this browser says it can recognise this language on the device. Otherwise the
+   // keyboard's own microphone does the same job, and CueWho receives text either way.
+   const offer=async()=>{
+    let R=window.SpeechRecognition||window.webkitSpeechRecognition,ok=false
+    if(R&&'processLocally' in R.prototype){
+     if(typeof R.available!=='function')ok=true
+     else try{ok=await R.available({langs:[val('voiceLang').value],processLocally:true})==='available'}catch{ok=false}
+    }
+    if(closed)return
+    $('#vCan').hidden=!ok;$('#vKeyboard').hidden=ok
+   }
+   val('voiceLang').onchange=()=>{if(!voicePending)offer()}
+   offer()
+  }else{
   val('engine').onchange=()=>{val('allowProvider').checked=false;$('#vRemote').hidden=val('engine').value==='device';$('#vPrivacy').hidden=!$('#vRemote').hidden;message('Up to 30 seconds per take.')}
   if(!('processLocally' in ((window.SpeechRecognition||window.webkitSpeechRecognition)?.prototype||{})))message('If local speech is unavailable, use a sample, type or choose Browser service.')
+  }
   document.addEventListener('visibilitychange',hide);window.addEventListener('pagehide',cancel)
  }})
 }
@@ -840,7 +905,7 @@ function chooseProject(){
 }
 function editProject(id='',pick=false){
  let p=project(id)||{}
- modal('S12',id?'Edit project':'New project',()=>input('name','Project name',p.name,'required maxlength="120"')+textArea('desc','Purpose (optional)',p.desc,'maxlength="500"')+actionsRow(btn('Cancel',back),cta('Save project',()=>{
+ modal('S12',id?'Edit project':'New project',()=>input('name','Project name',p.name,'required maxlength="100"')+textArea('desc','Purpose (optional)',p.desc,'maxlength="500"')+actionsRow(btn('Cancel',back),cta('Save project',()=>{
  let v=vals();if(!valid()||!asking(v.name)||!asking(v.name+' '+v.desc))return
  if(db.projects.some(z=>z.id!==id&&norm(z.name)===norm(v.name)))return problem('That name is already in use. Choose another.')
  if(id)Object.assign(p,v);else {p={...v,id:uid(),date:day(),archived:false,icon:'FolderClosed'};db.projects.unshift(p)}
@@ -1341,7 +1406,7 @@ function gatePage(){
 }
 function signIn(resume=false){
  // Sign-in by emailed code. With resume, the panel opens over whatever form is on screen and leaves it intact.
- let email='',sending=false,sentAt=0,timer=0
+ let email='',sending=false,sentAt=0,timer=0 // lastCode (outside) remembers the last address a code went to, and when
  const WAIT=60000,NO_ANSWER=20000
  // One request at a time, and the button says so. A new code can be asked for a minute after the last.
  async function send(b){
@@ -1351,7 +1416,7 @@ function signIn(resume=false){
   try{answered=await Promise.race([Promise.resolve(hooks.auth.requestCode(email)).then(()=>true,()=>true),new Promise(r=>{giveUp=setTimeout(()=>r(false),NO_ANSWER)})])}
   finally{sending=false;clearTimeout(giveUp)}
   if(!answered){if(b?.isConnected){b.disabled=false;b.removeAttribute('aria-busy');b.innerHTML=was}problem('No answer from CueWho. Check your connection and try again.');return false}
-  sentAt=Date.now();return true
+  sentAt=Date.now();lastCode={email,at:sentAt};return true
  }
  function countdown(){
   let b=$('#resend');if(!b){clearInterval(timer);timer=0;return}
@@ -1378,6 +1443,8 @@ function signIn(resume=false){
  modal('S02',resume?'Sign in again':'Sign in',()=>(resume?hint('Your session has ended. Sign in again to continue. Your text is still here.','warm'):'')+para('We email a six-digit code to the address you were invited with.')+input('email','Email address','','type="email" autocomplete="email" required maxlength="254"')+actionsRow(resume?'':btn('Cancel',back),cta('Email me a code',async()=>{
   if(sending||!valid())return
   email=vals().email.trim().toLowerCase()
+  // Going back and asking again does not get round the one-minute wait: the code already sent is still good.
+  if(email===lastCode.email&&Date.now()-lastCode.at<WAIT){sentAt=lastCode.at;codeStep();return toast('A code was sent to this address a moment ago. Enter it here.')}
   if(await send($('#sendCode')))codeStep()
  },'Mail','id="sendCode"')))
 }
@@ -1442,7 +1509,7 @@ function settingsPage(){
  return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut'))+block('Your data',para('Take a copy of your records. “Everything” is one file with all you have saved. “People and notes” opens in a spreadsheet.','meta'),row(btn('Export everything',()=>exportLive('everything'),'Download'),btn('Export people and notes',()=>exportLive('people'),'FileText')),para('Deleting your account removes everything you have saved in CueWho and your sign-in.','meta'),row(btn('Delete account',()=>erase('account'),'Trash2','btn danger'))):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
 }
 function notice(){
- if(live)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice founder-test-2026-12',para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct any record, and archive or block a person. Deleting single records and your whole account arrives in a later release. Until then, ask the CueWho team and the records will be removed from the database for you.'))+actionsRow(btn('Done',pop)))
+ if(live)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice founder-test-2026-12',para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept. If you dictate a note, your phone or computer turns your speech into words. CueWho receives the words, not the audio.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct any record, and archive or block a person. You can delete a person, a note, a route, a follow-up, a project or a question, and you can delete your whole account from Settings. What you delete is removed from CueWho straight away. A backup copy can exist for up to seven days, then it is gone too.'))+block('Taking a copy',para('From Settings you can download everything you have saved, or your people and notes as a spreadsheet file. The file is made when you ask for it, and CueWho keeps no copy of it.'))+actionsRow(btn('Done',pop)))
  modal('S28','Privacy and support',()=>block('Private prototype · Notice 1.1',para('Use invented details only. Practice is held in this tab until reload or exit. A separate test account stores fictional content in this browser until you erase it. Anyone with access to the browser may be able to read it.'),para('Scan a fictional card or use a staged photo with consent. Recognition happens on this device. CueWho discards the card image and raw text. Meeting photos stay with the contact and are excluded from exports, matching and message drafts. The phone may keep its own copy. Remove a photo from the meeting or delete the contact to remove its photos here.'),para('Voice capture starts only when you choose it. On-device mode needs local recognition. A separate browser service may send audio to its provider if you opt in. Keyboard dictation follows your device settings. CueWho keeps no audio or raw transcript. Confirmed fields follow your selected mode.'),para('No real invitations, messages, analytics or support requests are sent. This demo never reads an address book or inbox. Copies and downloaded files remain outside CueWho.'))+block('In the proposed service',para('An adult member controls their own network. Access requests, corrections and deletion need identity checks. Support would see redacted diagnostics. No real records are accepted here.'))+block('Raise a concern',select('kind','Request type',['Correction','Removal','Information request','Product support'])+input('ref','Test reference (optional)','','maxlength="50" placeholder="Fictional reference only"')+btn('Preview request',()=>{let v=vals();if(risky(v.ref))return problem('Use a fictional reference only.');modal('S28','Support preview',()=>para(v.kind+' · '+(v.ref||'No reference'),'ink')+hint('Simulation only. No message was sent and no account lookup was made. The service would verify the requester privately.')+btn('Done',pop))},'Eye')))
 }
 function privacy(){
@@ -2245,7 +2312,8 @@ function dispatch(id,el){
   try{fn()}finally{guard=null}
   if(db.user&&before.user){if(db.user.v==null)db.user.v=before.user.v;db.user.id=before.user.id}
   saving=false;if(el){el.disabled=false;el.removeAttribute('aria-busy')} // the save is done; what follows only re-reads it
-  await hooks.store.refresh(db,result)
+  // The save is in. If reading it back fails, say that, and never "not saved".
+  try{await hooks.store.refresh(db,result)}catch(e){if(e?.code!=='E13')toast('Saved. Reload to see it.');return}
   if(result.reload&&live&&area!=='gate'){settleView();paint();if(panel.open)draw()}
   else if(panel.open)draw();else paint()
  }).catch(e=>{
@@ -2288,7 +2356,18 @@ async function enterLive(){
 document.addEventListener('click',e=>{let b=e.target.closest('[data-go]');if(b&&!b.disabled){e.preventDefault();dispatch(b.dataset.go,b)}})
 document.addEventListener('change',e=>{if(e.target.dataset.change)dispatch(e.target.dataset.change,e.target)})
 document.addEventListener('input',()=>{if(session)lastActivity=Date.now()})
-panel.addEventListener('cancel',e=>{e.preventDefault();back()})
+// Information marks: open on hover and keyboard focus, stay open after a tap, close on a tap elsewhere or Escape.
+function showTip(b,pin){for(let o of $$('.info[aria-expanded="true"]'))if(o!==b)hideTip(o,true);b.nextElementSibling.hidden=false;b.setAttribute('aria-expanded','true');if(pin)b.dataset.pinned='1'}
+function hideTip(b,force){if(b.dataset.pinned&&!force)return;delete b.dataset.pinned;b.nextElementSibling.hidden=true;b.setAttribute('aria-expanded','false')}
+function closeTips(){let open=$$('.info[aria-expanded="true"]');for(let o of open)hideTip(o,true);return open.length>0}
+const mark=e=>e.target instanceof Element?e.target.closest('.info'):null
+document.addEventListener('click',e=>{let b=mark(e);if(!b)return void closeTips();e.preventDefault();if(b.dataset.pinned)hideTip(b,true);else showTip(b,true)})
+document.addEventListener('mouseover',e=>{let b=mark(e);if(b&&!b.dataset.pinned)showTip(b,false)})
+document.addEventListener('mouseout',e=>{let b=mark(e);if(b&&!b.contains(e.relatedTarget))hideTip(b,false)})
+document.addEventListener('focusin',e=>{let b=mark(e);if(b&&!b.dataset.pinned)showTip(b,false)})
+document.addEventListener('focusout',e=>{let b=mark(e);if(b)hideTip(b,false)})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&closeTips()){e.preventDefault();e.stopPropagation()}},true)
+panel.addEventListener('cancel',e=>{e.preventDefault();if(closeTips())return;back()})
 panel.addEventListener('click',e=>{if(e.target!==panel)return;let r=panel.getBoundingClientRect();if(e.target===panel&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))leave(closeAll)})
 window.addEventListener('storage',e=>{if(e.key===key&&session)verifySession()})
 function reminders(){
@@ -2314,7 +2393,13 @@ async function idleOut(){
  lock('Signed out after 30 minutes without activity. Sign in to continue.')
 }
 for(let type of ['click','keydown','input','touchstart'])document.addEventListener(type,()=>{if(live){lastActivity=Date.now();expiryWarning=false}},true)
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tick()})
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){tick();reread()}})
+function reread(){
+ // Back on this tab with a shortlist showing: read it again, so one changed or put out of date on another device shows as it now is.
+ if(!live||area!=='results'||!current||saving||panel.open)return
+ let id=current
+ hooks.store.refresh(db,{runs:[id]}).then(()=>{if(!live||area!=='results'||current!==id||saving||panel.open)return;settleView();paint()}).catch(()=>{})
+}
 window.addEventListener('pageshow',e=>{if(e.persisted)tick()})
 if(hooks.auth)hooks.auth.ended=()=>{
  if(!live)return

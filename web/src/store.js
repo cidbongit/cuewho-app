@@ -125,7 +125,8 @@ export function createServiceStore(api) {
       }
       for (const id of result.runs ?? []) {
         let row
-        try { row = toMirror('run', await api.request('GET', '/requests/' + id)) } catch (e) { if (e.code === 'E14') continue; throw e }
+        try { row = toMirror('run', await api.request('GET', '/requests/' + id)) }
+        catch (e) { if (e.code !== 'E14') throw e; db.runs = db.runs.filter(x => x.id !== id); continue } // deleted on another device
         const have = db.runs.find(x => x.id === id)
         if (have) settle(have, row, ['undo']); else db.runs.unshift(row)
       }

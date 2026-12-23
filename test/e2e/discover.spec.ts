@@ -256,3 +256,30 @@ test('the two review questions sit quietly under the shortlist: plain text, smal
   await lines.nth(0).getByRole('button', { name: 'Yes' }).click()
   await expect(lines.nth(0).locator('.chip.selected')).toHaveText('Yes'); await expect(review).not.toContainText('You chose')
 })
+
+// Release 1C, from the 1B review.
+test('a shortlist left open is read again when the member comes back to the tab: out of date shows without a reload', async ({ page, request }) => {
+  await open(page, A); await ask(page, QUESTION); await expect(main(page)).not.toContainText('Evidence changed')
+  // on another device, a detail the shortlist used is corrected
+  const auth = { authorization: `Bearer test:${A}:s2` }
+  const facts = (await (await request.get('/api/v1/facts?limit=500', { headers: auth })).json()).data.items
+  const used = facts.find((f: any) => /charging/i.test(f.body))
+  const r = await request.patch('/api/v1/facts/' + used.id, { headers: { ...auth, 'if-match': `"${used.version}"`, 'idempotency-key': crypto.randomUUID(), 'content-type': 'application/json' }, data: { body: used.body + ' Updated.' } })
+  expect(r.status()).toBe(200)
+  await expect(main(page)).not.toContainText('Evidence changed') // nothing has told this tab yet
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(main(page)).toContainText('Evidence changed'); await expect(main(page).getByRole('button', { name: 'Review and rerun' })).toBeVisible()
+})
+test('a shortlist deleted on another device is gone when the member comes back to the tab', async ({ page, request }) => {
+  await open(page, A); await ask(page, QUESTION)
+  const auth = { authorization: `Bearer test:${A}:s2` }
+  const id = (await (await request.get('/api/v1/requests?limit=500', { headers: auth })).json()).data.items[0].id
+  expect((await request.post('/api/v1/erase', { headers: { ...auth, 'idempotency-key': crypto.randomUUID(), 'content-type': 'application/json' }, data: { kind: 'request', id } })).status()).toBe(200)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.locator('#brief')).toBeVisible(); await expect(main(page).locator('.history')).toHaveCount(0)
+})
+test('a project name takes at most 100 characters, the same as the service', async ({ page }) => {
+  await open(page, A); await tab(page, 'Projects'); await main(page).locator('.project').first().click()
+  await panel(page).getByRole('button', { name: 'Edit' }).click()
+  await expect(panel(page).locator('input[name=name]')).toHaveAttribute('maxlength', '100')
+})
