@@ -227,3 +227,8 @@ html:has(#personalLayer){scroll-padding-top:calc(var(--headH) + 10px)}
 .review .row{gap:6px;flex:none}
 .review .chip{min-height:32px;padding:.28rem .85rem;font-size:.84rem;color:var(--mute);background:transparent}
 .review .chip.selected{color:var(--indigo);background:var(--lav)}
+/* Release 1B patch: the page shown on a reload, and the line of a note that matched a search */
+.opening{margin:26px 0 6px;color:var(--mute);font-size:1rem}
+.notehit{align-items:flex-start;color:var(--mute)}
+.notehit span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+

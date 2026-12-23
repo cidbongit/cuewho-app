@@ -533,7 +533,7 @@ function resetLayer(fn){closeAll();fn()}
 function refreshPage(msg,all=false){paint();if(stack.length){if(all)closeAll();else pop()}if(msg)toast(msg)}
 function rerender(msg){paint();if(stack.length)draw();if(msg)toast(msg)}
 function nav(next,id='',opts={}){if(next==='discover'&&!opts.keep&&area==='discover'&&!modified()){draftBrief=original=which=editing=''}
- let go=()=>{closeAll();area=next;current=id;filter=opts;viewMode='cards';if(next!=='discover'||!opts.keep){draftBrief='';which='';editing=''}focusItem=opts.focus||'';paint();window.scrollTo(0,0);$('#main')?.focus({preventScroll:true})}
+ let go=()=>{closeAll();area=next;current=id;filter=opts;viewMode='cards';if(next!=='discover'||!opts.keep){draftBrief='';which='';editing=''}focusItem=opts.focus||'';remember();paint();window.scrollTo(0,0);$('#main')?.focus({preventScroll:true})}
  if(area==='discover'&&modified()&&next!=='results'&&!opts.keep)ask('Leave this brief?','Your changes have not been submitted.','Discard brief',()=>{draftBrief='';which='';editing='';go()},true,'Keep editing');else go()
 }
 let original=''
@@ -558,6 +558,7 @@ function askTeam(){
 function paint(){
  document.documentElement.classList.toggle('large',!!db?.user?.large)
  document.documentElement.classList.toggle('still',!!db?.user?.still)
+ if(area==='opening'){platformAccount();app.innerHTML=openingPage();return}
  if(area==='gate'){platformAccount();app.innerHTML=gatePage();return}
  let item=area==='results'?'discover':area,navs=[['discover','Discover','Compass'],['network','My network','UsersRound'],['projects','Projects','FolderClosed'],['tasks','Follow-ups','CalendarCheck'],['saved','Saved','Bookmark']]
  let navHtml=navs.map(([id,s,i])=>wrap(ic(i)+`<span>${s}</span>`+(id==='tasks'&&due().length?`<b>${due().length}</b>`:''),()=>nav(id),'navitem '+(id===item?'active':''),id===item?'aria-current="page"':'')).join('')
@@ -568,7 +569,7 @@ function paint(){
  document.title=navTitle+' · CueWho Personal'
  app.innerHTML=`<header><div class="limit bar"><nav>${navHtml}</nav><div class="end"></div></div></header>
  <main class="limit" id="main" tabindex="-1"><div class="tools"><div class="row">${tag(practice?'Practice mode':live?'Signed in':'Test account','lav',practice?'FlaskConical':'LockKeyhole')}<span class="meta">${practice?'Fictional contacts · Resets on refresh':live?'Private to you · Kept by CueWho':'Temporary storage only'}</span></div><div class="row">${live?'':linkBtn('Review guide',guide,'BookOpen')}${practice?btn('Reset',resetSample,'RotateCcw','link subtle reset'):''}${btn(practice?'Try sign-in':'Settings',practice?()=>enterGate():()=>nav('settings'),practice?'LogIn':'Settings','link subtle sign')}</div></div>${offset?hint('Demo clock · '+fmt(day(),true)+' · '+offset+' days ahead. Use Review guide to change time.','','Clock'):''}${main}</main>
- <footer class="limit">${linkBtn('Privacy & help',notice,'ShieldCheck')}<span>${live?'You already know who to call.':'Remember who matters. Follow through. · Fictional data only'}</span>${linkBtn('Settings',()=>nav('settings'),'Settings')}</footer>`
+ <footer class="limit">${linkBtn('Privacy & help',notice,'ShieldCheck')}<span>${live?'You already know who to call.':'Remember who matters. Follow through. · Fictional data only'}</span></footer>`
  if(area==='discover')bindBrief()
  if(area==='network')bindNetwork()
  if(area==='tasks')bindTasks()
@@ -1079,14 +1080,20 @@ function introduction(r,k){
 
 function networkPage(){
  visit('S06')
- return routePage('My network',db.people.length+(db.people.length===1?' person':' people')+' · Find someone by a detail you remember.',row(cta('Add person',()=>personEdit(),'UserPlus')))+`<div class="filters peoplefilters">${input('q','Search your network',filter.q,'placeholder="Name, role, city, meeting or skill"')}${select('state','Status',['All','Active','Archived','Do not contact'],filter.state)}${select('topic','Topic',[['','All topics'],...unique(db.facts.filter(f=>f.match&&!f.disputed&&f.kind!=='Private note').flatMap(f=>f.tags)).sort()],filter.topic)}</div><div id="count" class="meta spaced"></div><div class="grid contacts" id="network"></div>`
+ return routePage('My network',db.people.length+(db.people.length===1?' person':' people')+' · Find someone by a detail you remember.',row(cta('Add person',()=>personEdit(),'UserPlus')))+`<div class="filters peoplefilters">${input('q','Search your network',filter.q,'placeholder="Name, role, city, meeting, skill or a word from a note"')}${select('state','Status',['All','Active','Archived','Do not contact'],filter.state)}${select('topic','Topic',[['','All topics'],...unique(db.facts.filter(f=>f.match&&!f.disputed&&f.kind!=='Private note').flatMap(f=>f.tags)).sort()],filter.topic)}</div><div id="count" class="meta spaced"></div><div class="grid contacts" id="network"></div>`
 }
 function bindNetwork(){
  function update(){let v=vals(app),q=norm(v.q);filter=v
+ // A person is found by their own details or topics, or failing that by the wording of a note or detail the member wrote
+ // about them (private notes included: this is the member's own list). The matching line is shown under the person.
+ let noteOf=new Map()
  let found=db.people.filter(p=>{let ts=db.facts.filter(f=>f.pid===p.id&&f.match&&!f.disputed&&f.kind!=='Private note').flatMap(f=>f.tags)
- return (!v.topic||ts.includes(v.topic))&&(v.state==='All'||v.state===p.state)&&norm([p.name,p.city,p.role,p.org,p.place,p.address,p.website,p.phone,p.email,meetingTerms(p),...ts].join(' ')).includes(q)})
+ if(!((!v.topic||ts.includes(v.topic))&&(v.state==='All'||v.state===p.state)))return false
+ if(norm([p.name,p.city,p.role,p.org,p.place,p.address,p.website,p.phone,p.email,meetingTerms(p),...ts].join(' ')).includes(q))return true
+ let hit=q&&db.facts.find(f=>f.pid===p.id&&norm(f.body).includes(q));if(hit)noteOf.set(p.id,hit)
+ return !!hit})
  $('#count').textContent=found.length+' matching '+(found.length===1?'person':'people')
- $('#network').innerHTML=found.map(p=>wrap(avatar(p,'big')+title(p.name,[p.role,p.city].filter(Boolean).join(' · ')||p.place||'View contact')+(!active(p)?tag(p.state,'warm'):ic('ChevronRight'))+`<div class="footline">${ic('MapPin',15)}${esc(placeFor(p)||'No meeting recorded')}</div>`,()=>profile(p.id),'person paper')).join('')||viewEmpty('No people found','Try another name or add someone.',btn('Add person',()=>personEdit(),'Plus'),'UsersRound')
+ $('#network').innerHTML=found.map(p=>wrap(avatar(p,'big')+title(p.name,[p.role,p.city].filter(Boolean).join(' · ')||p.place||'View contact')+(!active(p)?tag(p.state,'warm'):ic('ChevronRight'))+`<div class="footline">${ic('MapPin',15)}${esc(placeFor(p)||'No meeting recorded')}</div>`+(noteOf.has(p.id)?`<div class="footline notehit">${ic('FileText',15)}<span>${esc(noteOf.get(p.id).kind==='Private note'?'Note':noteOf.get(p.id).kind)} · ${esc(noteOf.get(p.id).body)}</span></div>`:''),()=>profile(p.id),'person paper')).join('')||viewEmpty('No people found','Try another name or add someone.',btn('Add person',()=>personEdit(),'Plus'),'UsersRound')
  }
  val('q',app).oninput=update;val('state',app).onchange=val('topic',app).onchange=update;update()
 }
@@ -1243,8 +1250,12 @@ function taskDetail(id){
  (ev.length?'':para('Last real exchange · '+ago(last(t.pid)),'meta'))+linkBtn('Delete commitment',()=>erase('task',id),'Trash2')
  })
 }
-function nextFields(){return `<div class="next">${input('next','New linked action (optional)','','maxlength="500" placeholder="Send the price list"')}${grid(select('act','Action type',taskNames),dateInput('nextDate','New due date'))}${linkBtn('Add a thank-you',()=>{val('next').value='Send a thank-you';val('act').value='Thank'},'HeartHandshake')}</div>`}
-function addNext(v,pid,t,rid){if(v.next)addTask(pid,v.next,{type:v.act,parent:t?.id||'',project:t?.project||run(rid)?.cfg.project||'',due:v.nextDate,rid:rid||'',tags:t?.tags||[]})}
+function nextFields(){return `<div class="next">${input('next','New linked action (optional)','','maxlength="500" placeholder="Send the price list"')}${grid(select('act','Action type',taskNames),dateInput('nextDate','New due date'))}${check('thanks','Also add a thank-you follow-up')}</div>`}
+function addNext(v,pid,t,rid){
+ let link={parent:t?.id||'',project:t?.project||run(rid)?.cfg.project||'',rid:rid||''}
+ if(v.next)addTask(pid,v.next,{...link,type:v.act,due:v.nextDate,tags:t?.tags||[]})
+ if(v.thanks)addTask(pid,'Send a thank-you',{...link,type:'Thank'}) // beside the next action, never instead of it
+}
 function transition(t,action){
  let when=['Snooze','Reschedule'].includes(action),sn=action==='Snooze',version=t.v
  modal('S26',action+' commitment',()=>para(t.summary,'quote')+(when?(sn?hint('Only the reminder moves. Your original due date stays the same.')+row(btn('Tomorrow',()=>val('when').value=day(1)),btn('Seven days',()=>val('when').value=day(7))):'')+dateInput('when',sn?'Show reminder on':'New due date',day(1),sn?'required min="'+day(1)+'" max="'+day(60)+'"':'required'):textArea('reason',action==='Done'?'What happened?':'Reason',action==='Done'&&t.pid==='buyer'?'Samples delivered':'','required maxlength="500"')+(action==='Done'||action==='Skip'?nextFields():''))+actionsRow(btn('Cancel',back),cta('Confirm '+action.toLowerCase(),()=>{
@@ -1263,7 +1274,7 @@ function outcome(pid,id='',rid='',kind='Spoke'){
  if(v.ref&&by(prev,v.ref)?.date>v.date)return problem('Select an earlier reference or choose No reference.')
  record(pid,v.kind,v.note,{date:v.date,task:id,rid,ref:v.ref})
  if(v.done&&t){t.status='Done';t.outcome=v.note;t.snooze='';t.v++;record(pid,'Done',v.note,{task:t.id,rid})}
- addNext(v,pid,t,rid);commit('Outcome recorded');refreshPage('Outcome recorded'+(v.next?' · New task linked':''))
+ addNext(v,pid,t,rid);commit('Outcome recorded');refreshPage('Outcome recorded'+(v.next||v.thanks?' · New task linked':''))
  },'Check')),baseActions())
 }
 
@@ -1295,11 +1306,31 @@ function switchPractice(next){
 }
 function lock(msg=''){
  say('');$('#toast').textContent='';$('#toast').classList.remove('show')
- closeAll();tabKey(null);account=null;session=null;practice=false;live=false;liveId='';db=empty({name:''});freshScope();expiredReason=msg;area='gate';paint();window.scrollTo(0,0)
+ closeAll();tabKey(null);account=null;session=null;practice=false;live=false;liveId='';db=empty({name:''});freshScope();expiredReason=msg;area='gate';forgetPage();paint();window.scrollTo(0,0)
 }
 function enterGate(){
  if(!practice)return security()
  ask('Leave practice?','Practice changes are cleared. You will go to the sign-in page.','Go to sign-in',()=>lock(''))
+}
+function openingPage(){
+ // Shown on a reload while the kept sign-in is checked and the member's records load. Never the sign-in page.
+ document.title='CueWho'
+ return `<main id="main" tabindex="-1" class="entry"><div class="entryCard"><img class="edition" alt="CueWho Personal" src="${art.logo}"><p class="opening" role="status">Opening your notebook…</p></div></main>`
+}
+// The page the member is on is kept in the address (#network, #results/<id>), so a reload returns to it. Only a page
+// name and a shortlist id ever go there: no names, questions or notes.
+const PAGES=['network','projects','tasks','saved','settings']
+function remember(){
+ if(!live)return
+ let hash=area==='results'&&current?'#results/'+current:PAGES.includes(area)?'#'+area:''
+ if(location.hash!==hash)history.replaceState(null,'',location.pathname+location.search+hash)
+}
+function forgetPage(){if(location.hash)history.replaceState(null,'',location.pathname+location.search)}
+function recall(){
+ let [page,id]=location.hash.slice(1).split('/')
+ if(PAGES.includes(page)&&!id)return [page,'']
+ if(page==='results'&&run(id))return ['results',id]
+ return ['discover','']
 }
 function gatePage(){
  document.title="CueWho · You already know who to call."
@@ -2214,9 +2245,10 @@ function restoreInto(b){
 }
 async function enterLive(){
  closeAll();freshScope();practice=false;session=null;live=true;db=empty({name:''});expiredReason=''
- try{await hooks.store.loadAll(db)}catch(e){if(e?.code!=='E13')lock(e?.message||'Could not load your records. Try again.');return}
+ let reload=area==='opening'
+ try{await hooks.store.loadAll(db)}catch(e){if(e?.code!=='E13')lock(e?.message||'Could not load your records. Try again.');else if(reload)lock('Sign in to continue.');return}
  liveId=db.user.id||'';lastActivity=Date.now();expiryWarning=false
- area='discover';paint();window.scrollTo(0,0)
+ ;[area,current]=reload?recall():['discover',''];remember();paint();window.scrollTo(0,0)
 }
 document.addEventListener('click',e=>{let b=e.target.closest('[data-go]');if(b&&!b.disabled){e.preventDefault();dispatch(b.dataset.go,b)}})
 document.addEventListener('change',e=>{if(e.target.dataset.change)dispatch(e.target.dataset.change,e.target)})
@@ -2225,13 +2257,13 @@ panel.addEventListener('cancel',e=>{e.preventDefault();back()})
 panel.addEventListener('click',e=>{if(e.target!==panel)return;let r=panel.getBoundingClientRect();if(e.target===panel&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))leave(closeAll)})
 window.addEventListener('storage',e=>{if(e.key===key&&session)verifySession()})
 function reminders(){
- if(!db||area==='gate'||!db.user.remind)return
+ if(!db||area==='gate'||area==='opening'||!db.user.remind)return
  let a=due().filter(t=>active(person(t.pid))&&t.snooze<=day()&&db.notifications[t.id]!==day())
  if(a.length){a.forEach(t=>db.notifications[t.id]=day());if(!practice)commit('Due prompt shown');toast(a.length+' commitment'+(a.length===1?'':'s')+' due · Open Follow-ups')}
 }
 let previousDay=''
 function tick(){
- if(area==='gate')return
+ if(area==='gate'||area==='opening')return
  if(live){
   // Signed in: thirty minutes without a tap or a key signs this device out. The service's own session rules still apply.
   let idle=Date.now()-lastActivity
@@ -2259,11 +2291,12 @@ function init(){
  paint();previousDay=day()
 }
 init();setInterval(()=>{if(app.isConnected)tick()},15000)
-return {home(){if(verifySession()&&area!=='gate')nav('discover')},guide(){if(verifySession()&&area!=='gate')guide();else toast('Open practice or a test account to see the guide.')},resume(){tick();paint()},take(kind){
+return {home(){if(verifySession()&&area!=='gate'&&area!=='opening')nav('discover')},guide(){if(verifySession()&&area!=='gate'&&area!=='opening')guide();else toast('Open practice or a test account to see the guide.')},resume(){tick();paint()},take(kind){
  if(!verifySession())return
- if(area==='gate')return toast('Open practice or a test account to capture a card.')
+ if(area==='gate'||area==='opening')return toast('Open practice or a test account to capture a card.')
  capture()
-},closeAll,open:()=>panel.open,enterLive,enter,lock}
+},closeAll,open:()=>panel.open,enterLive,enter,lock,
+ opening(){area='opening';paint()},gate(){if(area==='opening'){area='gate';paint()}}}
 
 
 }

@@ -67,7 +67,8 @@ test('a question is confirmed, answered by the service, changed, prepared, draft
   await main(page).locator('.rate').nth(1).getByRole('button', { name: 'No' }).click()
   // Reload: everything is still there, from the service
   await page.reload(); await expect(page.locator('#app nav')).toBeVisible()
-  await expect(main(page)).toContainText('Recent call plans')
+  await expect(main(page).locator('h1')).toHaveText('First Three Calls') // a reload returns to the page the member was on
+  await tab(page, 'Discover'); await expect(main(page)).toContainText('Recent call plans')
   await main(page).locator('.history').first().click()
   await expect(main(page).locator('h1')).toHaveText('First Three Calls')
   expect(await names(page)).toEqual(['Hadiza Lawal', 'Chidi Okeke', 'Ifeoma Eze'])
@@ -124,7 +125,7 @@ test('the unaided list is optional, private to the question, and marks who was n
   await expect(main(page).locator('h1')).toHaveText('First Three Calls')
   await expect(calls(page).nth(1)).not.toContainText('Not on your list')
   await expect(calls(page).nth(0)).toContainText('Not on your list')
-  await page.reload(); await expect(page.locator('#app nav')).toBeVisible(); await main(page).locator('.history').first().click()
+  await page.reload(); await expect(page.locator('#app nav')).toBeVisible(); await tab(page, 'Discover'); await main(page).locator('.history').first().click()
   await expect(calls(page).nth(0)).toContainText('Not on your list'); await expect(calls(page).nth(1)).not.toContainText('Not on your list')
 })
 
@@ -149,7 +150,7 @@ test('when evidence behind a shortlist is edited it reads as out of date and off
   await panel(page).getByRole('button', { name: 'Save detail' }).click()
   await expect(page.locator('#dialogTitle')).not.toHaveText('Edit detail')
   await page.reload(); await expect(page.locator('#app nav')).toBeVisible()
-  await main(page).locator('.history').first().click()
+  await tab(page, 'Discover'); await main(page).locator('.history').first().click()
   await expect(main(page)).toContainText('Evidence changed'); await expect(main(page).getByRole('button', { name: 'Review and rerun' })).toBeVisible()
 })
 
@@ -175,7 +176,7 @@ test('an introduction card drafts a message to the person who can introduce, wit
   await expect(page.locator('#dialogTitle')).toHaveText('Draft message')
   await expect(panel(page).locator('textarea[name=body]')).toHaveValue(/^Hi Kemi,/)
   await panel(page).getByRole('button', { name: 'Save draft' }).click(); await expect(page.locator('#toast')).toContainText('Draft saved')
-  await shut(page); await page.reload(); await expect(page.locator('#app nav')).toBeVisible(); await main(page).locator('.history').first().click()
+  await shut(page); await page.reload(); await expect(page.locator('#app nav')).toBeVisible(); await tab(page, 'Discover'); await main(page).locator('.history').first().click()
   await calls(page).first().getByRole('button', { name: 'Review introduction' }).click(); await panel(page).getByRole('button', { name: 'WhatsApp' }).click()
   await expect(panel(page).locator('textarea[name=body]')).toHaveValue(/^Hi Kemi,/)
   await expect(panel(page).getByRole('button', { name: 'Reload saved' })).toBeVisible()
@@ -210,7 +211,7 @@ test('marking a call prepared and rating it are kept', async ({ page }) => {
   await calls(page).nth(0).getByRole('button', { name: 'View call brief' }).click()
   await panel(page).getByRole('button', { name: 'Mark prepared' }).click(); await expect(panel(page).getByRole('button', { name: 'Prepared' })).toBeVisible()
   await panel(page).getByRole('button', { name: 'Rate call' }).click(); await panel(page).getByRole('button', { name: 'Not sure' }).click()
-  await shut(page); await page.reload(); await expect(page.locator('#app nav')).toBeVisible(); await main(page).locator('.history').first().click()
+  await shut(page); await page.reload(); await expect(page.locator('#app nav')).toBeVisible(); await tab(page, 'Discover'); await main(page).locator('.history').first().click()
   await expect(calls(page).nth(0)).toContainText('Prepared')
   await calls(page).nth(0).getByRole('button', { name: /Rate or dismiss/ }).click(); await expect(panel(page).locator('.chip.selected')).toHaveText('Not sure')
 })

@@ -37,7 +37,9 @@ if (__DEV__) {
 }
 const store = createServiceStore(createApi(__API_BASE__, auth))
 const api = personal(scoped, platformAccount, { stage: { BUILD, SIGNED_IN }, store, auth })
-auth.signedIn().then(yes => { if (yes) api.enter() })
+// A reload: show a neutral page while the kept sign-in is checked, then the member's own page or the sign-in page.
+api.opening()
+auth.signedIn().then(yes => yes ? api.enter() : api.gate(), () => api.gate())
 document.getElementById('platBrand').onclick = () => api.home()
 document.getElementById('platCapture').onclick = () => api.take('capture')
 document.getElementById('platGuide').onclick = () => api.guide()
