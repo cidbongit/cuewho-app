@@ -20,15 +20,16 @@ const INVITED: Record<string, string> = { 'felix@example.test': '00000000-0000-4
 const CODE = '000000'
 let t: TestDb, deps: Deps, failNext = false
 const revoked = new Set<string>()
+const stale = new Set<string>() // accounts whose sign-in is treated as an hour old, to test the steps that need a fresh code
 async function reset() {
   if (t) await t.close()
-  t = await freshDb(); revoked.clear(); failNext = false
+  t = await freshDb(); revoked.clear(); stale.clear(); failNext = false
   for (const [id, name] of [[A, 'Felix'], [B, 'Christiana']])
     await t.owner.query(`insert into cue.accounts(id,subject_key,display_name,notice_version,accepted_at,status)
       values($1::uuid,$1::text,$2,'founder-test-2026-12',now(),'active')`, [id, name])
   deps = { db: t.db, now: () => new Date(), uuid: () => crypto.randomUUID(), log: () => {}, origins: [ORIGIN],
     // Test tokens look like "test:<uuid>:<session>". Only this server accepts them.
-    verify: async bearer => { const [tag, id, session] = bearer.split(':'); return tag === 'test' && UUID.test(id) && !revoked.has(id + ':' + (session ?? '')) && !revoked.has(id + ':*') ? { subject: id } : null } }
+    verify: async bearer => { const [tag, id, session] = bearer.split(':'); return tag === 'test' && UUID.test(id) && !revoked.has(id + ':' + (session ?? '')) && !revoked.has(id + ':*') ? { subject: id, signedInAt: stale.has(id) ? new Date(Date.now() - 3_600_000).toISOString() : new Date().toISOString() } : null } }
 }
 await reset()
 
@@ -37,6 +38,7 @@ createServer(async (req, res) => {
   try {
     if (url.pathname === '/__reset') { await reset(); return res.writeHead(204).end() }
     if (url.pathname === '/__fail-next') { failNext = true; return res.writeHead(204).end() }
+    if (url.pathname === '/__stale') { const who = url.searchParams.get('who') === 'B' ? B : A; url.searchParams.get('off') ? stale.delete(who) : stale.add(who); return res.writeHead(204).end() }
     // Load demo 1.1's practice network into one founder's account, so the signed-in screens have people to find.
     if (url.pathname === '/__seed') {
       const who = url.searchParams.get('who') === 'B' ? B : A
@@ -52,6 +54,7 @@ createServer(async (req, res) => {
       if (url.pathname === '/__auth/code') return res.writeHead(204).end() // the same answer for every address
       if (url.pathname === '/__auth/verify') {
         if (!id || b.code !== CODE) return res.writeHead(401).end()
+        stale.delete(id) // a fresh code is a fresh sign-in
         res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ token: `test:${id}:${crypto.randomUUID().slice(0, 8)}` }))
       }
       if (url.pathname === '/__auth/refresh') return res.writeHead(live(b.token) ? 204 : 401).end()

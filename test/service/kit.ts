@@ -12,11 +12,14 @@ export type Call = (as: 'A' | 'B' | null | string, method: string, path: string,
 
 export async function kit(opts: { accounts?: boolean; routes?: Route[] } = {}) {
   const t = await freshDb()
-  let now = new Date('2026-12-23T10:00:00Z')
+  const START = new Date('2026-12-23T10:00:00Z'); let now = START
   const logs: LogLine[] = []
   const deps: Deps = {
     db: t.db, now: () => now, uuid: () => crypto.randomUUID(), log: l => logs.push(l), origins: [ORIGIN],
-    verify: async bearer => bearer === 'tok-A' ? { subject: A } : bearer === 'tok-B' ? { subject: B } : null,
+    // tok-A and tok-B signed in this instant; tok-A-at-start when the kit was made; tok-A-old an hour ago; tok-A-unknown has no sign-in time.
+    verify: async bearer => bearer === 'tok-A' ? { subject: A, signedInAt: now.toISOString() } : bearer === 'tok-B' ? { subject: B, signedInAt: now.toISOString() }
+      : bearer === 'tok-A-at-start' ? { subject: A, signedInAt: START.toISOString() } : bearer === 'tok-A-old' ? { subject: A, signedInAt: new Date(now.getTime() - 3_600_000).toISOString() }
+      : bearer === 'tok-A-unknown' ? { subject: A } : null,
   }
   const routes = opts.routes ?? allRoutes
   if (opts.accounts !== false) for (const [id, name] of [[A, 'Founder A'], [B, 'Founder B']])

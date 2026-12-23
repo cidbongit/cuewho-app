@@ -1,11 +1,16 @@
 // Helpers shared by the route modules.
-import type { Sql } from '../types.ts'
-import { changed, field, notFound } from '../errors.ts'
+import type { Ctx, Sql } from '../types.ts'
+import { changed, field, notFound, signIn } from '../errors.ts'
 import { isUuid } from '../http.ts'
 
 export const TS = (col: string) => `to_char(${col} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`
 export const DAY = (col: string) => `to_char(${col}, 'YYYY-MM-DD')`
 
+/** For the steps that hand over or remove everything: the member must have signed in with a fresh code within the last few minutes. */
+export function fresh(ctx: Ctx, minutes = 10): void {
+  const age = ctx.signedInAt ? ctx.now.getTime() - ctx.signedInAt.getTime() : Infinity
+  if (!(age >= -60_000 && age <= minutes * 60_000)) throw signIn()
+}
 /** An id from the path or body. Anything that is not a UUID is simply "not found". */
 export function id(v: unknown): string {
   if (!isUuid(v)) throw notFound()

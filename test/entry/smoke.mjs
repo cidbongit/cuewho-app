@@ -23,7 +23,7 @@ owner=postgres({host:'127.0.0.1',port:PG,user:'postgres',password:ownerPw,databa
 let wrongPw=false; try{ const x=postgres({host:'127.0.0.1',port:PG,user:'cue_service',password:'wrong',database:'postgres',max:1}); await x`select 1`; await x.end() }catch{ wrongPw=true }
 let seenKey=''
 const auth=createServer((req,res)=>{ seenKey=req.headers.apikey??''; const t=(req.headers.authorization??'').replace('Bearer ','')
-  const id=req.url==='/auth/v1/user'&&{'tok-A':A,'tok-B':B}[t]; res.writeHead(id?200:401,{'content-type':'application/json'}); res.end(JSON.stringify(id?{id}:{msg:'no'})) }).listen(AUTH,'127.0.0.1')
+  const id=req.url==='/auth/v1/user'&&{'tok-A':A,'tok-B':B}[t]; res.writeHead(id?200:401,{'content-type':'application/json'}); res.end(JSON.stringify(id?{id,last_sign_in_at:new Date().toISOString()}:{msg:'no'})) }).listen(AUTH,'127.0.0.1')
 const ownerUrl=`postgresql://postgres:${ownerPw}@127.0.0.1:${PG}/postgres`
 const start=(extra,port)=>{ const p=spawn(DENO,['run','--allow-net','--allow-env','--no-prompt',join(REPO,ENTRY)],
   {env:{...process.env,DENO_CERT:process.env.HOME+'/.ccr/ca-bundle.crt',DENO_SERVE_ADDRESS:`tcp:127.0.0.1:${port}`,NO_PROXY:'127.0.0.1,localhost',no_proxy:'127.0.0.1,localhost',SUPABASE_DB_URL:ownerUrl,SUPABASE_URL:`http://127.0.0.1:${AUTH}`,SUPABASE_PUBLISHABLE_KEYS:'{"default":"sb_publishable_test"}',...extra},stdio:['ignore','pipe','pipe']})

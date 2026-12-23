@@ -46,7 +46,7 @@ const deps: Omit<Deps, 'db'> = {
       const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { authorization: `Bearer ${bearer}`, apikey: API_KEY } })
       if (!res.ok) return null
       const user = await res.json()
-      return typeof user?.id === 'string' ? { subject: user.id } : null
+      return typeof user?.id === 'string' ? { subject: user.id, signedInAt: typeof user.last_sign_in_at === 'string' ? user.last_sign_in_at : null } : null
     } catch { return null }
   },
   now: () => new Date(),

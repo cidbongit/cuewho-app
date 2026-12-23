@@ -90,7 +90,8 @@ export async function handle(req: Request, deps: Deps, routes: Route[]): Promise
       const acct = await sql.query<{ status: string; epoch: number }>(
         'select status, privacy_epoch::int as epoch from accounts where id = $1::uuid', [who.subject])
       if (!route.open && acct[0]?.status !== 'active') throw noAccess()
-      const ctx: Ctx = { sql, accountId: who.subject, now, today: lagosDay(now), uuid: deps.uuid }
+      const at = who.signedInAt ? new Date(who.signedInAt) : null
+      const ctx: Ctx = { sql, accountId: who.subject, now, today: lagosDay(now), uuid: deps.uuid, signedInAt: at && !Number.isNaN(at.getTime()) ? at : null }
       if (!write) return await route.run(ctx, params, null, null)
 
       const keyDigest = await sha256(key), payloadDigest = await sha256(route.method + ' ' + path + ' ' + (version ?? '') + ' ' + canonical(body))
@@ -105,6 +106,7 @@ export async function handle(req: Request, deps: Deps, routes: Route[]): Promise
       if (recent[0].n >= WRITES_PER_MINUTE) throw new ApiError(429, 'E17', 'Too many saves in a short time. Wait a minute and try again.', true)
 
       const result = await route.run(ctx, params, body, version)
+      if (route.bare) return result
       const epoch = acct[0]?.epoch ?? 1
       await sql.query(
         `insert into operations(id, owner_id, command, key_digest, payload_digest, epoch, state, expires_at, result, created_at, updated_at)
