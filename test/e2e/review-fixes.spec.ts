@@ -43,7 +43,8 @@ test('signed-in screens carry no demo wording, simulated controls or held-back f
   await expect(page.locator('#personalLayer').getByText(demo)).toHaveCount(0)
   await tab(page, 'My network'); await expect(page.locator('#personalLayer').getByText(demo)).toHaveCount(0)
   await page.locator('#main').getByRole('button', { name: 'Add person' }).first().click()
-  await expect(panel(page).locator('input[name=website]')).toHaveCount(0); await expect(panel(page).locator('input[name=address]')).toHaveCount(0)
+  // the website and work address were held back until release 2A; the service keeps them now
+  await expect(panel(page).locator('input[name=website]')).toHaveCount(1); await expect(panel(page).locator('input[name=address]')).toHaveCount(1)
   await expect(panel(page).getByText(demo)).toHaveCount(0)
   await panel(page).locator('input[name=name]').fill('Tunde Bakare'); await panel(page).locator('input[name=basis]').check(); await panel(page).getByRole('button', { name: 'Save person' }).click()
   await expect(panel(page).getByRole('button', { name: 'Add detail' })).toBeVisible()
