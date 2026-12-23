@@ -6,7 +6,7 @@ import { normaliseName } from '../rules/duplicates.ts'
 import { TS, edit, id, list, sent, type Sets } from './util.ts'
 
 export const PROJECT_LIMITS = { title: 100, purpose: 500 }
-const PROJECT = `id, version::int as version, title, coalesce(purpose, '') as purpose, archived_at is not null as archived, ${TS('created_at')} as "createdAt"`
+export const PROJECT = `id, version::int as version, title, coalesce(purpose, '') as purpose, archived_at is not null as archived, ${TS('created_at')} as "createdAt"`
 
 async function freeTitle(ctx: Ctx, title: string, except = '00000000-0000-0000-0000-000000000000') {
   const rows = await ctx.sql.query<{ title: string }>('select title from projects where id <> $1::uuid', [except])

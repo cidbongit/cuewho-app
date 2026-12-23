@@ -68,7 +68,7 @@ function readQuestion(core: Core, b: Record<string, unknown>, known: Set<string>
   return { cfg, helpType, rankMode, filters }
 }
 
-const REQUEST = `id, version::int as version, family_id as "familyId", revision::int as revision, project_id as "projectId", brief, help_type as "helpType",
+export const REQUEST = `id, version::int as version, family_id as "familyId", revision::int as revision, project_id as "projectId", brief, help_type as "helpType",
   rank_mode as "rankMode", coalesce(priority - 1, -1)::int as priority, rule_version as "ruleVersion", status, filters, ${TS('created_at')} as "createdAt"`
 
 /** The current version of each of the member's people and routes. A card records the ones it was built on. */
