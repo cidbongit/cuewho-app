@@ -53,7 +53,7 @@ const CASES: Record<string, { plain?: () => Probe; probes?: (ids: Ids) => Probe[
   'requests.create': { probes: i => { const base = bodyFor(b.core, 'I need a mentor for a first-time builder.'); return [
     { body: { ...base, projectId: i.project } }, { body: { ...base, familyId: i.request } },
     { body: { ...base, filters: { ...base.filters, focus: i.person } } }, { body: { ...base, unaided: [i.person] } }] } },
-  'requests.edit': { probes: i => [1, 2, 3].map(version => ({ path: '/requests/' + i.request, version, body: { review: { useful: true } } }))
+  'requests.edit': { probes: i => ([1, 2, 3].map(version => ({ path: '/requests/' + i.request, version, body: { review: { useful: true } } })) as Probe[])
     .concat(['order', 'omit'].map(key => ({ path: '/requests/' + own.request, version: -1, body: { [key]: [i.person] } })))
     .concat(['saved', 'prepared', 'ratings', 'drafts'].map(key => ({ path: '/requests/' + own.request, version: -1, body: { [key]: { [i.person]: key === 'drafts' ? { whatsapp: { body: 'hi' } } : key === 'ratings' ? 'relevant' : true } } }))) },
   'export.read': { probes: i => [{ path: '/export/' + i.ticket }] },
