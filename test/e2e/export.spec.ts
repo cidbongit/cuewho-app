@@ -25,14 +25,19 @@ test('"Everything" downloads one file with every kind of record this member has,
   await expect(page.locator('#toast')).toContainText('Downloaded')
 })
 
-test('"People and notes" downloads a spreadsheet file: a header and a row for every person and note', async ({ page }) => {
+test('"People and notes" downloads a real Excel workbook: the header and a row for every person and note', async ({ page }) => {
   await open(page); await settings(page)
-  const file = await take(page, 'Export people and notes')
-  expect(file.name).toBe(`cuewho-people-and-notes-${today()}.csv`)
-  const lines = file.text.replace(/^\ufeff/, '').trim().split('\r\n')
-  expect(lines[0]).toBe('"Name","Organisation","Role","City","Where you met","Email","Phone","Status","Note type","Note","Note date","Tags","Used for matching"')
-  expect(lines.filter(l => l.startsWith('"Tunde Afolayan",')).length).toBe(2) // his two notes
-  expect(lines.length).toBeGreaterThanOrEqual(1 + 16)
+  const [d] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('button', { name: 'Export people and notes' }).click()])
+  expect(d.suggestedFilename()).toBe(`cuewho-people-and-notes-${today()}.xlsx`)
+  const bytes = readFileSync(await d.path())
+  expect([...bytes.subarray(0, 4)]).toEqual([0x50, 0x4b, 3, 4])              // a zip, which is what a workbook is
+  expect(bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))).toBe(false)
+  const text = bytes.toString('utf8')                                          // its parts are stored uncompressed, so they can be read here
+  expect(text).toContain('<sheet name="People and notes" sheetId="1" r:id="rId1"/>')
+  expect(text).toContain('<c r="A1" s="1" t="inlineStr"><is><t xml:space="preserve">Name</t></is></c>') // the first header cell is the word Name
+  expect(text.split('<t xml:space="preserve">Tunde Afolayan</t>').length - 1).toBe(2) // his two notes
+  expect((text.match(/<row r="/g) ?? []).length).toBeGreaterThanOrEqual(1 + 16)
+  await expect(page.locator('#toast')).toContainText('.xlsx')
 })
 
 test('the page keeps no copy of an export: nothing in browser storage, and the download address stops working', async ({ page }) => {
