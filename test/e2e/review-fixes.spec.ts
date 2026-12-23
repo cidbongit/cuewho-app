@@ -53,6 +53,7 @@ test('signed-in screens carry no demo wording, simulated controls or held-back f
   await page.locator('#platUser').click(); await expect(panel(page).getByText(/Try practice|Privacy centre|Review guide/)).toHaveCount(0)
   await panel(page).getByText('Privacy notice').click()
   await expect(panel(page)).toContainText('London'); await expect(panel(page)).toContainText('Only you can see')
+  await expect(panel(page)).not.toContainText('Felix') // the notice names no individual
   await expect(panel(page).getByText(/in this browser|card|voice|prototype/i)).toHaveCount(0)
   await page.keyboard.press('Escape'); await panel(page).getByText('Profile and preferences').click()
   await expect(page.locator('#main').getByText(/Delete account|Clear data|Export|Privacy centre|Try practice|Reset practice/)).toHaveCount(0)
@@ -87,4 +88,17 @@ test('a phone number with a country code, typed in the person form, is saved', a
   await expect(panel(page).getByRole('button', { name: 'Add detail' })).toBeVisible()
   const got = await (await request.get('/api/v1/people', { headers: { authorization: `Bearer test:${A}:s1` } })).json()
   expect(got.data.items.map((p: any) => p.phoneE164)).toEqual(['+2348030000000'])
+})
+
+test('thirty minutes without activity signs this device out; activity keeps it in', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/'); await page.getByRole('button', { name: 'Sign in' }).click(); await codeSignIn(page, FELIX, 'Felix')
+  await page.clock.fastForward('20:00'); await tab(page, 'My network')      // activity at 20 minutes
+  await page.clock.fastForward('20:00'); await expect(page.locator('#app nav')).toBeVisible() // 40 minutes in, 20 since activity
+  await page.clock.fastForward('08:30'); await expect(page.locator('#toast')).toContainText('Two minutes')
+  await page.clock.fastForward('02:00')
+  await expect(page.getByRole('button', { name: 'Practice with invented people' })).toBeVisible()
+  await expect(page.locator('#main')).toContainText('30 minutes without activity')
+  expect(await page.evaluate(() => localStorage.getItem('sb-dev-auth-token'))).toBeNull()
+  await page.reload(); await expect(page.getByRole('button', { name: 'Practice with invented people' })).toBeVisible() // stays signed out
 })

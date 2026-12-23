@@ -1385,7 +1385,7 @@ function settingsPage(){
  return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut')):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
 }
 function notice(){
- if(live)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice founder-test-2026-12',para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. Whoever administers that database could technically reach it; in this test that is Felix Alaita.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct any record, and archive or block a person. Deleting single records and your whole account arrives in a later release. Until then, ask Felix and the records will be removed from the database for you.'))+actionsRow(btn('Done',pop)))
+ if(live)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice founder-test-2026-12',para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct any record, and archive or block a person. Deleting single records and your whole account arrives in a later release. Until then, ask the CueWho team and the records will be removed from the database for you.'))+actionsRow(btn('Done',pop)))
  modal('S28','Privacy and support',()=>block('Private prototype · Notice 1.1',para('Use invented details only. Practice is held in this tab until reload or exit. A separate test account stores fictional content in this browser until you erase it. Anyone with access to the browser may be able to read it.'),para('Scan a fictional card or use a staged photo with consent. Recognition happens on this device. CueWho discards the card image and raw text. Meeting photos stay with the contact and are excluded from exports, matching and message drafts. The phone may keep its own copy. Remove a photo from the meeting or delete the contact to remove its photos here.'),para('Voice capture starts only when you choose it. On-device mode needs local recognition. A separate browser service may send audio to its provider if you opt in. Keyboard dictation follows your device settings. CueWho keeps no audio or raw transcript. Confirmed fields follow your selected mode.'),para('No real invitations, messages, analytics or support requests are sent. This demo never reads an address book or inbox. Copies and downloaded files remain outside CueWho.'))+block('In the proposed service',para('An adult member controls their own network. Access requests, corrections and deletion need identity checks. Support would see redacted diagnostics. No real records are accepted here.'))+block('Raise a concern',select('kind','Request type',['Correction','Removal','Information request','Product support'])+input('ref','Test reference (optional)','','maxlength="50" placeholder="Fictional reference only"')+btn('Preview request',()=>{let v=vals();if(risky(v.ref))return problem('Use a fictional reference only.');modal('S28','Support preview',()=>para(v.kind+' · '+(v.ref||'No reference'),'ink')+hint('Simulation only. No message was sent and no account lookup was made. The service would verify the requester privately.')+btn('Done',pop))},'Eye')))
 }
 function privacy(){
@@ -2181,7 +2181,7 @@ function restoreInto(b){
 async function enterLive(){
  closeAll();freshScope();practice=false;session=null;live=true;db=empty({name:''});expiredReason=''
  try{await hooks.store.loadAll(db)}catch(e){if(e?.code!=='E13')lock(e?.message||'Could not load your records. Try again.');return}
- liveId=db.user.id||''
+ liveId=db.user.id||'';lastActivity=Date.now();expiryWarning=false
  area='discover';paint();window.scrollTo(0,0)
 }
 function liveDiscover(){
@@ -2202,11 +2202,22 @@ function reminders(){
 }
 let previousDay=''
 function tick(){
- if(!verifySession()||area==='gate')return
- if(session&&Date.now()-lastActivity>=1680000&&!expiryWarning){expiryWarning=true;toast('Two minutes until idle sign-out. Interact to stay.')}
+ if(area==='gate')return
+ if(live){
+  // Signed in: thirty minutes without a tap or a key signs this device out. The service's own session rules still apply.
+  let idle=Date.now()-lastActivity
+  if(idle>=1800000)return idleOut()
+  if(idle>=1680000&&!expiryWarning){expiryWarning=true;toast('Two minutes until you are signed out for inactivity. Tap anywhere to stay.')}
+ }
  if(previousDay&&day()!==previousDay){if(!panel.open)paint();reminders()}
  previousDay=day()
 }
+async function idleOut(){
+ if(saving)return
+ try{await hooks.auth.signOut(false)}catch{await hooks.auth.forget?.()}
+ lock('Signed out after 30 minutes without activity. Sign in to continue.')
+}
+for(let type of ['click','keydown','input','touchstart'])document.addEventListener(type,()=>{if(live){lastActivity=Date.now();expiryWarning=false}},true)
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tick()})
 window.addEventListener('pageshow',e=>{if(e.persisted)tick()})
 if(hooks.auth)hooks.auth.ended=()=>{
