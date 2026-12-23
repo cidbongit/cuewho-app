@@ -14,6 +14,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 /** Two founders with accounts already set up, for tests that start signed in. */
 export const A = '00000000-0000-4000-8000-0000000000a1', B = '00000000-0000-4000-8000-0000000000b1'
 
+/** The stand-in sign-in service: invited addresses, the code that always works, and who each one is. */
+const INVITED: Record<string, string> = { 'felix@example.test': '00000000-0000-4000-8000-0000000000f1', 'christiana@example.test': '00000000-0000-4000-8000-0000000000f2' }
+const CODE = '000000'
 let t: TestDb, deps: Deps, failNext = false
 const revoked = new Set<string>()
 async function reset() {
@@ -34,6 +37,19 @@ createServer(async (req, res) => {
     if (url.pathname === '/__reset') { await reset(); return res.writeHead(204).end() }
     if (url.pathname === '/__fail-next') { failNext = true; return res.writeHead(204).end() }
     if (url.pathname === '/__revoke') { revoked.add(url.searchParams.get('who') ?? ''); return res.writeHead(204).end() }
+    if (url.pathname === '/__reset-revoked') { revoked.clear(); return res.writeHead(204).end() }
+    if (url.pathname.startsWith('/__auth/')) {
+      const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer)
+      const b = JSON.parse(Buffer.concat(chunks).toString() || '{}'), id = INVITED[String(b.email ?? '').toLowerCase()]
+      const live = (token: string) => { const [, who, session] = String(token ?? '').split(':'); return !!who && !revoked.has(who + ':' + session) && !revoked.has(who + ':*') }
+      if (url.pathname === '/__auth/code') return res.writeHead(204).end() // the same answer for every address
+      if (url.pathname === '/__auth/verify') {
+        if (!id || b.code !== CODE) return res.writeHead(401).end()
+        res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ token: `test:${id}:${crypto.randomUUID().slice(0, 8)}` }))
+      }
+      if (url.pathname === '/__auth/refresh') return res.writeHead(live(b.token) ? 204 : 401).end()
+      if (url.pathname === '/__auth/signout') { const [, who, session] = String(b.token ?? '').split(':'); revoked.add(who + ':' + (b.everywhere ? '*' : session)); return res.writeHead(204).end() }
+    }
     if (url.pathname.startsWith('/api/')) {
       if (failNext && req.method !== 'GET' && req.method !== 'OPTIONS') { failNext = false; return req.socket.destroy() } // a save that never gets an answer
       const chunks: Buffer[] = []

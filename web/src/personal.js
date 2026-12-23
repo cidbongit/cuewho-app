@@ -802,7 +802,7 @@ function captureResult(id,x){
 
 
 function profileMenu(){
- modal('','Your workspace',()=>row(`<span class="user">${esc(db.user.name.split(' ').map(x=>x[0]).slice(0,2).join(''))}</span>`,title(db.user.name,practice?'Fictional practice profile':'Local test profile'))+hint(practice?'Practice is disposable. Reloading or leaving clears all sample changes.':'This test account stores fictional data in this browser. It does not sync between devices.')+menuRow('Profile and preferences','Time zone, accessibility and reminders','Settings2',()=>nav('settings'))+menuRow('Privacy centre','Review activity, exports and deletion','ShieldCheck',privacy)+menuRow('Security','Sessions and simulated verification','LockKeyhole',security)+menuRow('Review guide','Explore all 12 journeys and try edge cases','BookOpen',guide)+(practice?menuRow('Try sign-in','Start empty or reopen a test account','LogIn',()=>enterGate()):menuRow('Sign out','End this browser session','LogOut',signOut))+(practice?btn('Reset practice',resetSample,'RotateCcw'):btn('Try practice',()=>switchPractice(),'FlaskConical')))
+ modal('','Your workspace',()=>row(`<span class="user">${esc(db.user.name.split(' ').map(x=>x[0]).slice(0,2).join(''))}</span>`,title(db.user.name,practice?'Fictional practice profile':'Signed in'))+hint(practice?'Practice is disposable. Reloading or leaving clears all sample changes.':'Your records are kept by CueWho, not in this browser. Only you can see them.')+menuRow('Profile and preferences','Time zone, accessibility and reminders','Settings2',()=>nav('settings'))+(live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Review activity, exports and deletion','ShieldCheck',privacy))+menuRow('Security',live?'Sign out here or on every device':'Sessions and simulated verification','LockKeyhole',security)+(live?'':menuRow('Review guide','Explore all 12 journeys and try edge cases','BookOpen',guide))+(practice?menuRow('Try sign-in','Start empty or reopen a test account','LogIn',()=>enterGate()):menuRow('Sign out','End this browser session','LogOut',signOut))+(practice?btn('Reset practice',resetSample,'RotateCcw'):btn('Try practice',()=>switchPractice(),'FlaskConical')))
 }
 const menuRow=(label,sub,icon,fn,tail='')=>wrap(tile(icon)+title(label,sub)+tail+ic('ChevronRight'),'function'===typeof fn?fn:()=>{},'rowbtn menu')
 function routePage(h,s,main){return `<div class="pagehead">${between('<div><h1>'+esc(h)+'</h1>'+para(s)+'</div>',main||'')}</div>`}
@@ -1292,7 +1292,7 @@ function lock(msg=''){
 }
 function enterGate(){
  if(!practice)return security()
- ask('Try the account journey?','Practice changes will be cleared. The sign-in simulator starts with a separate, empty workspace. Use invented details only.','Continue to sign-in',()=>lock(''))
+ ask('Leave practice?','Practice changes are cleared. You will go to the sign-in page.','Go to sign-in',()=>lock(''))
 }
 function gatePage(){
  document.title="CueWho · You already know who to call."
@@ -1300,8 +1300,41 @@ function gatePage(){
  let msg=expiredReason?hint(expiredReason,'warm'):''
  return `<main id="main" tabindex="-1" class="entry"><div class="entryCard"><img class="edition" alt="CueWho Personal" src="${art.logo}"><img class="miniBook" alt="" src="${art.book}"><h1>You already know<br>who to <em>call.</em></h1>${msg}${para('Sign in with the code we email you. Sign-in is by invitation. Or look around first with invented people: nothing you do in practice is saved.')}${cta('Sign in',()=>signIn(),'LogIn')}${btn('Practice with invented people',()=>switchPractice(),'FlaskConical')}${linkBtn('Privacy & help',notice)}</div></main>`
 }
-function signIn(){
- toast('Sign-in opens when the service is connected.')
+function signIn(resume=false){
+ // Sign-in by emailed code. With resume, the panel opens over whatever form is on screen and leaves it intact.
+ let email=''
+ function codeStep(){
+  modal('S02','Enter your code',()=>hint('If this address is invited, a code is on its way.')+para('Enter the six digits from the email. The code lasts ten minutes.')+input('code','Six-digit code','','inputmode="numeric" maxlength="6" required autocomplete="one-time-code"')+actionsRow(btn('Use another address',pop),cta('Sign in',async()=>{
+   if(!valid())return
+   try{await hooks.auth.verifyCode(email,vals().code.trim())}catch(e){return problem(e.message)}
+   if(resume){stack.pop();pop();return toast('Signed in. Your text is still here.')}
+   await enter()
+  },'LockKeyholeOpen')))
+ }
+ if(resume){let a=stack.at(-1);if(a&&panel.open){a.preserve=[...panel.children].filter(n=>n.id!=='toast');a.scroll=panel.scrollTop}}
+ modal('S02',resume?'Sign in again':'Sign in',()=>(resume?hint('Your session has ended. Sign in again to continue. Your text is still here.','warm'):'')+para('We email a six-digit code to the address you were invited with.')+input('email','Email address','','type="email" autocomplete="email" required maxlength="254"')+actionsRow(resume?'':btn('Cancel',back),cta('Email me a code',async()=>{
+  if(!valid())return
+  email=vals().email.trim().toLowerCase()
+  await hooks.auth.requestCode(email)
+  codeStep()
+ },'Mail')))
+}
+async function enter(){
+ // After sign-in: straight in, or the one-time notice step for a first visit.
+ let a
+ try{a=await hooks.store.account()}catch(e){return lock(e?.code==='E13'?'Sign in to continue.':e?.message||'Could not reach CueWho. Try again.')}
+ if(!a)return firstTime()
+ await enterLive()
+}
+function firstTime(){
+ closeAll();area='gate';paint()
+ let key=crypto.randomUUID()
+ modal('S04','Before you start',()=>para('CueWho keeps your notes about people you know, so you can find who to call. Only you can see them.')+input('name','Your name','','maxlength="120" required autocomplete="name"')+linkBtn('Read the privacy notice',notice,'ShieldCheck')+check('adult','I am 18 or over, and I accept the privacy notice.',false,'required')+actionsRow(btn('Not now',async()=>{await hooks.auth.signOut(false);lock('')}),cta('Accept and continue',async()=>{
+  if(!valid())return
+  let v=vals();if(!writing(v.name))return
+  try{await hooks.store.createAccount({displayName:v.name,adult:true,noticeVersion:'founder-test-2026-12'},key)}catch(e){return problem(e.message)}
+  await enterLive()
+ },'Check')))
 }
 function verify(next,why='Protected action',recovery=false){
  let code=String(100000+Math.floor(Math.random()*900000)),until=Date.now()+(recovery?15:5)*60000,used=false,attempts=0
@@ -1335,9 +1368,10 @@ function setup(newUser=false){
  },'Check')),baseActions())
 }
 function signOut(all=false){
- ask(all?'End all sessions?':'Sign out here?',all?'This ends the other test sessions in this browser as well. Unsaved changes will be lost.':'Your test records remain in this browser. Unsaved changes will be lost.','Sign out',()=>{let a=readLocal();if(a){if(all)a.sessions={};else delete a.sessions[session];writeLocal(a)}lock('Signed out successfully.')})
+ ask(all?'Sign out everywhere?':'Sign out here?',all?'This ends CueWho on every phone and computer you are signed in on. Anything not yet saved is lost.':'Your records stay safe in CueWho. Anything not yet saved is lost.','Sign out',async()=>{await hooks.auth.signOut(all);lock('Signed out.')})
 }
 function security(){
+ if(live){visit('S03');return modal('S03','Security and sessions',()=>hint('You are signed in with an emailed code. Signing out everywhere ends CueWho on every phone and computer.')+row(btn('Sign out here',()=>signOut(),'LogOut'),btn('Sign out everywhere',()=>signOut(true),'LockKeyhole')))}
  visit('S03')
  modal('S03','Security and sessions',()=>practice?hint('Practice needs no credentials. Start the simulated invitation to test verification, recovery and session controls.')+cta('Try sign-in',enterGate,'LogIn'):hint('Simulated sessions in this browser only. Idle expiry is 30 minutes, with a 12-hour maximum.')+Object.entries(account.sessions).map(([id,s])=>box(row(tile(s.demo?'Smartphone':'Monitor'),title(id===session?'This tab':s.label,'Started '+new Date(s.start).toLocaleString()+' · Last active '+new Date(id===session?lastActivity:s.seen).toLocaleTimeString())),id!==session?linkBtn('End session',()=>{delete account.sessions[id];commit('Session ended');rerender('Session revoked')},'LogOut'):'')).join('')+row(btn('Simulate another device',()=>{account.sessions[uid()]={start:Date.now()-720000,seen:Date.now()-63000,label:'Demo phone',demo:true};commit('Demo session added');rerender()},'Smartphone'),btn('Simulate expiry',()=>{delete account.sessions[session];writeLocal(account);lock('Session expired. Please sign in again.')},'Timer'))+row(btn('Sign out here',()=>signOut(),'LogOut'),btn('Sign out everywhere',()=>signOut(true),'LockKeyhole')))
 }
@@ -2099,7 +2133,7 @@ function verifySession(){return true}
 function dispatch(id,el){
  if(!id||!actions.has(id))return
  let fn=actions.get(id)
- if(!live){try{fn()}catch(e){console.error(e);toast('This view needs a refresh. Reopen it from the menu.')}return}
+ if(!live){try{let r=fn();if(r&&typeof r.catch==='function')r.catch(e=>{console.error(e);problem(e?.message||'Something went wrong. Try again.')})}catch(e){console.error(e);toast('This view needs a refresh. Reopen it from the menu.')}return}
  // Signed in. Run the action once as a dry run. If it reaches a save, undo the dry run, send the change to the
  // service, and only when the service has it run the action for real. If the save fails, the form is still open.
  // An action that does not save simply runs, once.
@@ -2123,7 +2157,7 @@ function dispatch(id,el){
   if(!e?.code)console.error(e)
   if(e?.code==='E15')hooks.store.loadAll(db).catch(()=>{})
   if(e?.code!=='E13')problem(e?.message||'Not saved. Your text is still here. Try again.')
- }).finally(()=>{saving=false;if(el?.isConnected){el.disabled=false;el.removeAttribute('aria-busy')}})
+ }).finally(()=>{saving=false;if(el){el.disabled=false;el.removeAttribute('aria-busy')}})
 }
 function restoreInto(b){
  // Put db back exactly as it was, keeping the same objects so open screens still point at them.
@@ -2164,6 +2198,11 @@ function tick(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tick()})
 window.addEventListener('pageshow',e=>{if(e.persisted)tick()})
+if(hooks.auth)hooks.auth.ended=()=>{
+ if(!live)return
+ if(panel.open&&stack.length)signIn(true)
+ else lock('Your session has ended. Sign in again.')
+}
 function init(){
  practice=false;db=empty({name:''});area='gate'
  paint();previousDay=day()
@@ -2173,7 +2212,7 @@ return {home(){if(verifySession()&&area!=='gate')nav('discover')},guide(){if(ver
  if(!verifySession())return
  if(area==='gate')return toast('Open practice or a test account to capture a card.')
  capture()
-},closeAll,open:()=>panel.open,enterLive,lock}
+},closeAll,open:()=>panel.open,enterLive,enter,lock}
 
 
 }
