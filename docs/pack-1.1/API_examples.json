@@ -1,0 +1,466 @@
+{
+  "document": "CueWho Personal baseline · Platform PRD 1.1 pp. 56–58",
+  "status": "Proposed wire examples for contract review. Fictional data only.",
+  "preconditions": [
+    "Authenticated and authorised session, origin and anti-forgery checks are assumed. No secrets included.",
+    "A uses a single confirmed synthetic depot planning fact. No other fact meets the hard filters.",
+    "B uses an independent sample project and brief already linked to the fictional beverage buyer Kemi. This is a different person from the fleet finance profile.",
+    "Follow the examples in their stated order. B2 and B3 occur during the receipt window. The later reply is not another promise."
+  ],
+  "examples": [
+    {
+      "case": "A1",
+      "purpose": "One qualified call with no filler",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/requests",
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "00000000-0000-4000-8000-000000000065"
+        },
+        "body": {
+          "brief": "Who can review an EV charging plan for a depot in Lagos?",
+          "helpType": "advice",
+          "needs": [
+            {
+              "position": 1,
+              "label": "EV charging",
+              "requiredTags": [
+                "ev_charging",
+                "depot_planning"
+              ],
+              "optionalTags": []
+            }
+          ],
+          "filters": {
+            "cities": [
+              "Lagos"
+            ],
+            "locationMode": "only"
+          },
+          "rankMode": "fit"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "version": 1,
+            "revision": 1,
+            "ruleVersion": "pilot.1",
+            "mode": "fit",
+            "status": "ready",
+            "gaps": [],
+            "cards": [
+              {
+                "id": "00000000-0000-4000-8000-000000000005",
+                "version": 1,
+                "slot": 1,
+                "personId": "00000000-0000-4000-8000-000000000002",
+                "name": "Chidi Okeke",
+                "role": "EV Infrastructure Engineer",
+                "needId": "00000000-0000-4000-8000-000000000004",
+                "reason": "Chidi offered to model charging windows around the two daily peaks at a depot.",
+                "uncertainty": "Availability is unconfirmed.",
+                "evidence": [
+                  {
+                    "factId": "00000000-0000-4000-8000-000000000003",
+                    "factVersion": 1
+                  }
+                ],
+                "ask": "Could you review the depot charging windows for both peaks?",
+                "offer": "Offer the aggregated demand figures before the call."
+              }
+            ]
+          },
+          "traceId": "00000000-0000-4000-8000-00000000012c"
+        }
+      }
+    },
+    {
+      "case": "A2",
+      "purpose": "Inspect approved evidence",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/requests/00000000-0000-4000-8000-000000000001/evidence",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "items": [
+              {
+                "factId": "00000000-0000-4000-8000-000000000003",
+                "factVersion": 1,
+                "personId": "00000000-0000-4000-8000-000000000002",
+                "excerpt": "Chidi offered to model charging windows at a depot for morning and afternoon demand.",
+                "sourceKind": "site_visit",
+                "observedOn": "2026-12-10",
+                "provenance": "confirmed",
+                "recordedBy": "self",
+                "disputed": false
+              }
+            ]
+          },
+          "traceId": "00000000-0000-4000-8000-00000000012d"
+        }
+      }
+    },
+    {
+      "case": "A3",
+      "purpose": "Dispute the only supporting fact",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v1/facts/00000000-0000-4000-8000-000000000003",
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "00000000-0000-4000-8000-000000000066",
+          "If-Match": "\"1\""
+        },
+        "body": {
+          "disputed": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "version": 2,
+            "disputed": true,
+            "invalidatedRequests": [
+              {
+                "id": "00000000-0000-4000-8000-000000000001",
+                "version": 2,
+                "status": "stale"
+              }
+            ]
+          },
+          "traceId": "00000000-0000-4000-8000-00000000012e"
+        }
+      }
+    },
+    {
+      "case": "A4",
+      "purpose": "Reject copying a stale plan",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/plans/preview",
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "00000000-0000-4000-8000-000000000067",
+          "If-Match": "\"2\""
+        },
+        "body": {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "recommendationIds": [
+            "00000000-0000-4000-8000-000000000005"
+          ],
+          "fields": [
+            "name",
+            "ask"
+          ]
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "E05",
+            "message": "This plan needs a fresh search.",
+            "retryable": false
+          },
+          "traceId": "00000000-0000-4000-8000-00000000012f"
+        }
+      }
+    },
+    {
+      "case": "A5",
+      "purpose": "Return a new revision with an explained gap",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/requests/00000000-0000-4000-8000-000000000001/rerun",
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "00000000-0000-4000-8000-000000000068",
+          "If-Match": "\"2\""
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "id": "00000000-0000-4000-8000-000000000006",
+            "version": 1,
+            "revision": 2,
+            "ruleVersion": "pilot.1",
+            "mode": "fit",
+            "status": "empty",
+            "gaps": [
+              {
+                "needId": "00000000-0000-4000-8000-000000000007",
+                "label": "EV charging",
+                "reason": "No current, approved evidence covers both depot planning and EV charging in Lagos."
+              }
+            ],
+            "cards": []
+          },
+          "traceId": "00000000-0000-4000-8000-000000000130"
+        }
+      }
+    },
+    {
+      "case": "B1",
+      "purpose": "Save a promise and the actual conversation together",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/capture",
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "00000000-0000-4000-8000-000000000069"
+        },
+        "body": {
+          "personId": "00000000-0000-4000-8000-000000000009",
+          "projectId": "00000000-0000-4000-8000-000000000008",
+          "requestId": "00000000-0000-4000-8000-00000000000a",
+          "event": {
+            "kind": "spoke",
+            "happenedAt": "2026-12-22T08:00:00Z",
+            "summary": "Discussed samples."
+          },
+          "task": {
+            "direction": "mine",
+            "action": "promise",
+            "summary": "Deliver bottled zobo samples",
+            "tags": [
+              "beverage_samples"
+            ],
+            "dueOn": "2026-12-25"
+          }
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "event": {
+              "id": "00000000-0000-4000-8000-00000000000e",
+              "version": 1,
+              "kind": "spoke"
+            },
+            "task": {
+              "id": "00000000-0000-4000-8000-00000000000b",
+              "version": 1,
+              "status": "open",
+              "direction": "mine",
+              "dueOn": "2026-12-25",
+              "personId": "00000000-0000-4000-8000-000000000009",
+              "projectId": "00000000-0000-4000-8000-000000000008",
+              "requestId": "00000000-0000-4000-8000-00000000000a"
+            }
+          },
+          "traceId": "00000000-0000-4000-8000-000000000131"
+        }
+      }
+    },
+    {
+      "case": "B2",
+      "purpose": "Replay after a lost acknowledgement with no additional writes",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/capture",
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "00000000-0000-4000-8000-000000000069"
+        },
+        "body": {
+          "personId": "00000000-0000-4000-8000-000000000009",
+          "projectId": "00000000-0000-4000-8000-000000000008",
+          "requestId": "00000000-0000-4000-8000-00000000000a",
+          "event": {
+            "kind": "spoke",
+            "happenedAt": "2026-12-22T08:00:00Z",
+            "summary": "Discussed samples."
+          },
+          "task": {
+            "direction": "mine",
+            "action": "promise",
+            "summary": "Deliver bottled zobo samples",
+            "tags": [
+              "beverage_samples"
+            ],
+            "dueOn": "2026-12-25"
+          }
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "event": {
+              "id": "00000000-0000-4000-8000-00000000000e",
+              "version": 1,
+              "kind": "spoke"
+            },
+            "task": {
+              "id": "00000000-0000-4000-8000-00000000000b",
+              "version": 1,
+              "status": "open",
+              "direction": "mine",
+              "dueOn": "2026-12-25",
+              "personId": "00000000-0000-4000-8000-000000000009",
+              "projectId": "00000000-0000-4000-8000-000000000008",
+              "requestId": "00000000-0000-4000-8000-00000000000a"
+            }
+          },
+          "traceId": "00000000-0000-4000-8000-000000000132"
+        }
+      }
+    },
+    {
+      "case": "B3",
+      "purpose": "Reject an altered replay",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/capture",
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "00000000-0000-4000-8000-000000000069"
+        },
+        "body": {
+          "personId": "00000000-0000-4000-8000-000000000009",
+          "projectId": "00000000-0000-4000-8000-000000000008",
+          "requestId": "00000000-0000-4000-8000-00000000000a",
+          "event": {
+            "kind": "spoke",
+            "happenedAt": "2026-12-22T08:00:00Z",
+            "summary": "Discussed samples."
+          },
+          "task": {
+            "direction": "mine",
+            "action": "promise",
+            "summary": "Deliver bottled zobo samples",
+            "tags": [
+              "beverage_samples"
+            ],
+            "dueOn": "2026-12-26"
+          }
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "E16",
+            "message": "This key is already associated with a different submission.",
+            "retryable": false
+          },
+          "traceId": "00000000-0000-4000-8000-000000000133"
+        }
+      }
+    },
+    {
+      "case": "B4",
+      "purpose": "Close with a confirmed delivery and no inferred reply",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/tasks/00000000-0000-4000-8000-00000000000b/transition",
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "00000000-0000-4000-8000-00000000006a",
+          "If-Match": "\"1\""
+        },
+        "body": {
+          "action": "done",
+          "outcome": "Samples delivered",
+          "happenedAt": "2026-12-24T12:00:00Z"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "task": {
+              "id": "00000000-0000-4000-8000-00000000000b",
+              "version": 2,
+              "status": "done",
+              "outcome": "Samples delivered"
+            },
+            "event": {
+              "id": "00000000-0000-4000-8000-00000000000c",
+              "kind": "delivered",
+              "taskId": "00000000-0000-4000-8000-00000000000b",
+              "version": 1
+            }
+          },
+          "traceId": "00000000-0000-4000-8000-000000000134"
+        }
+      }
+    },
+    {
+      "case": "B5",
+      "purpose": "Reject a stale change from a second device",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/tasks/00000000-0000-4000-8000-00000000000b/transition",
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "00000000-0000-4000-8000-00000000006b",
+          "If-Match": "\"1\""
+        },
+        "body": {
+          "action": "snooze",
+          "until": "2026-12-26"
+        }
+      },
+      "response": {
+        "status": 412,
+        "body": {
+          "error": {
+            "code": "E15",
+            "message": "This task has changed. Reload it before choosing an action.",
+            "retryable": false
+          },
+          "traceId": "00000000-0000-4000-8000-000000000135"
+        }
+      }
+    },
+    {
+      "case": "B6",
+      "purpose": "Record an actual reply separately",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/events",
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "00000000-0000-4000-8000-00000000006c"
+        },
+        "body": {
+          "taskId": "00000000-0000-4000-8000-00000000000b",
+          "personId": "00000000-0000-4000-8000-000000000009",
+          "requestId": "00000000-0000-4000-8000-00000000000a",
+          "kind": "reply",
+          "referenceId": "00000000-0000-4000-8000-00000000000e",
+          "happenedAt": "2026-12-24T13:00:00Z",
+          "summary": "Samples received. Please send a price list."
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "id": "00000000-0000-4000-8000-00000000000d",
+            "version": 1,
+            "kind": "reply",
+            "referenceId": "00000000-0000-4000-8000-00000000000e",
+            "taskId": "00000000-0000-4000-8000-00000000000b"
+          },
+          "traceId": "00000000-0000-4000-8000-000000000136"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,260 @@
+{
+  "version": "1.1",
+  "scope": "Fictional seed data only. Speech lifecycle uses mocks. No live users, audio or external services.",
+  "lockedQuestions": [
+    {
+      "id": "Q05",
+      "query": "Who do I know in retail?",
+      "interpretation": [],
+      "help": "Advice",
+      "expected": [],
+      "people": [],
+      "decision": "clarify",
+      "pass": true
+    },
+    {
+      "id": "Q06",
+      "query": "Who can get my zobo into supermarkets?",
+      "interpretation": [
+        "Supermarket buyer"
+      ],
+      "help": "Advice",
+      "expected": [],
+      "people": [],
+      "decision": "gap",
+      "pass": true
+    },
+    {
+      "id": "Q07",
+      "query": "Who can introduce me to a supermarket buyer for my bottled zobo?",
+      "interpretation": [
+        "Supermarket buyer"
+      ],
+      "help": "Introduction",
+      "expected": [],
+      "people": [],
+      "decision": "gap",
+      "pass": true
+    },
+    {
+      "id": "Q08",
+      "query": "Who can introduce me to a retail buyer?",
+      "interpretation": [
+        "Retail buyer"
+      ],
+      "help": "Introduction",
+      "expected": [],
+      "people": [],
+      "decision": "gap",
+      "pass": true
+    },
+    {
+      "id": "Q09",
+      "query": "Who could sponsor our next SheCode.ai pilot?",
+      "interpretation": [
+        "Confirmed funding"
+      ],
+      "help": "Funding",
+      "expected": [],
+      "people": [],
+      "decision": "gap",
+      "pass": true
+    },
+    {
+      "id": "Q10",
+      "query": "I need a mentor for a first-time builder.",
+      "interpretation": [
+        "Mentoring"
+      ],
+      "help": "Advice",
+      "expected": [
+        "p1",
+        "p3"
+      ],
+      "people": [
+        "Tunde Afolayan",
+        "Ifeoma Eze"
+      ],
+      "decision": "supported",
+      "pass": true
+    },
+    {
+      "id": "Q11",
+      "query": "Who can help me with grant applications?",
+      "interpretation": [
+        "Grant applications"
+      ],
+      "help": "Advice",
+      "expected": [],
+      "people": [],
+      "decision": "gap",
+      "pass": true
+    },
+    {
+      "id": "Q12",
+      "query": "Who can advise on EV charging in Lagos?",
+      "interpretation": [
+        "EV charging"
+      ],
+      "help": "Advice",
+      "expected": [
+        "p6"
+      ],
+      "people": [
+        "Chidi Okeke"
+      ],
+      "decision": "supported",
+      "pass": true
+    },
+    {
+      "id": "Q13",
+      "query": "Who can get my zobo into supermarkets in Lagos?",
+      "interpretation": [
+        "Supermarket buyer"
+      ],
+      "help": "Advice",
+      "expected": [],
+      "people": [],
+      "decision": "gap",
+      "pass": true
+    },
+    {
+      "id": "Q14",
+      "query": "I need an introduction to a buyer.",
+      "interpretation": [],
+      "help": "Introduction",
+      "expected": [],
+      "people": [],
+      "decision": "clarify",
+      "pass": true
+    },
+    {
+      "id": "Q15",
+      "query": "Who can introduce me to a programme sponsor?",
+      "interpretation": [
+        "Confirmed funding"
+      ],
+      "help": "Introduction",
+      "expected": [],
+      "people": [],
+      "decision": "gap",
+      "pass": true
+    },
+    {
+      "id": "Q16",
+      "query": "I need a speaker on wholesale pricing.",
+      "interpretation": [
+        "Speaker"
+      ],
+      "help": "Advice",
+      "expected": [],
+      "people": [],
+      "decision": "gap",
+      "pass": true
+    },
+    {
+      "id": "Q17",
+      "query": "Can you introduce me to someone in packaging design?",
+      "interpretation": [
+        "Packaging design"
+      ],
+      "help": "Introduction",
+      "expected": [],
+      "people": [],
+      "decision": "gap",
+      "pass": true
+    }
+  ],
+  "assertions": 89,
+  "passed": [
+    "Q05 eligible contacts",
+    "Q05 clarification",
+    "Q06 eligible contacts",
+    "Q06 clarification",
+    "Q07 eligible contacts",
+    "Q07 clarification",
+    "Q08 eligible contacts",
+    "Q08 clarification",
+    "Q09 eligible contacts",
+    "Q09 clarification",
+    "Q10 eligible contacts",
+    "Q10 clarification",
+    "Q11 eligible contacts",
+    "Q11 clarification",
+    "Q12 eligible contacts",
+    "Q12 clarification",
+    "Q13 eligible contacts",
+    "Q13 clarification",
+    "Q14 eligible contacts",
+    "Q14 clarification",
+    "Q15 eligible contacts",
+    "Q15 clarification",
+    "Q16 eligible contacts",
+    "Q16 clarification",
+    "Q17 eligible contacts",
+    "Q17 clarification",
+    "Who can fund a mentoring programme for SheCode.ai?",
+    "Who can sponsor our mentorship programme?",
+    "Who can provide funding for a mentorship programme?",
+    "Who can fund our pilot budget?",
+    "Who can approve an education grant?",
+    "Who can pay for training?",
+    "Who can introduce us to a sponsor?",
+    "Who can fund grant applications?",
+    "Who can mentor a first-time builder on grant applications?",
+    "Who can speak about EV charging?",
+    "reviewer only",
+    "mentors only",
+    "call intermediary first",
+    "intermediary has exact target",
+    "city constraint",
+    "cap for she",
+    "cap for kal",
+    "cap for buj",
+    "cap for shield",
+    "no stale shop buyer",
+    "new drinks buyer",
+    "no invented introduction",
+    "active buyer is in Lagos",
+    "Drives education funding",
+    "Funding authority unknown",
+    "Cannot approve grants",
+    "Offered to review proposals",
+    "Former funding authority",
+    "May allocate funds",
+    "No authority to approve funding",
+    "direct positive control",
+    "exclude unrelated funding sector",
+    "authority does not create an introduction",
+    "excluded disputed true",
+    "excluded match false",
+    "excluded proof Linked",
+    "excluded kind Private note",
+    "excluded date 2025-12-22",
+    "excluded date 2026-12-24",
+    "archived person excluded",
+    "sample names",
+    "offer topics",
+    "who owes what",
+    "project association",
+    "proposed due dates",
+    "private context",
+    "do not infer a negated offer",
+    "unscheduled promise",
+    "meeting without name",
+    "private by default",
+    "confirmed offer found",
+    "due promise retrieved for matching need",
+    "review is never funding",
+    "quoted LinkedIn export",
+    "limited preview",
+    "local only",
+    "language preference",
+    "dictation result",
+    "stop once",
+    "late speech ignored",
+    "no fallback to remote service",
+    "permission denial",
+    "microphone cleanup"
+  ]
+}

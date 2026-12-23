@@ -1,0 +1,9 @@
+node_modules/
+web/dist/
+.env
+.env.*
+*.local
+supabase/.temp/
+test-results/
+playwright-report/
+.DS_Store
