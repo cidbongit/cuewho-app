@@ -1,7 +1,7 @@
 # CueWho Stage 2 design: the card, the meeting, the selfie, and people you bring in
 
-23 December 2026 · follows `2026-12-23-stage-1-design.md` (approved; Stage 1 is live on test.cuewho.com) · for
-Felix's approval · nothing here is built yet
+23 December 2026 · follows `2026-12-23-stage-1-design.md` (approved; Stage 1 is live on test.cuewho.com) · approved
+by Felix Alaita at 18:59 Lagos time on 23 December 2026 ("approved")
 
 ## What it is for
 
