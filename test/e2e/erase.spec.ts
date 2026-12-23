@@ -123,3 +123,17 @@ test('deleting the account: the word DELETE and a recent sign-in are needed; the
   expect((await api(request, '/account')).error.code).toBe('E01')
   expect({ people: (await list(request, '/people', B)).length, tasks: (await list(request, '/tasks', B)).length }).toEqual(theirs)
 })
+
+// From the 1C review: when the answer to "Delete account" is lost, the member must not be told nothing happened.
+test('deleting the account when the answer is lost: the member is told it may already be gone, and a second try confirms it', async ({ page, request }) => {
+  await open(page); await page.getByRole('button', { name: 'Profile and settings' }).click(); await panel(page).getByRole('button', { name: /Profile and preferences/ }).click()
+  await main(page).getByRole('button', { name: 'Delete account' }).click()
+  await expect(panel(page)).toContainText('log of sign-in events') // what deleting does not reach is said before the member confirms
+  await page.route('**/api/v1/account/erase', async route => { await route.fetch(); await route.abort() }, { times: 1 })
+  await panel(page).locator('input[name=confirm]').fill('DELETE'); await panel(page).getByRole('button', { name: 'Delete account', exact: true }).last().click()
+  await expect(panel(page).locator('#error')).toContainText('Your account may already be deleted'); await expect(panel(page).locator('#error')).not.toContainText('nothing was saved')
+  expect((await api(request, '/account')).error.code).toBe('E01') // it is in fact gone
+  await panel(page).getByRole('button', { name: 'Delete account', exact: true }).last().click()
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+  await expect(page.locator('#app')).toContainText('Your account has been deleted'); await expect(page.locator('#app')).toContainText('receipt could not be shown')
+})

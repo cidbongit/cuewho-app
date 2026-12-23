@@ -22,7 +22,7 @@ REVOKE ALL ON cue.erasures FROM PUBLIC;
 -- One record of the signed-in account. Returns the receipt id, or NULL when that account owns no such row of that
 -- kind (another member's id and a missing id are the same answer).
 CREATE FUNCTION cue.erase_record(p_kind text, p_id uuid) RETURNS uuid
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     acct uuid := NULLIF(pg_catalog.current_setting('cue.account_id', true), '')::uuid;
     receipt uuid := pg_catalog.gen_random_uuid();
@@ -86,7 +86,7 @@ END $$;
 -- The whole account: every row it owns, then the sign-in itself. One transaction: if the sign-in row cannot be
 -- removed, nothing is.
 CREATE FUNCTION cue.erase_account() RETURNS uuid
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     acct uuid := NULLIF(pg_catalog.current_setting('cue.account_id', true), '')::uuid;
     receipt uuid := pg_catalog.gen_random_uuid();
@@ -96,9 +96,12 @@ BEGIN
     DELETE FROM cue.accounts WHERE id = acct;
     GET DIAGNOSTICS removed = ROW_COUNT;
     IF removed = 0 THEN RETURN NULL; END IF;
-    IF pg_catalog.to_regclass('auth.users') IS NOT NULL THEN
-        EXECUTE 'DELETE FROM auth.users WHERE id = $1' USING acct;
-    END IF;
+    -- The sign-in goes in the same transaction, or nothing does: if the table cannot be found, or the row is not
+    -- removed (a rule or trigger that quietly keeps it), the whole deletion fails and the member is told so.
+    IF pg_catalog.to_regclass('auth.users') IS NULL THEN RAISE EXCEPTION 'cue: sign-in table not found'; END IF;
+    EXECUTE 'DELETE FROM auth.users WHERE id = $1' USING acct;
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    IF removed <> 1 THEN RAISE EXCEPTION 'cue: sign-in not removed'; END IF;
     DELETE FROM cue.erasures WHERE expires_at < CURRENT_TIMESTAMP;
     INSERT INTO cue.erasures (id, kind, record_id, expires_at) VALUES (receipt, 'account', acct, CURRENT_TIMESTAMP + interval '35 days');
     RETURN receipt;

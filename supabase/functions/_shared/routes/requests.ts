@@ -86,8 +86,11 @@ const moved = (now: Map<string, number>, c: { personId: string; linkId: string |
 /** Out of date is told with its own answer, so the screen re-reads the shortlist instead of treating it as a field mistake. */
 const outOfDate = () => new ApiError(409, 'E15', 'The evidence has changed. Run the question again.')
 
-/** Stored shortlists in full, each marked out of date if anything it rests on has changed. */
-export async function readRequests(ctx: Ctx, rows: any[], core?: Core): Promise<any[]> {
+/**
+ * Stored shortlists in full, each marked out of date if anything it rests on has changed. The screens are not given the
+ * drafts of an out-of-date shortlist; the member's own export (everyDraft) is, because the drafts are still held.
+ */
+export async function readRequests(ctx: Ctx, rows: any[], core?: Core, opts: { everyDraft?: boolean } = {}): Promise<any[]> {
   if (!rows.length) return []
   const ids = JSON.stringify(rows.map(r => r.id)), inIds = `any(${textArray('$1')}::uuid[])`
   const needs = await ctx.sql.query<any>(`select request_id, label, required_tags as required, optional_tags as optional from needs where request_id = ${inIds} order by request_id, position`, [ids])
@@ -107,7 +110,7 @@ export async function readRequests(ctx: Ctx, rows: any[], core?: Core): Promise<
       ...r, status: stale ? 'stale' : r.status,
       filters: { cities: '', location: 'Any', exclude: '', avoid: '', focus: '', funding: false, mixedMoney: false, explain: '', omit: [], custom: false, unaided: [], ...r.filters },
       needs: needs.filter(n => n.request_id === r.id).map(({ label, required, optional }) => ({ label, required, optional })),
-      cards: mine.map(({ request_id: _r, ...c }) => ({ ...c, drafts: stale ? {} : Object.fromEntries(drafts.filter(d => d.recommendation_id === c.id).map(d => [d.channel, { subject: d.subject, body: d.body }])) })),
+      cards: mine.map(({ request_id: _r, ...c }) => ({ ...c, drafts: stale && !opts.everyDraft ? {} : Object.fromEntries(drafts.filter(d => d.recommendation_id === c.id).map(d => [d.channel, { subject: d.subject, body: d.body }])) })),
       review: { useful: review?.useful ?? null, newValue: review?.newValue ?? null },
     }
   })

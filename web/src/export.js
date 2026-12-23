@@ -5,12 +5,13 @@ import { label } from '../../supabase/functions/_shared/labels.js'
 const HEAD = ['Name', 'Organisation', 'Role', 'City', 'Where you met', 'Email', 'Phone', 'Status', 'Note type', 'Note', 'Note date', 'Tags', 'Used for matching']
 /**
  * One cell. A value a spreadsheet would run as a formula (it starts with = + - @, a tab or a line return) is made
- * plain text with a leading apostrophe. Commas, quotes and line breaks are quoted.
+ * plain text with a leading apostrophe. Every cell is quoted, so nothing inside a note (a comma, a semicolon, a tab, a
+ * line break) can start a new cell, whichever separator the spreadsheet is set to.
  */
 function cell(v) {
   let s = v == null ? '' : String(v)
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
+  return '"' + s.replace(/"/g, '""') + '"'
 }
 const named = (kind, v) => { try { return label(kind, v) } catch { return String(v ?? '') } }
 

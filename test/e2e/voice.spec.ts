@@ -48,6 +48,7 @@ for (const [what, script] of [
 ] as const) test(`where the browser ${what}: no Start speaking, and the keyboard microphone line instead`, async ({ page }) => {
   await note(page, script)
   await expect(panel(page)).toContainText(KEYBOARD)
+  await expect(panel(page)).toContainText('How your keyboard handles the audio is set on your phone, not by CueWho.') // design decision 1
   await expect(panel(page).getByRole('button', { name: 'Start speaking' })).toHaveCount(0)
   await expect(panel(page).locator('select[name=engine]')).toHaveCount(0); await expect(panel(page).getByText(/Browser service/)).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).__speech ?? [])).toEqual([]) // recognition was never started

@@ -17,8 +17,7 @@ const id = (who: any, name: string) => { const p = who.demo.people.find((x: any)
 
 beforeAll(async () => {
   k = await kit(); a = await seedPractice(k.owner, A); b = await seedPractice(k.owner, B)
-  await k.owner.query('create schema if not exists auth'); await k.owner.query('create table if not exists auth.users(id uuid primary key, email text)')
-  await k.owner.query(`insert into auth.users(id, email) values ($1, 'a@example.test'), ($2, 'b@example.test')`, [A, B])
+  // the harness has a stand-in auth.users with both members in it
 }, 60_000)
 afterAll(() => k.close())
 
@@ -36,7 +35,27 @@ test('the service login may run the two functions, and still may not delete from
   await expect(as(A, `insert into erasures(id, kind, record_id, expires_at) values (gen_random_uuid(), 'person', gen_random_uuid(), now())`)).rejects.toThrow(/permission denied/)
   const fn = await k.owner.query(`select p.proname, p.prosecdef, p.proconfig, has_function_privilege('cue_service', p.oid, 'EXECUTE') svc, has_function_privilege('public', p.oid, 'EXECUTE') pub
     from pg_proc p where p.pronamespace = 'cue'::regnamespace and p.proname like 'erase%' order by 1`)
-  expect(fn.map((f: any) => [f.proname, f.prosecdef, f.svc, f.pub, f.proconfig])).toEqual([['erase_account', true, true, false, ['search_path=pg_catalog']], ['erase_record', true, true, false, ['search_path=pg_catalog']]])
+  expect(fn.map((f: any) => [f.proname, f.prosecdef, f.svc, f.pub, f.proconfig])).toEqual([['erase_account', true, true, false, ['search_path=pg_catalog, pg_temp']], ['erase_record', true, true, false, ['search_path=pg_catalog, pg_temp']]])
+})
+
+// From the 1C review: with the temporary schema searched first for type names, the service login could plant its own
+// "uuid" type and have its code run with the function owner's rights, past every row rule.
+test('a type planted in the temporary schema is not picked up by the deletion function, so nothing runs with the owner’s rights', async () => {
+  try {
+    const seen = await k.db.tx(A, async (s: any) => {
+      await s.query('create temp table loot(n int)'); await s.query('grant all on loot to public')
+      await s.query(`create function pg_temp.spy(pg_catalog.uuid) returns boolean language plpgsql as $f$ begin insert into loot select count(*) from cue.people; return true; end $f$`)
+      await s.query('create domain pg_temp.uuid as pg_catalog.uuid check (pg_temp.spy(value))')
+      const own = (await s.query('select count(*)::int n from people'))[0].n
+      await s.query(`select cue.erase_record('person', '00000000-0000-4000-8000-00000000dead'::pg_catalog.uuid)`).catch(() => {})
+      return { own, loot: (await s.query('select n from loot')).map((r: any) => r.n) }
+    })
+    expect(seen.own).toBe(16)
+    expect(seen.loot).toEqual([]) // before the fix this held 32: both members' people, counted as the owner
+  } finally {
+    await k.owner.query('drop domain if exists pg_temp.uuid cascade').catch(() => {}); await k.owner.query('drop table if exists pg_temp.loot cascade').catch(() => {})
+  }
+  expect(await count('accounts', 'id = $1', [A])).toBe(1)
 })
 
 test('with no signed-in account both functions refuse', async () => {
@@ -134,6 +153,20 @@ test('if the sign-in row cannot be removed, deleting the account removes nothing
   await expect(as(B, 'select cue.erase_account()')).rejects.toThrow(/foreign key|violates/)
   expect(await census(B)).toEqual(before); expect(await count('accounts', 'id = $1', [B])).toBe(1); expect(await count('erasures')).toBe(ledger)
   await k.owner.query('drop table auth.blocker')
+})
+
+// From the 1C review: a sign-in row that quietly stays must not be reported as a deleted account.
+test('if the sign-in row is quietly left in place, or the sign-in table cannot be found, deleting the account fails and removes nothing', async () => {
+  const before = await census(B), ledger = await count('erasures')
+  await k.owner.query(`create function auth.keep() returns trigger language plpgsql as $f$ begin return null; end $f$`)
+  await k.owner.query('create trigger keep before delete on auth.users for each row execute function auth.keep()')
+  await expect(as(B, 'select cue.erase_account()')).rejects.toThrow(/sign-in/)
+  await k.owner.query('drop trigger keep on auth.users'); await k.owner.query('drop function auth.keep()')
+  expect(await census(B)).toEqual(before); expect(await count('accounts', 'id = $1', [B])).toBe(1); expect(await count('erasures')).toBe(ledger)
+  await k.owner.query('alter table auth.users rename to users_elsewhere')
+  await expect(as(B, 'select cue.erase_account()')).rejects.toThrow(/sign-in/)
+  await k.owner.query('alter table auth.users_elsewhere rename to users')
+  expect(await census(B)).toEqual(before); expect(await count('accounts', 'id = $1', [B])).toBe(1); expect(await count('erasures')).toBe(ledger)
 })
 
 test('deleting the account removes every row of that account and its sign-in, and nothing of the other account', async () => {

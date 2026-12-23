@@ -10,6 +10,9 @@ const DIR = 'supabase/migrations'
 export async function freshDb(): Promise<TestDb> {
   const pg = new PGlite()
   for (const f of readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()) await pg.exec(readFileSync(join(DIR, f), 'utf8'))
+  // A stand-in for Supabase's sign-in table, with the two test members in it. Deleting an account removes its row here.
+  await pg.exec(`create schema auth; create table auth.users(id uuid primary key, email text);
+    insert into auth.users values ('00000000-0000-4000-8000-0000000000a1', 'a@example.test'), ('00000000-0000-4000-8000-0000000000b1', 'b@example.test')`)
   const owner: Sql = { query: async (text, params) => (await pg.query(text, params as any[])).rows as any[] }
   const hasRole = (await owner.query(`select 1 from pg_roles where rolname='cue_service'`)).length > 0
   const db: Db = {

@@ -9,6 +9,7 @@
 // Neither address is ever logged.
 import postgres from 'npm:postgres@3.4.5'
 import { handle } from '../_shared/http.ts'
+import { signedInAt } from '../_shared/signin.ts'
 import { routes } from '../_shared/routes/index.ts'
 import { pgDb } from '../_shared/pg.ts'
 import { publishableKey, serviceLogin } from '../_shared/login.ts'
@@ -46,7 +47,10 @@ const deps: Omit<Deps, 'db'> = {
       const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { authorization: `Bearer ${bearer}`, apikey: API_KEY } })
       if (!res.ok) return null
       const user = await res.json()
-      return typeof user?.id === 'string' ? { subject: user.id, signedInAt: typeof user.last_sign_in_at === 'string' ? user.last_sign_in_at : null } : null
+      if (typeof user?.id !== 'string') return null
+      // The token has just been accepted by Supabase, so its own record of when a code was entered can be read.
+      // (The user's last_sign_in_at is not used: it moves on every token renewal.)
+      return { subject: user.id, signedInAt: signedInAt(bearer)?.toISOString() ?? null }
     } catch { return null }
   },
   now: () => new Date(),

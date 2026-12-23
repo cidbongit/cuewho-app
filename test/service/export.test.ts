@@ -81,3 +81,18 @@ test('a ticket issued before a deletion gives the records as they are when it is
   expect(text).not.toContain(first); expect(text).not.toContain('A-ONLY draft') // the draft addressed to them went with their card
   expect(d.questions.find((q: any) => q.id === rid).status).toBe('stale')
 })
+
+// From the 1C review: "everything" has to include what the screens no longer show.
+test('a draft on a shortlist that has gone out of date is still in the copy, with the shortlist marked out of date', async () => {
+  k.setNow(new Date(k.now().getTime() + 2 * 3_600_000))
+  const id = (await k.call('A', 'POST', '/requests', { body: bodyFor(a.core, 'I need a mentor for a first-time builder.') })).json.data.id
+  const made = (await k.call('A', 'GET', '/requests/' + id)).json.data, card = made.cards.find((c: any) => c.slot === 1)
+  expect((await k.call('A', 'PATCH', '/requests/' + id, { version: made.version, body: { drafts: { [card.personId]: { email: { subject: 'KEPT subject', body: 'KEPT draft body' } } } } })).status).toBe(200)
+  await k.owner.query(`update cue.facts set body = body || ' (edited)', version = version + 1 where id = $1`, [card.basis.refs[0][0]])
+  const onScreen = (await k.call('A', 'GET', '/requests/' + id)).json.data
+  expect(onScreen.status).toBe('stale'); expect(JSON.stringify(onScreen)).not.toContain('KEPT draft body') // the screens hide it
+  const d = (await redeem('A', await ticket() as string)).json.data, q = d.questions.find((x: any) => x.id === id)
+  expect(q.status).toBe('stale')
+  expect(q.cards.find((c: any) => c.personId === card.personId).drafts).toEqual({ email: { subject: 'KEPT subject', body: 'KEPT draft body' } })
+  expect(d.readme).toContain('out of date')
+})

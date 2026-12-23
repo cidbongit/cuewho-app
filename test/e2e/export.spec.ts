@@ -30,8 +30,8 @@ test('"People and notes" downloads a spreadsheet file: a header and a row for ev
   const file = await take(page, 'Export people and notes')
   expect(file.name).toBe(`cuewho-people-and-notes-${today()}.csv`)
   const lines = file.text.replace(/^\ufeff/, '').trim().split('\r\n')
-  expect(lines[0]).toBe('Name,Organisation,Role,City,Where you met,Email,Phone,Status,Note type,Note,Note date,Tags,Used for matching')
-  expect(lines.filter(l => l.startsWith('Tunde Afolayan,')).length).toBe(2) // his two notes
+  expect(lines[0]).toBe('"Name","Organisation","Role","City","Where you met","Email","Phone","Status","Note type","Note","Note date","Tags","Used for matching"')
+  expect(lines.filter(l => l.startsWith('"Tunde Afolayan",')).length).toBe(2) // his two notes
   expect(lines.length).toBeGreaterThanOrEqual(1 + 16)
 })
 

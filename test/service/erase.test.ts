@@ -14,8 +14,7 @@ const erase = (as: string, kind: unknown, id: unknown, key?: string) => k.call(a
 
 beforeAll(async () => {
   k = await kit(); a = await seedPractice(k.owner, A); b = await seedPractice(k.owner, B)
-  await k.owner.query('create schema if not exists auth'); await k.owner.query('create table if not exists auth.users(id uuid primary key)')
-  await k.owner.query('insert into auth.users(id) values ($1), ($2)', [A, B])
+  // the harness has a stand-in auth.users with both members in it
 }, 60_000)
 afterAll(() => k.close())
 
