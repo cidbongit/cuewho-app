@@ -11,10 +11,11 @@ import { handle } from '../../supabase/functions/_shared/http.ts'
 import { routes } from '../../supabase/functions/_shared/routes/index.ts'
 import { pgDb } from '../../supabase/functions/_shared/pg.ts'
 import type { Deps } from '../../supabase/functions/_shared/types.ts'
+import { seedPractice, bodyFor } from '../service/seed.ts'
 
 const BIN = ['/usr/lib/postgresql/17/bin', '/usr/lib/postgresql/16/bin'].find(existsSync)
 const PORT = 54329, A = '00000000-0000-4000-8000-0000000000a1'
-let dir = '', server: ChildProcess | null = null, pg: ReturnType<typeof postgres>, deps: Deps
+let dir = '', server: ChildProcess | null = null, pg: ReturnType<typeof postgres>, deps: Deps, seed: Awaited<ReturnType<typeof seedPractice>>
 const asPostgres = (cmd: string, args: string[]) => process.getuid?.() === 0
   ? execFileSync('su', ['postgres', '-c', [cmd, ...args].map(a => `'${a.replace(/'/g, `'\\''`)}'`).join(' ')], { stdio: 'pipe' })
   : execFileSync(cmd, args, { stdio: 'pipe' })
@@ -32,6 +33,7 @@ beforeAll(async () => {
   for (const f of readdirSync('supabase/migrations').sort()) await owner.file(join('supabase/migrations', f))
   await owner.unsafe(`alter role cue_service password 'local-test-only'`)
   await owner.unsafe(`insert into cue.accounts(id,subject_key,display_name,notice_version,accepted_at,status) values('${A}','${A}','Founder A','founder-test-2026-12',now(),'active')`)
+  seed = await seedPractice({ query: (text, params) => owner.unsafe(text, params as never[]) as never }, A)
   await owner.end()
   pg = postgres({ host: '127.0.0.1', port: PORT, user: 'cue_service', password: 'local-test-only', database: 'postgres', prepare: false, max: 2, onnotice: () => {} })
   deps = { db: pgDb(pg as never), verify: async b => b === 'tok-A' ? { subject: A } : null, now: () => new Date('2026-12-23T10:00:00Z'), uuid: () => crypto.randomUUID(), log: () => {}, origins: [] }
@@ -69,4 +71,20 @@ test.skipIf(!BIN)('the service saves and replays through the production driver a
   expect(read.json.data.facts.find((f: any) => f.kind === 'experience')).toMatchObject({ tags: ['events', 'tastings'], searchable: true })
   expect((await call('PATCH', '/people/' + pid, { tie: 1, state: 'archived', city: null }, undefined, 1)).json.data).toEqual({ id: pid, version: 2 })
   expect((await call('PATCH', '/account', { reminders: false }, undefined, 1)).status).toBe(200)
+})
+
+test.skipIf(!BIN)('a question is matched, stored and read back through the production driver', async () => {
+  const project = await call('POST', '/projects', { title: 'Driver check', purpose: 'Arrays and JSON through postgres.js' })
+  expect(project.status).toBe(201)
+  expect((await call('PATCH', '/projects/' + project.json.data.id, { archived: true }, undefined, 1)).json.data.version).toBe(2)
+  const asked = await call('POST', '/requests', bodyFor(seed.core, 'I need a mentor for a first-time builder.', { unaided: [seed.uuid('p9')] }))
+  expect(asked.status).toBe(201); expect(asked.json.data).toMatchObject({ version: 1, revision: 1, status: 'ready' })
+  const read = await call('GET', '/requests/' + asked.json.data.id)
+  expect(read.status).toBe(200)
+  const top = read.json.data.cards.filter((c: any) => c.slot).sort((a: any, b: any) => a.slot - b.slot)
+  expect(top.map((c: any) => seed.nameOf(c.personId))).toEqual(['Tunde Afolayan', 'Ifeoma Eze'])
+  expect(top[0].basis.refs).toEqual([[seed.uuid('f1'), 1]]) // jsonb came back as data, not as a string
+  expect(read.json.data.needs).toEqual([{ label: 'Mentoring', required: ['mentoring'], optional: [] }])
+  expect(read.json.data.filters).toMatchObject({ unaided: [seed.uuid('p9')], omit: [], location: 'Any' })
+  expect((await call('GET', '/requests')).json.data.items.length).toBe(1)
 })

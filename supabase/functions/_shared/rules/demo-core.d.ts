@@ -12,6 +12,8 @@ export function demoCore(today: string, makeId: () => string): {
   db(): DemoData & { runs: DemoRun[] }
   parseBrief(q: string, projectId?: string): DemoCfg
   needsClarifying(q: string, cfg: DemoCfg): boolean
+  unsafeQuestion(q: string): boolean
+  briefIntent(q: string): { intro?: boolean; money?: boolean; [k: string]: unknown }
   makeRun(cfg: DemoCfg, family?: string): DemoRun
   stale(run: DemoRun): boolean
   gaps(run: DemoRun, order?: string[]): DemoNeed[]

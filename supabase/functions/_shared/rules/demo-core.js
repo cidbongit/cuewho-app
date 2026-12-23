@@ -492,5 +492,6 @@ function details(r,k){
 
 
 const needsClarifying=(q,c)=>!!(!c.needs.length||c.needs.length>3||/\b(except|without|not|exclude|but no)\b/i.test(q)&&!c.avoid)
-return {load(data){db={...empty(),...data};return db},seed(){seed();return db},db:()=>db,parseBrief,needsClarifying,makeRun,stale,gaps,rank,candidates,norm,tags,tagKey,topics,usable,routeOK,helpTypes,modes,person}
+const unsafeQuestion=q=>/unaccompanied|without an adult|without (?:a |an )?(?:parent|guardian)|children alone|solo child|unsupervised|pupil (?:name|address|data)/i.test(q)
+return {load(data){db={...empty(),...data};return db},seed(){seed();return db},db:()=>db,parseBrief,needsClarifying,unsafeQuestion,briefIntent,makeRun,stale,gaps,rank,candidates,norm,tags,tagKey,topics,usable,routeOK,helpTypes,modes,person}
 }
