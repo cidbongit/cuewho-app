@@ -131,6 +131,11 @@ export function createServiceStore(api) {
       }
       if (result.runs?.length) db.runs.sort(newestFirst)
     },
+    /** Everything the member has saved, built by the service for this one call. Needs a sign-in from the last ten minutes. */
+    async exportAll() {
+      const { ticket } = await api.request('POST', '/export', { key: crypto.randomUUID() })
+      return api.request('GET', '/export/' + ticket)
+    },
     /** Delete the whole account and its sign-in. Resolves with the receipt code. Needs a sign-in from the last ten minutes. */
     async eraseAccount() { return (await api.request('POST', '/account/erase', { body: { confirm: 'DELETE' }, key: crypto.randomUUID() })).code },
   }

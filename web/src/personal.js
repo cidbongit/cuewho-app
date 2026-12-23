@@ -1,5 +1,6 @@
 // CueWho Personal workspace. Lifted from demo 1.1 by tools/extract-demo.mjs, then edited for release 1A.
 import { sensitive } from '../../supabase/functions/_shared/rules/restricted.ts'
+import { toCsv, fileName } from './export.js'
 export function personal(document, platformAccount, hooks) {
 const {BUILD,SIGNED_IN}=hooks.stage
 // Release 1A. live: signed in, with records kept by the service. guard: the save in progress (see dispatch).
@@ -1284,7 +1285,7 @@ function readLocal(){return null}
 function writeLocal(a){memoryStore=a}
 function tabKey(k){}
 function download(name,data){
- let txt=typeof data==='string',b=new Blob([txt?'\ufeff'+data:JSON.stringify(data,null,2)],{type:txt?'text/plain;charset=utf-8':'application/json'}),a=document.createElement('a')
+ let txt=typeof data==='string',b=new Blob([txt?(data.startsWith('\ufeff')?'':'\ufeff')+data:JSON.stringify(data,null,2)],{type:txt?(name.endsWith('.csv')?'text/csv;charset=utf-8':'text/plain;charset=utf-8'):'application/json'}),a=document.createElement('a')
  a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
 function commit(label){
@@ -1438,7 +1439,7 @@ function security(){
 }
 function settingsPage(){
  visit('S27')
- return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut'))+block('Your data',para('Deleting your account removes everything you have saved in CueWho and your sign-in.','meta'),row(btn('Delete account',()=>erase('account'),'Trash2','btn danger'))):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
+ return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut'))+block('Your data',para('Take a copy of your records. “Everything” is one file with all you have saved. “People and notes” opens in a spreadsheet.','meta'),row(btn('Export everything',()=>exportLive('everything'),'Download'),btn('Export people and notes',()=>exportLive('people'),'FileText')),para('Deleting your account removes everything you have saved in CueWho and your sign-in.','meta'),row(btn('Delete account',()=>erase('account'),'Trash2','btn danger'))):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
 }
 function notice(){
  if(live)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice founder-test-2026-12',para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct any record, and archive or block a person. Deleting single records and your whole account arrives in a later release. Until then, ask the CueWho team and the records will be removed from the database for you.'))+actionsRow(btn('Done',pop)))
@@ -1470,6 +1471,13 @@ function exportStatus(){
  modal('S29','Export status',status)
 }
 
+function exportLive(kind){
+ // Built by the service for this one answer and saved straight to the device. Nothing of it is kept by the page or by CueWho.
+ if(saving)return
+ saving=true
+ return hooks.store.exportAll().then(data=>{let name=fileName(kind,day());download(name,kind==='people'?toCsv(data):data);toast('Downloaded '+name+'. CueWho keeps no copy of it.')},
+  e=>{if(e?.recent)return signInAgain('export your records');if(e?.code!=='E13')toast(e?.message||'Could not export. Try again.')}).finally(()=>{saving=false})
+}
 function signInAgain(what){
  // Export and deleting the account need a sign-in from the last ten minutes. The member is still signed in; nothing was done.
  modal('S03','Sign in again',()=>hint('To '+what+', CueWho needs a sign-in from the last ten minutes. Sign in again, then repeat this step. Nothing has been changed.','warm','LockKeyhole')+actionsRow(btn('Cancel',pop),cta('Sign in again',async()=>{try{await hooks.auth.signOut(false)}catch{await hooks.auth.forget?.()}lock('Sign in again, then repeat the step.')},'LogIn')),{nested:true})
@@ -1491,7 +1499,7 @@ function erase(kind,id){
  }
  const gone=live?'This cannot be undone. A backup copy can exist for up to seven days, then it is gone too. Anything you exported or copied out stays where you put it.':'This cannot be undone. Copies outside this browser are unaffected.'
  function open(){
- modal('S30',titles[kind],()=>hint(message[kind],'warm','TriangleAlert')+para(gone)+(full?row(tag(db.people.length+(db.people.length===1?' contact':' contacts')),tag(db.tasks.length+(db.tasks.length===1?' task':' tasks')),tag(db.runs.length+(db.runs.length===1?' plan':' plans')))+input('confirm','Type '+phrase+' to confirm','','autocomplete="off"'):'')+actionsRow(btn('Cancel',pop),btn(titles[kind],()=>{
+ modal('S30',titles[kind],()=>hint(message[kind],'warm','TriangleAlert')+para(gone)+(full?row(tag(db.people.length+(db.people.length===1?' contact':' contacts')),tag(db.tasks.length+(live?(db.tasks.length===1?' follow-up':' follow-ups'):(db.tasks.length===1?' task':' tasks'))),tag(db.runs.length+(live?(db.runs.length===1?' question':' questions'):(db.runs.length===1?' plan':' plans'))))+input('confirm','Type '+phrase+' to confirm','','autocomplete="off"'):'')+actionsRow(btn('Cancel',pop),btn(titles[kind],()=>{
  if(full&&vals().confirm!==phrase)return problem('Type '+phrase+' exactly to proceed.')
  if(live&&kind==='account'){
   // Not a save of a change: one request, and then there is no account to show.
