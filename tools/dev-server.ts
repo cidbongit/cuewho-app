@@ -7,6 +7,7 @@ import { freshDb, type TestDb } from '../test/db/harness.ts'
 import { handle } from '../supabase/functions/_shared/http.ts'
 import { routes } from '../supabase/functions/_shared/routes/index.ts'
 import type { Deps } from '../supabase/functions/_shared/types.ts'
+import { seedPractice } from '../test/service/seed.ts'
 
 const PORT = Number(process.env.PORT ?? 4173), ROOT = 'web/dist', ORIGIN = 'http://localhost:' + PORT
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' }
@@ -36,6 +37,12 @@ createServer(async (req, res) => {
   try {
     if (url.pathname === '/__reset') { await reset(); return res.writeHead(204).end() }
     if (url.pathname === '/__fail-next') { failNext = true; return res.writeHead(204).end() }
+    // Load demo 1.1's practice network into one founder's account, so the signed-in screens have people to find.
+    if (url.pathname === '/__seed') {
+      const who = url.searchParams.get('who') === 'B' ? B : A
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+      await seedPractice(t.owner, who, today); return res.writeHead(204).end()
+    }
     if (url.pathname === '/__revoke') { revoked.add(url.searchParams.get('who') ?? ''); return res.writeHead(204).end() }
     if (url.pathname === '/__reset-revoked') { revoked.clear(); return res.writeHead(204).end() }
     if (url.pathname.startsWith('/__auth/')) {

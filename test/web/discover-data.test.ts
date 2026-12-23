@@ -1,9 +1,12 @@
 // The screens' copy of projects and shortlists: how service rows become what demo 1.1's screens read,
 // and how a change on screen becomes one request to the service.
 import { test, expect } from 'vitest'
-import { toMirror, runBody } from '../../web/src/map.js'
-import { plan } from '../../web/src/plan.js'
+import { toMirror as toMirrorJs, runBody } from '../../web/src/map.js'
+import { plan as planJs } from '../../web/src/plan.js'
 import { createServiceStore, settle } from '../../web/src/store.js'
+
+// The screen modules are plain JavaScript; their inferred types are too narrow for these checks.
+const toMirror = toMirrorJs as (kind: string, wire: any) => any, plan = planJs as (before: any, after: any, opts?: any) => any
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x))
 const wire = (): any => ({ id: 'R1', version: 3, familyId: 'F1', revision: 2, projectId: 'PR', brief: 'Who can advise on mentoring?', helpType: 'advice', rankMode: 'fit', priority: -1,
@@ -86,7 +89,7 @@ test('projects are created and changed, and come before the questions and follow
   const r = toMirror('run', wire()); r.id = 'local-run'; r.cfg.project = 'new-pr'; a.runs.unshift(r)
   a.tasks.push({ id: 'new-task', pid: 'P', summary: 'Send the deck', side: 'Mine', type: 'Promise', status: 'Open', due: '', snooze: '', tags: [], project: 'new-pr', rid: 'local-run', parent: '' })
   const s = steps(b, a)
-  expect(s.map(x => x.m + ' ' + x.p)).toEqual(['PATCH /projects/PR', 'POST /projects', 'POST /requests', 'POST /capture'])
+  expect(s.map((x: any) => x.m + ' ' + x.p)).toEqual(['PATCH /projects/PR', 'POST /projects', 'POST /requests', 'POST /capture'])
   expect(s[0]).toMatchObject({ v: 2, b: { title: 'SheCode.ai cohort 2', archived: true } })
   expect(s[1]).toMatchObject({ b: { title: 'Kalmev', purpose: 'School run' }, makes: { self: 'new-pr' } })
   expect(s[2].b.projectId).toBe('new-pr')

@@ -485,7 +485,7 @@ function details(r,k){
  if(intro){why=first(p)+' can connect you with '+q.name+' for '+what.toLowerCase()+'.';ask='Would you be open to checking whether an introduction would be welcome?';opener='I’m exploring a new project.';offer='Offer a two-sentence brief that is easy to forward.'}
  let response=intro?db.intros.find(a=>a.rid===r.id&&a.link===k.via):null
  if(response&&['Declined','Withdrawn','Cancelled','Expired','Invalidated'].includes(response.status)){why='This introduction has closed.';ask='No further outreach on this request.'}
- let uncertainty=intro?(response?.end?'Closed · '+response.status:response?.status==='Agreed'?'Both permissions recorded.':'Both people must agree first.'):f?.template===0?'Funding is unconfirmed.':f?.template===15?'Rights are unconfirmed.':'Availability is unconfirmed.'
+ let uncertainty=intro?(response?.end?'Closed · '+response.status:response?.status==='Agreed'?'Both permissions recorded.':live?'The introduction is theirs to offer.':'Both people must agree first.'):f?.template===0?'Funding is unconfirmed.':f?.template===15?'Rights are unconfirmed.':'Availability is unconfirmed.'
  if(!intro&&k.hits.some(i=>r.cfg.needs[i].required.includes(tagKey(17)))){uncertainty='Authority recorded. This project has no confirmed award.';if(!t)ask='Could you advise whether this project qualifies for your funding process?'}
  if(!intro&&f?.kind==='Offer'&&f.template==null&&!t&&!r.cfg.funding)why='You confirmed an offer for '+what.toLowerCase()+' on '+fmt(f.date,true)+'.'
  if(risky(ask)||risky(what)){ask='Would you be open to a brief discussion of the project?'}
@@ -510,6 +510,7 @@ function valid(root=panel){for(let x of $$('input,select,textarea',root))if(!x.c
 const restricted=s=>/\b(?:passport number|medical diagnosis|credit card|national identity number|restricted.data|password is|pupil details|private key|account number|secret pin)\b/i.test(s)||/\b\d{13,19}\b/.test(s)
 const risky=s=>restricted(s)||/@|https?:\/\/|\+?\d[\d\s()-]{8,}\d/i.test(s)
 const writing=(s)=>{if(!s)return problem('Please complete the required fields.');if(restricted(s))return problem('This looks sensitive. Remove the restricted information before continuing.');let kind=sensitive(s);if(kind)return problem(kind==='identity'?'This looks like an identity number. Remove it and save again.':'This looks like a '+kind+' detail about a person. Remove it and save again.');return true}
+const asking=s=>{if(!live)return writing(s);if(!s)return problem('Please complete the required fields.');if(restricted(s))return problem('This looks sensitive. Remove the restricted information before continuing.');let kind=sensitive(s,{health:false});if(kind)return problem(kind==='identity'?'This looks like an identity number. Remove it and save again.':'This looks like a '+kind+' detail about a person. Remove it and save again.');return true}
 function modal(s,h,fn,opts={}){if(stack.some(a=>a.opts.captureSheet)&&!opts.captureSheet&&!opts.guard)opts.backOnly=true;if(panel.open&&stack.at(-1)?.opts?.guard){let a=stack.at(-1);a.preserve=[...panel.children].filter(n=>n.id!=='toast');a.scroll=panel.scrollTop;a.focus=document.activeElement}if(!stack.length){returnFocus=document.activeElement;rememberFocus=returnFocus?.innerText||returnFocus?.getAttribute('aria-label')||''}visit(s);stack.push({s,h,fn,opts});draw()}
 function draw(){let n=$('#toast');if(n&&n.parentElement!==document.body)document.body.append(n);
  if(!stack.length){closeAll();return}
@@ -538,7 +539,6 @@ function nav(next,id='',opts={}){if(next==='discover'&&!opts.keep&&area==='disco
 let original=''
 const modified=()=>area==='discover'&&draftBrief!==original
 function beginBrief(q='',proj='',id='',focus='',force=false){
- if(live)return toast('Search opens in the next release.')
  let fn=()=>{draftBrief=original=q;which=proj;editing=id;nav('discover','',{focus,keep:true});$('#brief')?.focus({preventScroll:true})}
  if(!force&&area==='discover'&&modified())ask('Replace this brief?','Keep editing your question or switch to a different one.','Replace',fn,false,'Keep editing');else fn()
 }
@@ -559,7 +559,7 @@ function paint(){
  document.documentElement.classList.toggle('large',!!db?.user?.large)
  document.documentElement.classList.toggle('still',!!db?.user?.still)
  if(area==='gate'){platformAccount();app.innerHTML=gatePage();return}
- let item=area==='results'?'discover':area,navs=[['discover','Discover','Compass'],['network','My network','UsersRound'],['projects','Projects','FolderClosed'],['tasks','Follow-ups','CalendarCheck'],['saved','Saved','Bookmark']].filter(n=>!live||!['projects','saved'].includes(n[0]))
+ let item=area==='results'?'discover':area,navs=[['discover','Discover','Compass'],['network','My network','UsersRound'],['projects','Projects','FolderClosed'],['tasks','Follow-ups','CalendarCheck'],['saved','Saved','Bookmark']]
  let navHtml=navs.map(([id,s,i])=>wrap(ic(i)+`<span>${s}</span>`+(id==='tasks'&&due().length?`<b>${due().length}</b>`:''),()=>nav(id),'navitem '+(id===item?'active':''),id===item?'aria-current="page"':'')).join('')
  let who=db.user.name.split(' ').slice(0,2).map(x=>x[0]).join('')
  let main=area==='results'?resultsPage():area==='network'?networkPage():area==='projects'?projectsPage():area==='tasks'?tasksPage():area==='saved'?savedPage():area==='settings'?settingsPage():discover()
@@ -569,7 +569,7 @@ function paint(){
  app.innerHTML=`<header><div class="limit bar"><nav>${navHtml}</nav><div class="end"></div></div></header>
  <main class="limit" id="main" tabindex="-1"><div class="tools"><div class="row">${tag(practice?'Practice mode':live?'Signed in':'Test account','lav',practice?'FlaskConical':'LockKeyhole')}<span class="meta">${practice?'Fictional contacts · Resets on refresh':live?'Private to you · Kept by CueWho':'Temporary storage only'}</span></div><div class="row">${live?'':linkBtn('Review guide',guide,'BookOpen')}${practice?btn('Reset',resetSample,'RotateCcw','link subtle reset'):''}${btn(practice?'Try sign-in':'Settings',practice?()=>enterGate():()=>nav('settings'),practice?'LogIn':'Settings','link subtle sign')}</div></div>${offset?hint('Demo clock · '+fmt(day(),true)+' · '+offset+' days ahead. Use Review guide to change time.','','Clock'):''}${main}</main>
  <footer class="limit">${linkBtn('Privacy & help',notice,'ShieldCheck')}<span>${live?'You already know who to call.':'Remember who matters. Follow through. · Fictional data only'}</span>${linkBtn('Settings',()=>nav('settings'),'Settings')}</footer>`
- if(area==='discover'&&!live)bindBrief()
+ if(area==='discover')bindBrief()
  if(area==='network')bindNetwork()
  if(area==='tasks')bindTasks()
  if(area==='saved')bindSaved()
@@ -810,7 +810,6 @@ function baseActions(f){let start='';return {after(){start=JSON.stringify(vals()
 
 
 function discover(){
- if(live)return liveDiscover()
  visit('S11');if(practice)visit('S05')
  let list=promises().sort(ordered).slice(0,3)
  let examples=practice?guides.slice(0,4):db.projects.filter(p=>!p.archived).slice(0,4).map(p=>[p.id,p.name,p.icon])
@@ -821,10 +820,10 @@ function discover(){
  <div id="edited"></div></div>
  <div class="art" aria-hidden="true"><svg viewBox="0 0 450 340" fill="none"><g transform="rotate(-24 225 170)" stroke="#a796f4" stroke-width="1.25"><ellipse cx="224" cy="170" rx="224" ry="115" stroke-dasharray="4 6"/><ellipse cx="224" cy="170" rx="252" ry="139" opacity=".56"/><ellipse cx="224" cy="170" rx="287" ry="160" opacity=".32"/><circle cx="0" cy="170" r="5" fill="#9673f9"/><circle cx="449" cy="170" r="5" fill="#a48cff"/></g><path d="M51 61Q52 78 69 79Q52 80 51 97Q50 80 33 79Q50 78 51 61M385 236Q386 247 397 248Q386 249 385 260Q384 249 373 248Q384 247 385 236" fill="#9d82fb"/><path d="M79 48Q80 55 87 56Q80 57 79 64Q78 57 71 56Q78 55 79 48" fill="#fd8280"/></svg><img alt="" src="${art.book}"></div>
  </section>
- ${!db.people.length?box(between(title('Start with one person','Record a name and one useful detail. Use invented information only.'),row(cta('Add a person',()=>capture('','',true),'UserPlus'),btn('Try practice',()=>switchPractice(),'FlaskConical')))):''}
+ ${!db.people.length?box(between(title('Start with one person',live?'Record a name and one useful detail. Questions are answered from what you have saved.':'Record a name and one useful detail. Use invented information only.'),row(cta('Add a person',()=>capture('','',true),'UserPlus'),live?'':btn('Try practice',()=>switchPractice(),'FlaskConical')))):''}
  <section class="vStrip" aria-label="Capture and compare">
  ${wrap('<i>'+ic('FileText',20)+'</i>'+title('Type a note','Write up a meeting or a promise.'),()=>voiceNote('' ,null,which),'vQuick')}
- ${wrap('<i>'+ic('BadgeCheck',20)+'</i>'+title('Compare three asks','Funder, reviewer or mentor?'),comparison,'vQuick')}
+ ${live?'':wrap('<i>'+ic('BadgeCheck',20)+'</i>'+title('Compare three asks','Funder, reviewer or mentor?'),comparison,'vQuick')}
  </section>
  <div class="panels"><section class="paper">${between('<h2>Who is waiting to hear from me?</h2>',linkBtn('View all',()=>nav('tasks')))}${list.map(t=>taskRow(t,true)).join('')||viewEmpty('No commitments yet','Capture a promise to see it here.',btn('Quick capture',()=>capture(),'Plus'),'CalendarCheck')}</section>
  <section class="paper">${between('<h2>Recent call plans</h2>',linkBtn('View all',()=>nav('projects','',{tab:'History'})))}${db.runs.slice(0,practice?2:3).map(r=>historyRow(r,true)).join('')||viewEmpty('Ready for your first question','Your submitted briefs and revisions will appear here.',btn('Ask a question',()=>$('#brief').focus(),'Sparkles'),'BookOpen')}${practice?wrap(ic('Store',22)+title('Try the bottled zobo story','See how a promise changes the first call.')+ic('ChevronRight'),()=>loadExample(4,true),'rowbtn story'):''}</section></div>`
@@ -840,7 +839,7 @@ function chooseProject(){
 function editProject(id='',pick=false){
  let p=project(id)||{}
  modal('S12',id?'Edit project':'New project',()=>input('name','Project name',p.name,'required maxlength="120"')+textArea('desc','Purpose (optional)',p.desc,'maxlength="500"')+actionsRow(btn('Cancel',back),cta('Save project',()=>{
- let v=vals();if(!valid()||!writing(v.name)||!writing(v.name+' '+v.desc))return
+ let v=vals();if(!valid()||!asking(v.name)||!asking(v.name+' '+v.desc))return
  if(db.projects.some(z=>z.id!==id&&norm(z.name)===norm(v.name)))return problem('That name is already in use. Choose another.')
  if(id)Object.assign(p,v);else {p={...v,id:uid(),date:day(),archived:false,icon:'FolderClosed'};db.projects.unshift(p)}
  commit('Project saved');if(pick){which=p.id;editing='';closeAll();paint()}else refreshPage('Project saved')
@@ -858,7 +857,7 @@ function bindProjects(){
 }
 function projectDetail(id){
  let p=project(id)
- modal('S12',()=>p.name,()=>para(p.desc||'No description added')+row(tag(p.archived?'Archived':'Active'),tag(fmt(p.date,true)))+row(!p.archived?cta('New brief',()=>beginBrief('',id),'Plus'):'',btn('Edit',()=>editProject(id),'Pencil'),btn(p.archived?'Restore':'Archive',()=>ask(p.archived?'Restore project?':'Archive project?','Previous plans and open promises remain available.',p.archived?'Restore':'Archive',()=>{p.archived=!p.archived;if(which===p.id){which='';editing=''};commit('Project status changed');refreshPage('Project updated')}),'Archive'),iconBtn('Delete project',()=>erase('project',id),'Trash2'))+block('Questions and revisions',db.runs.filter(r=>r.cfg.project===id).map(r=>historyRow(r)).join('')||para('No questions yet.'))+block('Open promises',db.tasks.filter(t=>t.project===id&&t.status==='Open').map(t=>taskRow(t,true)).join('')||para('None recorded.')))
+ modal('S12',()=>p.name,()=>para(p.desc||'No description added')+row(tag(p.archived?'Archived':'Active'),tag(fmt(p.date,true)))+row(!p.archived?cta('New brief',()=>beginBrief('',id),'Plus'):'',btn('Edit',()=>editProject(id),'Pencil'),btn(p.archived?'Restore':'Archive',()=>ask(p.archived?'Restore project?':'Archive project?','Previous plans and open promises remain available.',p.archived?'Restore':'Archive',()=>{p.archived=!p.archived;if(which===p.id){which='';editing=''};commit('Project status changed');refreshPage('Project updated')}),'Archive'),live?'':iconBtn('Delete project',()=>erase('project',id),'Trash2'))+block('Questions and revisions',db.runs.filter(r=>r.cfg.project===id).map(r=>historyRow(r)).join('')||para('No questions yet.'))+block('Open promises',db.tasks.filter(t=>t.project===id&&t.status==='Open').map(t=>taskRow(t,true)).join('')||para('None recorded.')))
 }
 function historyRow(r,compact=false){
  let p=project(r.cfg.project),a=r.order.map(person).filter(Boolean)
@@ -891,6 +890,7 @@ function confirmNeeds(c,family=''){
  function grab(){
  let a=vals()
  for(let k of ['help','cities','location','exclude','avoid','focus'])v[k]=a[k]??v[k]
+ if(live&&$('#unaided'))v.unaided=$$('#unaided input:checked').map(e=>e.value)
  v.priority=Number(a.priority??v.priority)
  v.needs=v.needs.map((n,i)=>({label:a['lab'+i]??n.label,required:tags(a['req'+i]??n.required.join(',')),optional:tags(a['opt'+i]??n.optional.join(','))}))
  }
@@ -904,12 +904,13 @@ function confirmNeeds(c,family=''){
  if(v.needs.some(n=>n.required.some(k=>tags(v.exclude).includes(k))))return problem('A required topic is excluded. Remove one constraint.')
  if((v.funding||v.help==='Funding'||v.needs.some(n=>n.required.includes(tagKey(17))))&&(v.needs.length!==1||!v.needs[0].required.includes(tagKey(17))||!['Funding','Introduction'].includes(v.help)))return problem('Funding requires a separate search with Confirmed funding as a required topic. Edit the question for a different ask.')
  if(briefIntent(v.brief).intro&&v.help!=='Introduction')return problem('Keep Introduction selected or edit the question for direct help.')
- if(!writing(JSON.stringify(v)))return
+ if((v.unaided||[]).length>5)return problem('Choose up to five people.')
+ if(!asking(live?[v.brief,v.cities,v.exclude,v.avoid,...v.needs.flatMap(n=>[n.label,...n.required,...n.optional])].join(' . '):JSON.stringify(v)))return
  if(v.project&&(!project(v.project)||project(v.project).archived))return problem('Restore this project before submitting.')
  if(failNext==='search'||failNext==='limit'){let slow=failNext==='limit';failNext='';return problem(slow?'Too many searches. Your brief is here. Wait a moment and try again.':'Search unavailable · Demo 503. Your brief is unchanged. Try again.')}
  if(v.priority>=v.needs.length)v.priority=-1
  let r=makeRun(v,family)
- draftBrief=original=editing=which='';commit('Brief submitted');nav('results',r.id);say(r.order.length+' call'+(r.order.length===1?'':'s')+' supported. '+gaps(r).length+' gap'+(gaps(r).length===1?'':'s')+'.')
+ commit('Brief submitted');draftBrief=original=editing=which='';nav('results',r.id);say(r.order.length+' call'+(r.order.length===1?'':'s')+' supported. '+gaps(r).length+' gap'+(gaps(r).length===1?'':'s')+'.')
  }
  function screen(){
  let advanced=!!(v.avoid||v.exclude||v.focus||v.location!=='Any')
@@ -918,11 +919,12 @@ function confirmNeeds(c,family=''){
  between('<h3>Needs</h3>',v.needs.length<3?linkBtn('Add need',()=>{grab();v.needs.push(needFor(''));draw()},'Plus'):tag('Up to three'))+
  v.needs.map((n,i)=>`<details class="fold" ${!n.label?'open':''}><summary>${ic('Pencil',17)}<span class="grow">${esc(n.label||'Add a need')}</span>${ic('ChevronDown',18)}</summary><div class="box">${input('lab'+i,'Need '+(i+1),n.label,'required maxlength="80" list="topiclist" data-lab="'+i+'"')}${grid(input('req'+i,'Required topics',n.required.join(', '),'maxlength="160" required list="topiclist"'),input('opt'+i,'Optional topics',n.optional.join(', '),'maxlength="160"'))}${para('Separate topics with commas. Every required topic needs evidence.','meta')}${v.needs.length>1?linkBtn('Remove need',()=>{grab();v.needs.splice(i,1);if(v.priority===i)v.priority=-1;else if(v.priority>i)v.priority--;draw()},'Trash2'):''}</div></details>`).join('')+datalist()+
  `<details class="fold" ${advanced?'open':''}><summary>${ic('SlidersHorizontal',17)}${title('Location and exclusions',place)}${ic('ChevronDown',18)}</summary><div class="box">${grid(input('cities','Cities',v.cities,'placeholder="Lagos, Abuja" maxlength="160"'),select('location','Location rule',['Any','Only','Prefer'],v.location))}${grid(input('avoid','Exclude cities',v.avoid,'maxlength="120"'),input('exclude','Exclude names or topics',v.exclude,'maxlength="180"'))}${select('focus','Search within',choices(db.people.filter(active),'All active contacts'),v.focus)}</div></details>`+
+ (live&&db.people.filter(active).length?`<details class="fold" id="unaided" ${(v.unaided||[]).length?'open':''}><summary>${ic('UsersRound',17)}${title('Who would you have called anyway?','Optional. Up to five. It shows whether CueWho found anyone new.')}${ic('ChevronDown',18)}</summary><div class="box">${db.people.filter(active).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<label class="check"><input type="checkbox" value="${esc(p.id)}" ${(v.unaided||[]).includes(p.id)?'checked':''}><span>${esc(p.name)}</span></label>`).join('')}</div></details>`:'')+
  '<div id="routehint"></div>'+actionsRow(btn('Edit question',()=>beginBrief(v.brief,v.project,editing,v.focus,true)),cta('Show my calls',submit,'Sparkles'))
  }
  modal('S13','Confirm what you need',screen,{after:()=>{
  $$('[data-lab]',panel).forEach(e=>e.oninput=()=>{let i=e.dataset.lab;val('req'+i).value=norm(e.value);val('priority').options[Number(i)+1].textContent=e.value;e.closest('details').querySelector('summary span').textContent=e.value||'New need'})
- let tip=()=>{$('#routehint').innerHTML=val('help').value==='Introduction'?hint('Introductions require a recorded route. Both people must agree before you copy the introduction.'):''}
+ let tip=()=>{$('#routehint').innerHTML=val('help').value==='Introduction'?hint(live?'Introductions require a recorded route. CueWho drafts your message to the person who can introduce you.':'Introductions require a recorded route. Both people must agree before you copy the introduction.'):''}
  val('help').onchange=tip;tip()
  val('cities').onchange=()=>{if(vals().cities&&vals().location==='Any')val('location').value='Only'}
  }})
@@ -933,7 +935,7 @@ function resultsPage(){
  let r=run(current);if(!r)return viewEmpty('Plan unavailable','It may have been removed.',btn('Discover',()=>beginBrief()))
  let locked=stale(r),c=r.cfg,p=project(c.project),paused=p?.archived,order=r.order
  let revise=()=>beginBrief(c.brief,c.project,r.id,c.focus),again=()=>confirmNeeds(r.rule==='Personal 1.1'?c:parseBrief(c.brief,c.project),r.family)
- let heading=between(row(linkBtn('Discover',()=>beginBrief(),'Compass'),tag(prName(c.project)),tag('Revision '+r.number)),row(!paused?btn('Edit question',revise,'Pencil'):'',!paused?btn('Rerun',again,'RefreshCw'):'',iconBtn('Delete brief',()=>erase('brief',r.id),'Trash2')))
+ let heading=between(row(linkBtn('Discover',()=>beginBrief(),'Compass'),tag(prName(c.project)),tag('Revision '+r.number)),row(!paused?btn('Edit question',revise,'Pencil'):'',!paused?btn('Rerun',again,'RefreshCw'):'',live?'':iconBtn('Delete brief',()=>erase('brief',r.id),'Trash2')))
  let hero=`<div class="resulthead">${heading}<h1>First Three Calls</h1>${para(c.brief,'quote')}${row(tag(c.help,'lav'),...c.needs.map(n=>tag(n.label)),c.location!=='Any'?tag(c.cities+' · '+c.location,'','MapPin'):'')}</div>`
  if(locked)return hero+viewEmpty('Evidence changed','A contact, permission route or supporting detail changed. Earlier drafts are unavailable. Review the question and run a fresh search.',paused?btn('View project',()=>projectDetail(c.project)):cta('Review and rerun',again,'RefreshCw'),'ShieldAlert')
  let missing=gaps(r);if(missing.length&&!r.omit.length)hero+=nextStepFor(c)
@@ -944,11 +946,11 @@ function resultsPage(){
  if(!order.length)return hero+notices+viewEmpty(r.omit.length?'All calls dismissed':'No calls to recommend',r.omit.length?'Dismissals apply only to this revision.':'Your saved evidence does not yet support this request.',r.undo?btn('Undo',()=>undo(r),'Undo2'):btn('My network',()=>nav('network'),'UsersRound'),'Search')+gap+rating(r)
  return hero+notices+`<div class="toolbar">${top}</div>`+(viewMode==='map'?mapView(r):`<ol class="grid callgrid">${order.map((id,i)=>callCard(r,r.cards[id],i)).join('')}</ol>`)+gap+rating(r)
 }
-function rating(r){return `<div class="rate">${between(title('Was this shortlist useful?',r.rating?'You chose '+r.rating+'. You can change this.':'Think about whether you would take a specific next step.'),row(...['Yes','No'].map((x,i)=>btn(x,()=>{r.rating=x;commit('Shortlist reviewed');rerender('Review recorded')},i?'ThumbsDown':'ThumbsUp','chip '+(r.rating===x?'selected':'')))))}</div>`}
+function rating(r){return `<div class="rate">${between(title('Was this shortlist useful?',r.rating?'You chose '+r.rating+'. You can change this.':'Think about whether you would take a specific next step.'),row(...['Yes','No'].map((x,i)=>btn(x,()=>{r.rating=x;commit('Shortlist reviewed');rerender('Review recorded')},i?'ThumbsDown':'ThumbsUp','chip '+(r.rating===x?'selected':'')))))}</div>`+(live?`<div class="rate">${between(title('Did it name someone useful you had missed?',r.missed?'You chose '+r.missed+'. You can change this.':'Someone you would not have thought to call.'),row(...['Yes','No'].map((x,i)=>btn(x,()=>{r.missed=x;commit('Shortlist reviewed');rerender('Review recorded')},i?'ThumbsDown':'ThumbsUp','chip '+(r.missed===x?'selected':'')))))}</div>`:'')}
 function saveBtn(r,k){return iconBtn(k.saved?'Remove from saved':'Save call',()=>{k.saved=!k.saved;commit('Bookmark updated');rerender(k.saved?'Saved to your calls':'Bookmark removed')},'Bookmark','icon '+(k.saved?'on':''))}
 function callCard(r,k,i){
  let {p,t,why,what,uncertainty}=details(r,k)
- return `<li class="paper call">${between(row(tag('Call '+(i+1),'lav'),t?tag('Promise due','coral','Clock3'):k.prepared?tag('Prepared','good','Check'):''),saveBtn(r,k))}${wrap(avatar(p,'big')+title(p.name,p.role||p.city),()=>profile(p.id),'rowbtn bio')}<div class="grow"><h3>${esc(what)}</h3>${para(why,'ink')}${para(uncertainty,'meta')}${linkBtn('Why this person?',()=>evidence(r,k),'BookOpen')}</div>${cta(k.via?'Review introduction':'View call brief',()=>callBrief(r,k),k.via?'Handshake':'NotebookPen')}${between(linkBtn('Replace',()=>swap(r,k),'Replace'),iconBtn('Rate or dismiss '+p.name,()=>feedback(r,k),'Ellipsis'))}</li>`
+ return `<li class="paper call">${between(row(tag('Call '+(i+1),'lav'),t?tag('Promise due','coral','Clock3'):k.prepared?tag('Prepared','good','Check'):'',live&&(r.cfg.unaided||[]).length&&!r.cfg.unaided.includes(k.pid)?tag('Not on your list','lav'):''),saveBtn(r,k))}${wrap(avatar(p,'big')+title(p.name,p.role||p.city),()=>profile(p.id),'rowbtn bio')}<div class="grow"><h3>${esc(what)}</h3>${para(why,'ink')}${para(uncertainty,'meta')}${linkBtn('Why this person?',()=>evidence(r,k),'BookOpen')}</div>${cta(k.via?'Review introduction':'View call brief',()=>callBrief(r,k),k.via?'Handshake':'NotebookPen')}${between(linkBtn('Replace',()=>swap(r,k),'Replace'),iconBtn('Rate or dismiss '+p.name,()=>feedback(r,k),'Ellipsis'))}</li>`
 }
 function mapView(r){
  visit('S17');let open=()=>review(r)
@@ -987,7 +989,7 @@ function orderEditor(r){
 function callBrief(r,k){
  if(stale(r))return toast('Run a fresh search first.')
  const d=details(r,k),i=r.order.indexOf(k.pid),x=permission(r,k)
- modal('S18','Call brief',()=>stale(r)?hint('Evidence changed. Rerun this question.'):between(phead(d.p),saveBtn(r,k))+row(tag(d.what,'lav'),tag(ago(last(k.pid))+' · last exchange'))+block('Why now',para(d.why,'ink'),linkBtn('Why this person?',()=>evidence(r,k),'BookOpen'),d.t?btn('Open promise',()=>taskDetail(d.t.id),'Clock3'):'')+block('Open with',para(d.opener,'quote'))+block('What to ask',para(d.ask,'quote'))+block('Offer in return',para(d.offer,'ink'))+(k.via?cta('Review permissions',()=>introduction(r,k),'Handshake'):row(btn('WhatsApp',()=>editor(r,k,'WhatsApp'),'MessageCircle'),btn('Email',()=>editor(r,k,'Email'),'Mail')))+row(btn(k.prepared?'Prepared':'Mark prepared',()=>{k.prepared=!k.prepared;commit('Preparation changed');rerender(k.prepared?'Marked prepared':'Cleared preparation')},k.prepared?'CircleCheck':'Circle','chip '+(k.prepared?'selected':'')),linkBtn('Log outcome',()=>outcome(k.pid,'',r.id),'ClipboardCheck'),linkBtn('Quick capture',()=>capture(k.pid,r.cfg.project,false,r.id),'Plus'))+actionsRow(btn('Rate call',()=>feedback(r,k),'ThumbsUp'),i>=0&&i<r.order.length-1?cta('Next call',()=>{stack.pop();callBrief(r,r.cards[r.order[i+1]])},'Phone'):cta('Review plan',()=>review(r),'ListChecks')))
+ modal('S18','Call brief',()=>stale(r)?hint('Evidence changed. Rerun this question.'):between(phead(d.p),saveBtn(r,k))+row(tag(d.what,'lav'),tag(ago(last(k.pid))+' · last exchange'))+block('Why now',para(d.why,'ink'),linkBtn('Why this person?',()=>evidence(r,k),'BookOpen'),d.t?btn('Open promise',()=>taskDetail(d.t.id),'Clock3'):'')+block('Open with',para(d.opener,'quote'))+block('What to ask',para(d.ask,'quote'))+block('Offer in return',para(d.offer,'ink'))+(k.via&&!live?cta('Review permissions',()=>introduction(r,k),'Handshake'):row(btn('WhatsApp',()=>editor(r,k,'WhatsApp'),'MessageCircle'),btn('Email',()=>editor(r,k,'Email'),'Mail')))+row(btn(k.prepared?'Prepared':'Mark prepared',()=>{k.prepared=!k.prepared;commit('Preparation changed');rerender(k.prepared?'Marked prepared':'Cleared preparation')},k.prepared?'CircleCheck':'Circle','chip '+(k.prepared?'selected':'')),linkBtn('Log outcome',()=>outcome(k.pid,'',r.id),'ClipboardCheck'),linkBtn('Quick capture',()=>capture(k.pid,r.cfg.project,false,r.id),'Plus'))+actionsRow(btn('Rate call',()=>feedback(r,k),'ThumbsUp'),i>=0&&i<r.order.length-1?cta('Next call',()=>{stack.pop();callBrief(r,r.cards[r.order[i+1]])},'Phone'):cta('Review plan',()=>review(r),'ListChecks')))
 }
 function templ(r,k,ch){
  let d=details(r,k)
@@ -995,7 +997,7 @@ function templ(r,k,ch){
  if(d.p.id==='buyer')bonus='I can include a short tasting sheet.';if(d.p.id==='p0'&&d.t)bonus='I’ll include the cost per learner.';return {subject:ch==='Email'?'A quick question about '+d.what.toLowerCase():'',body:'Hi '+first(d.p)+',\n\n'+d.opener+' '+d.ask+'\n\n'+bonus+(ch==='Email'?'\n\nBest,\n'+first(db.user):'')}
 }
 function editor(r,k,ch){
- if(stale(r)||k.via)return
+ if(stale(r)||k.via&&!live)return
  let work=clone(k.drafts)
  function read(){let v=vals();if(v.body!==undefined)work[ch]={body:v.body,subject:v.subject||''}}
  function validDraft(){read();if(!work[ch].body||ch==='Email'&&!work[ch].subject)return problem('Enter a message and the email subject if applicable.');if(Object.values(work).some(d=>risky(d.body+' '+d.subject)))return problem('Remove addresses, links, sensitive details or phone numbers before sharing.');if(stale(r))return problem('The evidence has changed. Please rerun.');return true}
@@ -1003,7 +1005,7 @@ function editor(r,k,ch){
  let saved='';let pristine=()=>JSON.stringify(Object.fromEntries(Object.entries(work).filter(([key,val])=>JSON.stringify(val)!==JSON.stringify(templ(r,k,key))||k.drafts[key])))
  modal('S19','Draft message',()=>{
  let v=work[ch]||templ(r,k,ch)
- return phead(person(k.pid),'Nothing is sent by CueWho')+row(...['WhatsApp','Email'].map(c=>btn(c,()=>{read();ch=c;draw()},c==='Email'?'Mail':'MessageCircle','chip '+(ch===c?'selected':''))))+(ch==='Email'?input('subject','Subject',v.subject,'maxlength="160" required'):'')+textArea('body','Message',v.body,'rows="7" maxlength="2000"')+para('Review every word. Only use fictional details. Copying does not record a sent message.','meta')+row(linkBtn('Restore template',()=>ask('Restore template?','Replace the current channel text.','Restore',()=>{work[ch]=templ(r,k,ch);stack.at(-2).preserve=null;pop()}),'RotateCcw'),linkBtn('Reload saved',()=>{work=clone(k.drafts);saved='';draw()},'RefreshCw'))+actionsRow(btn('Save draft',()=>{if(save()){saved=pristine();toast('Draft saved')}}),cta('Preview',()=>{if(save()){saved=pristine();copyView('Message for '+person(k.pid).name,draftText(work[ch]),()=>!stale(r),'Copy message')}},'Eye'))
+ return phead(person(k.pid),'Nothing is sent by CueWho')+row(...['WhatsApp','Email'].map(c=>btn(c,()=>{read();ch=c;draw()},c==='Email'?'Mail':'MessageCircle','chip '+(ch===c?'selected':''))))+(ch==='Email'?input('subject','Subject',v.subject,'maxlength="160" required'):'')+textArea('body','Message',v.body,'rows="7" maxlength="2000"')+para(live?'Review every word. Copying does not record a sent message.':'Review every word. Only use fictional details. Copying does not record a sent message.','meta')+row(linkBtn('Restore template',()=>ask('Restore template?','Replace the current channel text.','Restore',()=>{work[ch]=templ(r,k,ch);stack.at(-2).preserve=null;pop()}),'RotateCcw'),linkBtn('Reload saved',()=>{work=clone(k.drafts);saved='';draw()},'RefreshCw'))+actionsRow(btn('Save draft',()=>{if(save()){saved=pristine();toast('Draft saved')}}),cta('Preview',()=>{if(save()){saved=pristine();copyView('Message for '+person(k.pid).name,draftText(work[ch]),()=>!stale(r),'Copy message')}},'Eye'))
  },{after(){read();if(!saved)saved=pristine()},guard(){read();return saved!==pristine()}})
 }
 const draftText=d=>d?(d.subject?'Subject: '+d.subject+'\n\n':'')+d.body:''
@@ -1303,9 +1305,26 @@ function gatePage(){
 }
 function signIn(resume=false){
  // Sign-in by emailed code. With resume, the panel opens over whatever form is on screen and leaves it intact.
- let email=''
+ let email='',sending=false,sentAt=0,timer=0
+ const WAIT=60000
+ // One request at a time, and the button says so. A new code can be asked for a minute after the last.
+ async function send(b){
+  if(sending)return false
+  sending=true;if(b){b.disabled=true;b.setAttribute('aria-busy','true');b.textContent='Sending…'}
+  try{await hooks.auth.requestCode(email)}finally{sending=false}
+  sentAt=Date.now();return true
+ }
+ function countdown(){
+  let b=$('#resend');if(!b){clearInterval(timer);timer=0;return}
+  let left=Math.ceil((WAIT-(Date.now()-sentAt))/1000)
+  if(sending)return
+  b.disabled=left>0;b.removeAttribute('aria-busy');b.textContent=left>0?'Send a new code in '+left+'s':'Send a new code'
+ }
  function codeStep(){
-  modal('S02','Enter your code',()=>hint('If this address is invited, a code is on its way.')+para('Enter the six digits from the email. The code lasts ten minutes.')+input('code','Six-digit code','','inputmode="numeric" maxlength="6" required autocomplete="one-time-code"')+actionsRow(btn('Use another address',pop),cta('Sign in',async()=>{
+  modal('S02','Enter your code',()=>hint('If this address is invited, a code is on its way.')+para('Enter the six digits from the email. The code lasts ten minutes.')+input('code','Six-digit code','','inputmode="numeric" maxlength="6" required autocomplete="one-time-code"')+row(btn('Send a new code',async()=>{
+   if(Date.now()-sentAt<WAIT)return
+   if(await send($('#resend'))){countdown();toast('If this address is invited, a new code is on its way.')}
+  },'RefreshCw','link','id="resend" disabled'))+actionsRow(btn('Use another address',pop),cta('Sign in',async()=>{
    if(!valid())return
    try{await hooks.auth.verifyCode(email,vals().code.trim())}catch(e){return problem(e.message)}
    if(resume){
@@ -1314,15 +1333,14 @@ function signIn(resume=false){
     stack.pop();pop();return toast('Signed in. Your text is still here.')
    }
    await enter()
-  },'LockKeyholeOpen')))
+  },'LockKeyholeOpen')),{after(){countdown();if(!timer)timer=setInterval(countdown,1000)}})
  }
  if(resume){let a=stack.at(-1);if(a&&panel.open){a.preserve=[...panel.children].filter(n=>n.id!=='toast');a.scroll=panel.scrollTop}}
  modal('S02',resume?'Sign in again':'Sign in',()=>(resume?hint('Your session has ended. Sign in again to continue. Your text is still here.','warm'):'')+para('We email a six-digit code to the address you were invited with.')+input('email','Email address','','type="email" autocomplete="email" required maxlength="254"')+actionsRow(resume?'':btn('Cancel',back),cta('Email me a code',async()=>{
-  if(!valid())return
+  if(sending||!valid())return
   email=vals().email.trim().toLowerCase()
-  await hooks.auth.requestCode(email)
-  codeStep()
- },'Mail')))
+  if(await send($('#sendCode')))codeStep()
+ },'Mail','id="sendCode"')))
 }
 async function enter(){
  // After sign-in: straight in, or the one-time notice step for a first visit.
@@ -2169,12 +2187,19 @@ function dispatch(id,el){
   if(e?.code!=='E13')problem(e?.message||'Not saved. Your text is still here. Try again.')
  }).finally(()=>{saving=false;if(el){el.disabled=false;el.removeAttribute('aria-busy')}})
 }
+function putBack(o,x){
+ // Make o equal x without replacing the objects inside it.
+ const plain=v=>v&&typeof v==='object'&&!Array.isArray(v)
+ for(let key of Object.keys(o))if(!(key in x))delete o[key]
+ for(let [key,v] of Object.entries(x))o[key]=plain(v)&&plain(o[key])?putBack(o[key],v):v
+ return o
+}
 function restoreInto(b){
  // Put db back exactly as it was, keeping the same objects so open screens still point at them.
  const lists=['people','facts','links','tasks','events','projects','runs','intros']
  for(let k of lists){
   let have=new Map((db[k]||[]).map(x=>[x.id,x]))
-  db[k]=(b[k]||[]).map(x=>{let o=have.get(x.id);if(!o)return x;for(let key of Object.keys(o))delete o[key];return Object.assign(o,x)})
+  db[k]=(b[k]||[]).map(x=>{let o=have.get(x.id);if(!o)return x;if(k==='runs')return putBack(o,x);for(let key of Object.keys(o))delete o[key];return Object.assign(o,x)})
  }
  for(let k of Object.keys(b))if(!lists.includes(k))db[k]=b[k]
 }
@@ -2183,11 +2208,6 @@ async function enterLive(){
  try{await hooks.store.loadAll(db)}catch(e){if(e?.code!=='E13')lock(e?.message||'Could not load your records. Try again.');return}
  liveId=db.user.id||'';lastActivity=Date.now();expiryWarning=false
  area='discover';paint();window.scrollTo(0,0)
-}
-function liveDiscover(){
- document.title='Discover · CueWho'
- let n=due().length
- return `<section class="hero"><div class="composer"><h1>Who should I call <em>first?</em></h1>${n?linkBtn(n+(n===1?' promise needs attention':' promises need attention'),()=>nav('tasks'),'CalendarCheck'):''}${para('Search opens in the next release. Add the people you know and what you owe them now.')}${row(cta('Quick capture',()=>capture(),'Plus'),btn('My network',()=>nav('network'),'UsersRound'))}</div></section>`
 }
 document.addEventListener('click',e=>{let b=e.target.closest('[data-go]');if(b&&!b.disabled){e.preventDefault();dispatch(b.dataset.go,b)}})
 document.addEventListener('change',e=>{if(e.target.dataset.change)dispatch(e.target.dataset.change,e.target)})
