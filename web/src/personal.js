@@ -946,7 +946,11 @@ function resultsPage(){
  if(!order.length)return hero+notices+viewEmpty(r.omit.length?'All calls dismissed':'No calls to recommend',r.omit.length?'Dismissals apply only to this revision.':'Your saved evidence does not yet support this request.',r.undo?btn('Undo',()=>undo(r),'Undo2'):btn('My network',()=>nav('network'),'UsersRound'),'Search')+gap+rating(r)
  return hero+notices+`<div class="toolbar">${top}</div>`+(viewMode==='map'?mapView(r):`<ol class="grid callgrid">${order.map((id,i)=>callCard(r,r.cards[id],i)).join('')}</ol>`)+gap+rating(r)
 }
-function rating(r){return `<div class="rate">${between(title('Was this shortlist useful?',r.rating?'You chose '+r.rating+'. You can change this.':'Think about whether you would take a specific next step.'),row(...['Yes','No'].map((x,i)=>btn(x,()=>{r.rating=x;commit('Shortlist reviewed');rerender('Review recorded')},i?'ThumbsDown':'ThumbsUp','chip '+(r.rating===x?'selected':'')))))}</div>`+(live?`<div class="rate">${between(title('Did it name someone useful you had missed?',r.missed?'You chose '+r.missed+'. You can change this.':'Someone you would not have thought to call.'),row(...['Yes','No'].map((x,i)=>btn(x,()=>{r.missed=x;commit('Shortlist reviewed');rerender('Review recorded')},i?'ThumbsDown':'ThumbsUp','chip '+(r.missed===x?'selected':'')))))}</div>`:'')}
+function rating(r){
+ // Two quiet lines under the shortlist: plain questions, small Yes and No, no icons and no helper text.
+ let line=(q,key)=>`<div class="rate"><span class="ask">${q}</span>${row(...['Yes','No'].map(x=>btn(x,()=>{r[key]=x;commit('Shortlist reviewed');rerender('Review recorded')},'','chip '+(r[key]===x?'selected':''),`aria-pressed="${r[key]===x}"`)))}</div>`
+ return `<div class="review" role="group" aria-label="Your review of this shortlist">${line('Was this shortlist useful?','rating')}${live?line('Did it name someone useful you had missed?','missed'):''}</div>`
+}
 function saveBtn(r,k){return iconBtn(k.saved?'Remove from saved':'Save call',()=>{k.saved=!k.saved;commit('Bookmark updated');rerender(k.saved?'Saved to your calls':'Bookmark removed')},'Bookmark','icon '+(k.saved?'on':''))}
 function callCard(r,k,i){
  let {p,t,why,what,uncertainty}=details(r,k)

@@ -245,3 +245,18 @@ test('a device still showing a shortlist learns it is out of date when it tries 
   await expect(main(page)).toContainText('No saved calls')
   await page.reload(); await expect(page.locator('#app nav')).toBeVisible(); await tab(page, 'Saved'); await expect(main(page)).toContainText('No saved calls')
 })
+
+// Felix, 23 December 2026: the review section under a shortlist was too loud.
+test('the two review questions sit quietly under the shortlist: plain text, small Yes and No, no icons or helper lines', async ({ page }) => {
+  await open(page, A); await ask(page, QUESTION)
+  const review = main(page).locator('.review'), lines = review.locator('.rate')
+  await expect(lines).toHaveCount(2)
+  await expect(lines.nth(0)).toContainText('Was this shortlist useful?'); await expect(lines.nth(1)).toContainText('Did it name someone useful you had missed?')
+  await expect(review.locator('svg')).toHaveCount(0)
+  await expect(review).not.toContainText('Think about whether'); await expect(review).not.toContainText('would not have thought to call')
+  const look = await lines.nth(0).evaluate(el => { const q = el.querySelector('.ask')!, b = el.querySelector('button')!, s = getComputedStyle(q)
+    return { weight: Number(s.fontWeight), size: parseFloat(s.fontSize), button: b.getBoundingClientRect().height, rule: getComputedStyle(el.parentElement!).borderTopWidth } })
+  expect(look.weight).toBeLessThanOrEqual(400); expect(look.size).toBeLessThan(15.5); expect(look.button).toBeLessThanOrEqual(34); expect(look.rule).toBe('1px')
+  await lines.nth(0).getByRole('button', { name: 'Yes' }).click()
+  await expect(lines.nth(0).locator('.chip.selected')).toHaveText('Yes'); await expect(review).not.toContainText('You chose')
+})

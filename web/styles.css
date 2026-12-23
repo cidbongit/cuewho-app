@@ -220,3 +220,10 @@ html:has(#personalLayer){scroll-padding-top:calc(var(--headH) + 10px)}
 /* Release 1A: one workspace, so the top bar is a single row */
 #platformBar{grid-template-columns:1fr auto}
 @media(max-width:650px){:root{--headH:59px}#platformBar{grid-template-rows:53px;padding:0 15px}}
+/* Release 1B: the review of a shortlist is a quiet footnote, not a second headline */
+.review{margin:30px 0 6px;padding-top:12px;border-top:1px solid var(--line)}
+.review .rate{margin:0;padding:5px 0;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.review .ask{font-size:.925rem;font-weight:400;color:var(--mute);line-height:1.35}
+.review .row{gap:6px;flex:none}
+.review .chip{min-height:32px;padding:.28rem .85rem;font-size:.84rem;color:var(--mute);background:transparent}
+.review .chip.selected{color:var(--indigo);background:var(--lav)}
