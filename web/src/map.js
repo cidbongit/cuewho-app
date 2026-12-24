@@ -10,6 +10,8 @@ export function toMirror(kind, r) {
     tie: r.tie, place: r.metAt, basis: r.noticeRef, state: label('state', r.state), created: Date.parse(r.createdAt),
     website: r.website ?? '', address: r.workAddress ?? '', entrySource: SOURCE_LABEL[r.source] ?? 'Manual',
     cards: r.cards ?? [],
+    // the contact photo, by id (fetched only when shown), and the merges into this person that can still be undone
+    photoId: r.photoId ?? '', merges: (r.merges ?? []).map(m => ({ id: m.id, name: m.name, at: m.mergedAt, until: m.undoUntil })),
     // every number and email; the main one of each is also `phone` and `email`, as before. A person from before
     // release 2D.1 has only the single number and email, shown here as the main ones.
     phones: (r.phones?.length ? r.phones : r.phoneE164 ? [{ value: r.phoneE164, main: true }] : []).map(n => ({ value: n.value, label: n.label ?? 'mobile', whatsapp: !!n.whatsapp, main: !!n.main })),

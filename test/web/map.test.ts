@@ -67,3 +67,10 @@ test('a person carries all their numbers and emails; one from before this releas
   expect(old.phones).toEqual([{ value: '+2348030000001', label: 'mobile', whatsapp: false, main: true }]); expect(old.emails).toEqual([{ value: 'ada@example.test', main: true }])
   expect((toMirror('person', { ...row, phoneE164: '', email: '' }) as any).phones).toEqual([])
 })
+
+test('a person carries their contact photo and the merges that can still be undone', async () => {
+  const { toMirror } = await import('../../web/src/map.js')
+  const row = { id: 'p', version: 1, displayName: 'Ada', state: 'active', createdAt: '2026-12-24T10:00:00Z', photoId: 'ph', merges: [{ id: 'm', name: 'Ada O.', mergedAt: '2026-12-24T10:00:00Z', undoUntil: '2027-01-23T10:00:00Z' }] }
+  expect(toMirror('person', row)).toMatchObject({ photoId: 'ph', merges: [{ id: 'm', name: 'Ada O.', at: '2026-12-24T10:00:00Z', until: '2027-01-23T10:00:00Z' }] })
+  expect(toMirror('person', { ...row, photoId: null, merges: undefined })).toMatchObject({ photoId: '', merges: [] }) // a service from before release 2D.2
+})

@@ -53,7 +53,8 @@ export function createServiceStore(api) {
     }
   }
   const userOf = (a, was = {}) => ({ areas: [], goal: '', metrics: false, ...was, id: a.id, name: a.displayName, zone: a.timezone, remind: a.reminders, v: a.version, photos: !!a.photos, noticeCurrent: !!a.noticeCurrent, cardColour: a.cardColour ?? 'violet',
-    points: a.cardColour !== undefined }) // the service of release 2D.1 or later: it keeps several numbers and the card colour
+    points: a.cardColour !== undefined, // the service of release 2D.1 or later: it keeps several numbers and the card colour
+    merge: a.undoDays !== undefined, undoDays: a.undoDays ?? 0 }) // the service of release 2D.2 or later: contact photos, and merges that can be undone
   /** Put a service row into db[list], keeping the same object if the screens already hold it. */
   function merge(list, row) {
     const have = list.find(x => x.id === row.id)
@@ -99,8 +100,8 @@ export function createServiceStore(api) {
           if (made?.id) { ids.set(local, made.id); versions.set(local, made.version) }
         }
         if (s.method === 'PATCH' && data?.id) versions.set(data.id, data.version)
-        if (s.erase && data?.code) receipts.push(data.code)
-        if (s.erase) shots.clear() // a deleted photo is not kept in memory either
+        if ((s.erase || s.receipt) && data?.code) receipts.push(data.code)
+        if (s.erase || s.receipt) shots.clear() // a deleted photo is not kept in memory either, nor one a merge has set aside
       }
       keys = new Map()
       return { ids, touched: p.touched.map(id => ids.get(id) ?? id), account: p.account, runs: (p.runs ?? []).map(id => ids.get(id) ?? id), projects: !!p.projects, receipts, reload: !!p.reload }

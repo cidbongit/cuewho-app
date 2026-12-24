@@ -20,7 +20,7 @@ const plainName = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[
 function strict(was, now, stored, bookkeeping = []) {
   for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (!stored.includes(k) && !bookkeeping.includes(k) && !same(was[k] ?? '', now[k] ?? '')) throw unsupported()
 }
-const PERSON = ['name', 'org', 'role', 'city', 'place', 'email', 'phone', 'tie', 'state', 'website', 'address', 'phones', 'emails'], PERSON_BOOK = ['v', 'created', 'basis', 'entrySource', 'id', 'cards', 'cardShots', 'keepCard']
+const PERSON = ['name', 'org', 'role', 'city', 'place', 'email', 'phone', 'tie', 'state', 'website', 'address', 'phones', 'emails'], PERSON_BOOK = ['v', 'created', 'basis', 'entrySource', 'id', 'cards', 'cardShots', 'keepCard', 'photoId', 'photoShot', 'photoConsent', 'merges']
 /** No more than one number or email, with no mark on it: what CueWho kept before release 2D.1. */
 const plainList = list => !list?.length || list.length === 1 && !list[0].whatsapp && (list[0].label ?? 'mobile') === 'mobile'
 function personBody(p, everyone = []) {
@@ -101,6 +101,13 @@ function cardSteps(p) {
   if (p.keepCard !== true || shots.length > 2 || shots.some(s => s.side !== 1 && s.side !== 2) || new Set(shots.map(s => s.side)).size !== shots.length) throw unsupported()
   return shots.map(s => ({ method: 'POST', path: ['/people/', p.id, '/cards'], body: { side: s.side, jpeg: jpegOf(s.jpeg), keep: true } }))
 }
+/** A contact photo the member has just added: sent only with the consent tick, and only where the person has none. */
+function faceSteps(p, had) {
+  if (!p.photoShot) return []
+  if (had) throw unsupported() // one photo a person: the first is removed before another is added
+  if (p.photoConsent !== true) throw new StoreError('E00', 'Confirm that this person is an adult and agreed to you keeping their photo.')
+  return [{ method: 'POST', path: ['/people/', p.id, '/photo'], body: { jpeg: jpegOf(p.photoShot), consent: true } }]
+}
 function meetingBody(e) { const b = { personId: e.pid, metOn: e.date }; put(b, 'event', e.event); put(b, 'venue', e.venue); put(b, 'note', e.note); const shot = selfieOf(e); if (shot) b.photo = shot; return b }
 function erasures(before, after) {
   const gone = k => (before[k] ?? []).filter(x => !(after[k] ?? []).some(y => y.id === x.id))
@@ -118,12 +125,18 @@ function erasures(before, after) {
   const was = { events: index(before.events), people: index(before.people) }
   for (const e of after.events ?? []) { const o = was.events.get(e.id); if (o?.photoId && !e.photoId) add('photo', o.photoId) }
   for (const p of after.people ?? []) for (const c of was.people.get(p.id)?.cards ?? []) if (!(p.cards ?? []).some(x => x.id === c.id)) add('photo', c.id)
+  for (const p of after.people ?? []) { const o = was.people.get(p.id); if (o?.photoId && !p.photoId) add('photo', o.photoId) } // a contact photo removed on its own
   for (const p of gone('projects')) add('project', p.id)
   for (const r of gone('runs')) add('request', r.id)
   return steps
 }
 
 export function plan(before, after, opts = {}) {
+  // Putting two contacts together, or putting them back, is one request that the service carries out whole. It is
+  // sent alone, and everything is read again afterwards. Whatever the screen did around it is not sent.
+  const alone = step => ({ steps: [step], touched: [], account: false, runs: [], projects: false, reload: true })
+  if (after.merging) return alone({ method: 'POST', path: ['/people/', after.merging.keep, '/merge'], version: after.merging.v, body: after.merging.body, receipt: true })
+  if (after.unmerging) return alone({ method: 'POST', path: ['/merges/', after.unmerging.id, '/undo'], body: {}, receipt: true })
   // A deletion is sent on its own. What the screen tidied around it (a shortlist marked out of date, a follow-up
   // detached from its project) is the service's to do, and everything is read again afterwards.
   const erase = erasures(before, after)
@@ -204,7 +217,7 @@ export function plan(before, after, opts = {}) {
       if (first.event) { body.event = { kind: toWire('event', first.event.kind), happenedAt: noon(first.event.date) }; put(body.event, 'summary', first.event.summary); put(body.event, 'requestId', first.event.rid); makes.event = first.event.id }
       steps.push({ method: 'POST', path: ['/capture'], body, makes })
     }
-    if (isNew) pictures.push(...cardSteps(g.person))
+    if (isNew) pictures.push(...cardSteps(g.person), ...faceSteps(g.person, false))
     for (const t of g.tasks) steps.push({ method: 'POST', path: ['/capture'], body: { sourceKind: source, personId: pid, task: taskBody(t) }, makes: { task: t.id } })
     for (const f of [...g.notes, ...g.facts]) {
       const body = { personId: pid, kind: toWire('fact', f.kind ?? 'Private note'), body: f.body, sourceKind: f.source || 'Conversation' }
@@ -240,7 +253,7 @@ export function plan(before, after, opts = {}) {
     }
     if (p.state !== o.state) body.state = toWire('state', p.state)
     if (Object.keys(body).length) { steps.push({ method: 'PATCH', path: ['/people/', p.id], version: o.v, body }); touched.add(p.id) }
-    const kept = cardSteps(p); if (kept.length) { pictures.push(...kept); touched.add(p.id) }
+    const kept = [...cardSteps(p), ...faceSteps(p, !!o.photoId)]; if (kept.length) { pictures.push(...kept); touched.add(p.id) }
   }
   for (const f of after.facts ?? []) {
     const o = B.facts.get(f.id); if (!o) continue

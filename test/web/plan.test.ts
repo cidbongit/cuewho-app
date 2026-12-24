@@ -315,3 +315,36 @@ test('the member’s card colour is saved with their settings', () => {
   const b = base(); b.user.cardColour = 'violet'; const a = clone(b); a.user.cardColour = 'green'
   expect(steps(b, a)).toEqual([{ m: 'PATCH', p: '/account', v: 1, b: { cardColour: 'green' }, makes: undefined }])
 })
+
+// Release 2D.2: a contact photo, a merge and its undo.
+const FACE = 'data:image/jpeg;base64,/9j/AAAA'
+test('a contact photo goes only with the consent tick, as a JPEG, after any edit to the person', () => {
+  const a = base(); Object.assign(a.people[0], { city: 'Lagos', photoShot: FACE, photoConsent: true })
+  expect(steps(base(), a)).toEqual([{ m: 'PATCH', p: '/people/P', b: { city: 'Lagos' }, v: 4, makes: undefined }, { m: 'POST', p: '/people/P/photo', b: { jpeg: '/9j/AAAA', consent: true }, v: undefined, makes: undefined }])
+  expect(plan(base(), a, {}).touched).toEqual(['P'])
+  for (const bad of [{ photoShot: FACE }, { photoShot: FACE, photoConsent: 'yes' }, { photoShot: 'data:image/png;base64,AAAA', photoConsent: true }, { photoShot: 'https://example.org/a.jpg', photoConsent: true }]) {
+    const x = base(); Object.assign(x.people[0], bad); expect(() => plan(base(), x, {})).toThrow()
+  }
+})
+test('a person who has a photo cannot be given another until the first is removed; removing it deletes that photo only', () => {
+  const b = base(); b.people[0].photoId = 'PH'
+  const a = clone(b); Object.assign(a.people[0], { photoShot: FACE, photoConsent: true })
+  expect(() => plan(b, a, {})).toThrow()
+  const gone = clone(b); gone.people[0].photoId = ''
+  const p = plan(b, gone, {})
+  expect(p.steps.map((s: any) => [s.method, s.path.join(''), s.body, s.erase])).toEqual([['POST', '/erase', { kind: 'photo', id: 'PH' }, true]]); expect(p.reload).toBe(true)
+})
+test('a merge is one request with the kept person\'s version, sent alone, and everything is read again afterwards', () => {
+  const b = base(); b.people.push({ ...ada, id: 'Q', v: 2, name: 'Ada O.' })
+  const a = clone(b); a.people[0].city = 'Changed by the dry run'; a.people = a.people.filter((p: any) => p.id !== 'Q')
+  const body = { otherId: 'Q', otherVersion: 2, displayName: 'Ada Obi', phones: [], emails: [] }
+  a.merging = { keep: 'P', v: 4, body }
+  const p = plan(b, a, {})
+  expect(p.steps).toEqual([{ method: 'POST', path: ['/people/', 'P', '/merge'], version: 4, body, receipt: true }])
+  expect(p).toMatchObject({ reload: true, touched: [], runs: [], account: false })
+})
+test('an undo is one request, sent alone, and everything is read again afterwards', () => {
+  const a = base(); a.unmerging = { id: 'M1' }
+  const p = plan(base(), a, {})
+  expect(p.steps).toEqual([{ method: 'POST', path: ['/merges/', 'M1', '/undo'], body: {}, receipt: true }]); expect(p.reload).toBe(true)
+})

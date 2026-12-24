@@ -123,3 +123,22 @@ test('after anything is deleted, pictures fetched earlier are dropped from memor
   await store.photo('f1'); await store.save(before, after, {}); await store.photo('f1')
   expect(calls.filter(c => c === 'GET /photos/f1')).toHaveLength(2)
 })
+
+test('the member’s settings say whether merges can be undone; a merge hands back its receipt and asks for everything to be read again', async () => {
+  const calls: any[] = []
+  let account: any = { id: 'a', displayName: 'Felix', timezone: 'Africa/Lagos', reminders: true, version: 1, photos: true, noticeCurrent: true, cardColour: 'violet' }
+  const api = { request: async (method: string, path: string, o: any = {}) => {
+    calls.push([method, path, o.version ?? null])
+    if (path === '/account') return account
+    if (path === '/people/P/merge') return { id: 'P', version: 5, mergeId: 'M1', code: 'ABCD-1234', undoUntil: '2027-01-23T10:00:00Z' }
+    return { items: [], next: null }
+  } }
+  const store = createServiceStore(api as any), db: any = {}
+  await store.loadAll(db); expect(db.user.merge).toBe(false)             // a service from before release 2D.2
+  account = { ...account, undoDays: 30 }; await store.loadAll(db); expect(db.user).toMatchObject({ merge: true, undoDays: 30 })
+  const before = { people: [{ id: 'P', v: 4, name: 'Ada' }, { id: 'Q', v: 2, name: 'Ada O.' }] }
+  const after = { people: [{ id: 'P', v: 4, name: 'Ada' }], merging: { keep: 'P', v: 4, body: { otherId: 'Q', otherVersion: 2, phones: [], emails: [] } } }
+  const result = await store.save(before as any, after as any, {})
+  expect(result).toMatchObject({ receipts: ['ABCD-1234'], reload: true })
+  expect(calls.at(-1)).toEqual(['POST', '/people/P/merge', 4])
+})
