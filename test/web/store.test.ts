@@ -164,3 +164,25 @@ test('a merge hands the screens the id of the merge, so the receipt can offer to
   const result = await store.save({ people: [] } as any, { people: [], merging: { keep: 'P', v: 4, body: { otherId: 'Q', otherVersion: 2, phones: [], emails: [] } } } as any, {})
   expect(result.made).toMatchObject({ mergeId: 'M1' })
 })
+
+// Release 2E.2: the member's own cards arrive with the account.
+test('the member’s own cards are read with the account, as copies, and a service from before them is recognised', async () => {
+  const card = { id: 'c1', label: 'Harbour', displayName: 'Ngozi Adeyemi', roleTitle: '', organisation: 'Harbour Logistics', phones: ['+2348005550142'], email: '', website: '', city: '', colour: 'violet', hidden: [] }
+  let account: any = { id: 'a', displayName: 'Felix', timezone: 'Africa/Lagos', reminders: true, version: 1, photos: true, noticeCurrent: true, cardColour: 'violet', undoDays: 30 }
+  const sent: any[] = []
+  const api = { request: async (method: string, path: string, o: any = {}) => {
+    if (path === '/account') return account
+    if (path === '/account/cards') { sent.push([method, o.version, o.body]); account = { ...account, version: 2, cards: o.body.cards.map((c: any, i: number) => ({ ...c, id: 'srv' + i })) }; return { id: 'a', version: 2, cards: account.cards } }
+    return { items: [], next: null }
+  } }
+  const store = createServiceStore(api as any), db: any = {}
+  await store.loadAll(db); expect(db.user).toMatchObject({ own: false, myCards: [], maxCards: 0 })      // a service from before release 2E.2
+  account = { ...account, cards: [card], maxCards: 6 }; await store.loadAll(db)
+  expect(db.user).toMatchObject({ own: true, maxCards: 6 }); expect(db.user.myCards).toEqual([card])
+  db.user.myCards[0].phones.push('+2348005550199'); expect(account.cards[0].phones).toEqual(['+2348005550142'])      // a copy: editing on screen does not touch what was read
+  const before = JSON.parse(JSON.stringify(db)); before.user.myCards = [card]
+  const after = JSON.parse(JSON.stringify(before)); after.user.myCards = [{ ...card, id: 'local-1', label: 'New' }, card]
+  const result = await store.save(before, after, {}); await store.refresh(db, result)
+  expect(sent).toEqual([['POST', 1, { cards: [{ ...card, id: 'local-1', label: 'New' }, card] }]])
+  expect(db.user.v).toBe(2); expect(db.user.myCards.map((c: any) => [c.id, c.label])).toEqual([['srv0', 'New'], ['srv1', 'Harbour']])
+})

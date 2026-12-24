@@ -61,3 +61,7 @@ test('a member’s cards go when their account is deleted', async () => {
   expect((await k.owner.query('select count(*)::int n from cue.own_cards where owner_id = $1', [B]))[0].n).toBe(0)
   expect((await rows(A)).length).toBe(1)
 })
+test('six cards are kept, each with its place in the order', async () => {
+  await set(A, Array.from({ length: 6 }, (_, i) => card({ label: 'Card ' + (i + 1) })))
+  expect((await rows(A)).map((r: any) => [r.position, r.label])).toEqual([[1, 'Card 1'], [2, 'Card 2'], [3, 'Card 3'], [4, 'Card 4'], [5, 'Card 5'], [6, 'Card 6']])
+})

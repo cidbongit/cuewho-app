@@ -7,7 +7,9 @@ import { createAuth } from '#auth'
 import { watchVersion } from './version.js'
 
 const mount = document.getElementById('platform'), userButton = document.getElementById('platUser')
-const platformAccount = (html, action, description) => {
+const cardsButton = document.getElementById('platCards')
+const platformAccount = (html, action, description, cards = false) => {
+  cardsButton.hidden = !(html && cards) // My cards: only for a signed-in member whose service keeps them
   userButton.hidden = !html
   userButton.innerHTML = html || ''
   userButton.onclick = action || null
@@ -57,4 +59,5 @@ watchVersion({
 })
 document.getElementById('platBrand').onclick = () => api.home()
 document.getElementById('platCapture').onclick = () => api.take('capture')
+cardsButton.onclick = () => api.cards()
 document.getElementById('platGuide').onclick = () => api.guide()

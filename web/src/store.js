@@ -54,7 +54,9 @@ export function createServiceStore(api) {
   }
   const userOf = (a, was = {}) => ({ areas: [], goal: '', metrics: false, ...was, id: a.id, name: a.displayName, zone: a.timezone, remind: a.reminders, v: a.version, photos: !!a.photos, noticeCurrent: !!a.noticeCurrent, cardColour: a.cardColour ?? 'violet',
     points: a.cardColour !== undefined, // the service of release 2D.1 or later: it keeps several numbers and the card colour
-    merge: a.undoDays !== undefined, undoDays: a.undoDays ?? 0 }) // the service of release 2D.2 or later: contact photos, and merges that can be undone
+    merge: a.undoDays !== undefined, undoDays: a.undoDays ?? 0, // the service of release 2D.2 or later: contact photos, and merges that can be undone
+    own: Array.isArray(a.cards), maxCards: a.maxCards ?? 0, // the service of release 2E.2 or later: it keeps the member's own cards
+    myCards: (a.cards ?? []).map(c => ({ ...c, phones: [...(c.phones ?? [])], hidden: [...(c.hidden ?? [])] })) })
   /** Put a service row into db[list], keeping the same object if the screens already hold it. */
   function merge(list, row) {
     const have = list.find(x => x.id === row.id)

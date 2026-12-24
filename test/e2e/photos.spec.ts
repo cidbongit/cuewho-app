@@ -162,7 +162,7 @@ test('an account with photos switched off is offered no selfie and no card pictu
 })
 
 test('a founder on the earlier notice is asked to accept the new one before going in; not now signs out', async ({ page, request }) => {
-  await request.get('/__old-notice?who=A')
+  await request.get('/__old-notice?who=A&v=01') // from before release 2D.2: told what that release added as well
   await page.goto('/?as=' + A)
   await expect(panel(page)).toContainText('The privacy notice has changed'); await expect(panel(page)).toContainText(/a photo of a contact/i)
   await expect(panel(page)).toContainText(/WhatsApp/); await expect(panel(page)).toContainText(/undo a merge/i)

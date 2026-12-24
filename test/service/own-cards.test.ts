@@ -21,9 +21,9 @@ test('an account starts with no cards and is told how many it may keep', async (
 test('two cards are saved and read back in order, the first the main one; the email is kept in small letters', async () => {
   const was = (await account('A')).version
   const r = await save('A', [card(), farm()])
-  expect(r.status).toBe(200); expect(r.json.data).toMatchObject({ id: A, version: was + 1 })
+  expect(r.status).toBe(200); expect(r.json.data).toEqual({ id: A, version: was + 1 })      // the answer carries no card: the screens read the account again
   const a = await account('A')
-  expect(a.version).toBe(was + 1); expect(r.json.data.cards).toEqual(a.cards)
+  expect(a.version).toBe(was + 1)
   expect(a.cards.map((c: any) => ({ ...c, id: typeof c.id }))).toEqual([
     { id: 'string', label: 'Harbour', displayName: 'Ngozi Adeyemi', roleTitle: 'Managing Director', organisation: 'Harbour Logistics', phones: ['+2348005550142'], email: 'ngozi@harbour.example', website: 'harbour.example', city: 'Lagos', colour: 'violet', hidden: [] },
     { id: 'string', label: 'Farm', displayName: 'Ngozi Adeyemi', roleTitle: 'Founder', organisation: 'Brightfield Farms', phones: ['+2348005550177', '+2348005550178'], email: 'ngozi@brightfield.example', website: 'harbour.example', city: 'Lagos', colour: 'green', hidden: ['city'] }])
@@ -103,4 +103,14 @@ test('the export lists the member’s own cards, and only theirs', async () => {
   expect(d.readme).toContain('myCards')
   const tb = (await k.call('B', 'POST', '/export', { body: {} })).json.data.ticket
   expect((await k.call('B', 'GET', '/export/' + tb)).json.data.myCards.map((c: any) => c.label)).toEqual(['Taken?'])
+})
+test('six cards are saved and read back', async () => {
+  const r = await save('A', Array.from({ length: 6 }, (_, i) => card({ organisation: 'Business ' + (i + 1) })))
+  expect([r.status, r.json.error?.message]).toEqual([200, undefined])
+  expect((await account('A')).cards.map((c: any) => c.organisation)).toEqual([1, 2, 3, 4, 5, 6].map(i => 'Business ' + i))
+})
+test('the receipt kept for a save holds nothing from a card', async () => {
+  await save('A', [card({ organisation: 'Stillwater Trading' })])
+  const kept = JSON.stringify(await k.owner.query(`select result from cue.operations where command = 'account.cards'`))
+  expect(kept).toContain('"version"'); expect(kept).not.toMatch(/Stillwater|Ngozi|5550142|harbour|Brightfield/)
 })

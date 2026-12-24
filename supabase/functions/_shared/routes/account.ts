@@ -60,7 +60,8 @@ export const accountRoutes: Route[] = [
     if (acct[0]?.notice !== NOTICE_VERSION) throw noticeFirst() // the notice that says CueWho keeps the member's own details
     const row = await edit(ctx.sql, 'accounts', ctx.accountId, version!, { updated_at: ['::timestamptz', ctx.now.toISOString()] })
     await ctx.sql.query('select cue.set_own_cards($1::text::jsonb)', [JSON.stringify(cards)])
-    const now = await ctx.sql.query<{ cards: unknown }>(`select ${CARDS_JSON} as cards from accounts where id = $1::uuid`, [ctx.accountId])
-    return { status: 200, data: { ...row, cards: now[0].cards } }
+    // The answer is the account's id and new version only. It is kept for a day as the receipt of this save, and a
+    // receipt must not hold the member's details (nor would six cards fit in one). The screens read the account again.
+    return { status: 200, data: row }
   } },
 ]

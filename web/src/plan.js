@@ -43,6 +43,9 @@ function taskBody(t) {
   return b
 }
 const yesNo = v => v === 'Yes' ? true : v === 'No' ? false : null
+/** One of the member's own cards as the service keeps it: its details and nothing the screens added. */
+const ownCard = c => ({ id: c.id, label: c.label ?? '', displayName: c.displayName ?? '', roleTitle: c.roleTitle ?? '', organisation: c.organisation ?? '', phones: [...(c.phones ?? [])],
+  email: c.email ?? '', website: c.website ?? '', city: c.city ?? '', colour: c.colour ?? 'violet', hidden: [...(c.hidden ?? [])] })
 /** What changed on a shortlist, as one request. null when nothing the service keeps has changed. */
 function runChange(was, now) {
   if (now.stale && !was.stale) return null // the screen marked it out of date and cleared its drafts; the service works that out itself
@@ -301,6 +304,10 @@ export function plan(before, after, opts = {}) {
   if (!!ua.remind !== !!ub.remind) u.reminders = !!ua.remind
   if (ua.cardColour && ua.cardColour !== (ub.cardColour ?? 'violet')) u.cardColour = ua.cardColour
   if (Object.keys(u).length) steps.push({ method: 'PATCH', path: ['/account'], version: ub.v, body: u })
+  // The member's own cards (release 2E.2): the whole list, in order, under the account's version. When a settings
+  // change goes first in the same save, the cards follow under the version that change made.
+  const cardsNow = (ua.myCards ?? []).map(ownCard), cardsWere = (ub.myCards ?? []).map(ownCard), cardsChanged = JSON.stringify(cardsNow) !== JSON.stringify(cardsWere)
+  if (cardsChanged) steps.push({ method: 'POST', path: ['/account/cards'], version: Object.keys(u).length ? { of: ub.id } : ub.v, body: { cards: cardsNow } })
   steps.push(...created, ...pictures)
-  return { steps, touched: [...touched], account: Object.keys(u).length > 0, runs: [...runs], projects, reload: false }
+  return { steps, touched: [...touched], account: Object.keys(u).length > 0 || cardsChanged, runs: [...runs], projects, reload: false }
 }
