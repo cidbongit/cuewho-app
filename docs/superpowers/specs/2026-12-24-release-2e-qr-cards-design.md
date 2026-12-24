@@ -178,3 +178,52 @@ the first business or save the person twice.
 11. A phone number or email can sit on more than one card.
 12. A contact's first card stays the main one until the member changes it.
 13. Decision 5 stands: no public page or link for any card.
+
+## Amendment 2: a receiver who has CueWho (24 December 2026, 20:14)
+
+Felix: "if the receiver has CueWho, the scan should immediately connect to his/her CueWho app", "with an option to
+also save to his phone’s address book". Approved 21:07.
+
+### What is true today
+
+A member who scans a card's code from inside CueWho gets the details in a draft to confirm, but must take a photo
+first. A phone camera outside CueWho reads the same code and offers to save the contact to the phone; it knows
+nothing of CueWho.
+
+### Approaches
+
+1. **Keep the code as a contact; make scanning inside CueWho immediate.** Works with no internet, and anyone without
+   CueWho still gets their phone's own "Add contact". The receiver opens CueWho first. Chosen.
+2. **Put a link in the code, so any camera opens CueWho.** Needs internet at the moment of scanning; a person without
+   CueWho lands on a web page; the link would point at test.cuewho.com and break when the site moves; and it is the
+   public page that decision 5 rules out. Not chosen.
+3. **Both, with a switch on each card.** Two kinds of code to explain and test for a gain only members see. Not now.
+
+### The design
+
+- **Scan a QR code.** Quick capture gains an entry beside "Scan business card". It opens the camera inside CueWho and
+  looks for a code in what the camera sees, on the phone. When it finds a contact, the review draft opens at once,
+  with no photo taken and nothing kept from the camera. A link, a number or an email is handled as release 2E.1
+  handles it. "Take a photo instead" stays for a phone that will not show the camera in the page.
+- **Nothing is saved until the member confirms**, as with every capture. "Immediately" means the draft is in front of
+  them without a photo, not that a contact is added unseen.
+- **Also save to my phone's contacts.** On the receipt after saving, and on a contact's page. It hands the phone a
+  contact file of that person's name, role, organisation, numbers, emails, website and work address, and the phone
+  asks whether to save it. No notes, no photo. A web app cannot write to the address book itself.
+- **The notice.** The camera view needs no change: the notice already says a card is read on the device. Handing a
+  contact's details to the phone's contacts does: the phone may copy them to Google or Apple, and the notice must
+  say so. That is a new notice version.
+
+### Delivery
+
+- **2E.2 patch 1: Scan a QR code.** The site only.
+- **"Also save to my phone's contacts"** goes with release 2E.3, which already changes the service, so the founders
+  accept one new notice and not two.
+
+### Decisions I have made that Felix may want to change
+
+14. No link in the code; the code stays a contact that works with no internet.
+15. A scan opens the draft; it never saves by itself.
+16. Two CueWho members are not linked to each other by a scan. Each keeps their own record of the other, seen by
+    them alone.
+17. The contact file handed to the phone carries no notes and no photo.
