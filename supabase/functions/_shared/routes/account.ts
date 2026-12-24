@@ -4,15 +4,21 @@ import { ApiError, field } from '../errors.ts'
 import { LIMITS, oneOf, text } from '../rules/fields.ts'
 import { edit, sent, type Sets } from './util.ts'
 
-// founder-test-2027-01 (release 2B) adds photos: a selfie on a meeting, and a card picture when the member chooses.
+// founder-test-2027-01 (release 2B) added photos: a selfie on a meeting, and a card picture when the member chooses.
+// founder-test-2027-02 (release 2D.2) adds the contact photo, several numbers with a WhatsApp mark, the links that hand a
+// number or address to WhatsApp or Google, and the record kept for 30 days so a merge can be undone.
 export const CARD_COLOURS = ['violet', 'indigo', 'ink', 'green', 'coral'] as const
-export const NOTICE_VERSION = 'founder-test-2027-01'
-const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", photos, card_colour as "cardColour", reminders, status, version::int as version`
+export const NOTICE_VERSION = 'founder-test-2027-02'
+/** How long a merge of two contacts can be undone. The database sets the same 30 days on each merge record. */
+export const UNDO_DAYS = 30
+const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", photos, card_colour as "cardColour", ${UNDO_DAYS} as "undoDays", reminders, status, version::int as version`
 
 export const accountRoutes: Route[] = [
   { method: 'GET', path: '/account', name: 'account.read', open: true, run: async ctx => {
     const rows = await ctx.sql.query(`select ${SELECT} from accounts where id = $1::uuid`, [ctx.accountId])
     if (!rows.length) throw new ApiError(404, 'E01', 'No account yet.')
+    // Opening CueWho is when merge records past their 30 days, and any picture set aside under them, are removed.
+    await ctx.sql.query('select cue.purge_merges()')
     return { status: 200, data: rows[0] }
   } },
   { method: 'POST', path: '/account', name: 'account.create', open: true, run: async (ctx, _p, raw) => {

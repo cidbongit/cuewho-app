@@ -193,3 +193,8 @@ test('a person’s other numbers and emails have their own columns, and the numb
   expect(people.rows[1].slice(5, 7)).toEqual(['ada@example.test', '+2348030000001'])
   expect(people.rows[1].slice(-3)).toEqual(['+2348030000002 (Office); +14045550103 (Other)', 'office@example.test', '+2348030000001; +14045550103'])
 })
+test('contact photos are counted with the others, and a list of three reads properly', () => {
+  const about = (photos: any) => sheetsOf({ ...all, photos }).find(s => s.name === 'About')!.rows
+  expect(about({ selfies: 2, cards: 1, contacts: 3 })).toContainEqual(['Photos', '2 meeting selfies, 1 card picture and 3 contact photos are held in CueWho. They are not in this file.'])
+  expect(about({ selfies: 0, cards: 0, contacts: 1 })).toContainEqual(['Photos', '1 contact photo is held in CueWho. It is not in this file.'])
+})

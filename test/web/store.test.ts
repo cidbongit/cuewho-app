@@ -111,8 +111,8 @@ test('the member’s settings say whether photos are on and whether the current 
   const store = createServiceStore(api as any), db: any = {}
   await store.loadAll(db)
   expect(db.user).toMatchObject({ photos: true, noticeCurrent: false })
-  await store.acceptNotice('founder-test-2027-01')
-  expect(calls.find(c => c[1] === '/account/notice')).toEqual(['POST', '/account/notice', { noticeVersion: 'founder-test-2027-01' }, true])
+  await store.acceptNotice('founder-test-2027-02')
+  expect(calls.find(c => c[1] === '/account/notice')).toEqual(['POST', '/account/notice', { noticeVersion: 'founder-test-2027-02' }, true])
 })
 test('after anything is deleted, pictures fetched earlier are dropped from memory', async () => {
   const calls: string[] = []
@@ -122,4 +122,45 @@ test('after anything is deleted, pictures fetched earlier are dropped from memor
   const after = JSON.parse(JSON.stringify(before)); after.people[0].cards = []
   await store.photo('f1'); await store.save(before, after, {}); await store.photo('f1')
   expect(calls.filter(c => c === 'GET /photos/f1')).toHaveLength(2)
+})
+
+test('the member’s settings say whether merges can be undone; a merge hands back its receipt and asks for everything to be read again', async () => {
+  const calls: any[] = []
+  let account: any = { id: 'a', displayName: 'Felix', timezone: 'Africa/Lagos', reminders: true, version: 1, photos: true, noticeCurrent: true, cardColour: 'violet' }
+  const api = { request: async (method: string, path: string, o: any = {}) => {
+    calls.push([method, path, o.version ?? null])
+    if (path === '/account') return account
+    if (path === '/people/P/merge') return { id: 'P', version: 5, mergeId: 'M1', code: 'ABCD-1234', undoUntil: '2027-01-23T10:00:00Z' }
+    return { items: [], next: null }
+  } }
+  const store = createServiceStore(api as any), db: any = {}
+  await store.loadAll(db); expect(db.user.merge).toBe(false)             // a service from before release 2D.2
+  account = { ...account, undoDays: 30 }; await store.loadAll(db); expect(db.user).toMatchObject({ merge: true, undoDays: 30 })
+  const before = { people: [{ id: 'P', v: 4, name: 'Ada' }, { id: 'Q', v: 2, name: 'Ada O.' }] }
+  const after = { people: [{ id: 'P', v: 4, name: 'Ada' }], merging: { keep: 'P', v: 4, body: { otherId: 'Q', otherVersion: 2, phones: [], emails: [] } } }
+  const result = await store.save(before as any, after as any, {})
+  expect(result).toMatchObject({ receipts: ['ABCD-1234'], reload: true })
+  expect(calls.at(-1)).toEqual(['POST', '/people/P/merge', 4])
+})
+
+test('when everything is read twice at once, the later reading is the one that stands, however slowly the earlier one arrives', async () => {
+  let n = 0; const waits: (() => void)[] = []
+  const api = { request: async (_m: string, path: string) => {
+    const turn = path === '/account' ? ++n : n
+    if (path === '/account') return { id: 'a', displayName: 'Felix', version: 1 }
+    if (path.startsWith('/people') && turn === 1) await new Promise<void>(ok => waits.push(ok)) // the first reading is slow
+    if (path.startsWith('/people')) return { items: [{ id: turn === 1 ? 'old' : 'new', version: 1, displayName: turn === 1 ? 'Before' : 'After', state: 'active', createdAt: '2026-12-24T10:00:00Z' }], next: null }
+    return { items: [], next: null }
+  } }
+  const store = createServiceStore(api as any), db: any = {}
+  const first = store.loadAll(db); await new Promise(r => setTimeout(r, 5))
+  await store.loadAll(db); expect(db.people.map((p: any) => p.name)).toEqual(['After'])
+  waits.forEach(ok => ok()); await first
+  expect(db.people.map((p: any) => p.name)).toEqual(['After'])
+})
+test('a merge hands the screens the id of the merge, so the receipt can offer to undo it at once', async () => {
+  const api = { request: async (_m: string, path: string) => path === '/people/P/merge' ? { id: 'P', version: 5, mergeId: 'M1', code: 'ABCD-1234' } : { items: [], next: null } }
+  const store = createServiceStore(api as any)
+  const result = await store.save({ people: [] } as any, { people: [], merging: { keep: 'P', v: 4, body: { otherId: 'Q', otherVersion: 2, phones: [], emails: [] } } } as any, {})
+  expect(result.made).toMatchObject({ mergeId: 'M1' })
 })

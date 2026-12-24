@@ -13,6 +13,9 @@ export const PERSON = `id, version::int as version, display_name as "displayName
   coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'side', c.side) order by c.side) from photos c where c.person_id = people.id and c.kind = 'card'), '[]'::jsonb) as cards,
   coalesce((select jsonb_agg(jsonb_build_object('value', n.value, 'label', n.label, 'whatsapp', n.whatsapp, 'main', n.is_main) order by n.is_main desc, n.position) from contact_points n where n.person_id = people.id and n.kind = 'phone'), '[]'::jsonb) as phones,
   coalesce((select jsonb_agg(jsonb_build_object('value', n.value, 'main', n.is_main) order by n.is_main desc, n.position) from contact_points n where n.person_id = people.id and n.kind = 'email'), '[]'::jsonb) as emails,
+  (select c.id from photos c where c.person_id = people.id and c.kind = 'contact') as "photoId",
+  coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'name', m.gone_name, 'mergedAt', ${TS('m.merged_at')}, 'undoUntil', ${TS('m.expires_at')}) order by m.merged_at desc, m.id)
+    from merges m where m.keep_id = people.id and m.expires_at > current_timestamp), '[]'::jsonb) as merges,
   ${TS('created_at')} as "createdAt", ${TS('updated_at')} as "updatedAt"`
 export const FACT = `id, version::int as version, person_id as "personId", kind, body, source_kind as "sourceKind", coalesce(source_ref,'') as "sourceRef",
   provenance, ${DAY('observed_on')} as "observedOn", tags, searchable, disputed, ${TS('created_at')} as "createdAt"`
@@ -45,13 +48,13 @@ function pointList(v: unknown, what: string, max: number, one: (r: Record<string
   if (rows.length && !rows.some(r => r.main)) rows[0].main = true
   return [...rows.filter(r => r.main), ...rows.filter(r => !r.main)]
 }
-const phonesOf = (v: unknown) => pointList(v, 'phone numbers', 6, r => {
+export const phonesOf = (v: unknown) => pointList(v, 'phone numbers', 6, r => {
   const value = typeof r.value === 'string' ? r.value.trim() : ''
   if (!PHONE.test(value)) throw field('Write each phone number with its country code, like +2348030000000.')
   if (r.whatsapp != null && typeof r.whatsapp !== 'boolean') throw field('Check the phone numbers.')
   return { kind: 'phone', value, label: r.label == null ? 'mobile' : oneOf(r.label, 'kind of number', NUMBER_KINDS), whatsapp: r.whatsapp === true, main: r.main === true }
 })
-const emailsOf = (v: unknown) => pointList(v, 'email addresses', 4, r => {
+export const emailsOf = (v: unknown) => pointList(v, 'email addresses', 4, r => {
   const value = typeof r.value === 'string' ? r.value.trim().toLowerCase() : ''
   if (!EMAIL.test(value) || value.length > LIMITS.short) throw field('Check the email address.')
   return { kind: 'email', value, label: null, whatsapp: false, main: r.main === true }

@@ -279,3 +279,15 @@ html:has(#personalLayer){scroll-padding-top:calc(var(--headH) + 10px)}
    width of its own, so beside a second field and a button it was squeezed to a few pixels (Follow-ups, Project). */
 @media(max-width:700px){.filters .field,.filters .field:first-child{flex:1 1 40%;min-width:min(100%,9.5rem)}.filters.peoplefilters .field:first-child{flex-basis:100%}.filters>.btn{flex:0 1 auto}}
 @media(max-width:365px){.filters .field,.filters .field:first-child{flex-basis:100%}}
+/* Release 2D.2: a contact photo in place of the initials; framing its square; merging two contacts. */
+.avatar.photo{padding:0;overflow:hidden;background:#ecebf5}.avatar.photo img{display:block;width:100%;height:100%;object-fit:cover}
+.cw-bcard .avatar.photo{background:#ffffff24}
+.cw-face{max-width:340px;margin-inline:auto;aspect-ratio:1;object-fit:cover}
+.cw-crop{position:relative;overflow:hidden;border-radius:12px;background:#f2f0f8;line-height:0;max-width:420px;margin-inline:auto;user-select:none}
+.cw-crop img{display:block;width:100%;height:auto}
+.cw-cropbox{position:absolute;box-sizing:border-box;border:2px solid #fff;border-radius:6px;box-shadow:0 0 0 2000px #14102e8c;cursor:move;touch-action:none}
+.cw-slide{display:grid;gap:5px}.cw-slide input[type=range]{appearance:auto;-webkit-appearance:auto;width:100%;height:30px;min-height:0;padding:0;border:0;background:none;box-shadow:none;accent-color:#5b3fe0}
+.cw-fromselfie{margin-top:14px}.cw-pickselfie{max-width:260px}.cw-pickselfie span{color:#fff}.cw-pickrow{margin-bottom:10px;width:100%;border:1px solid #e8e6f1;padding:16px}.cw-pickrow .tag{max-width:100%;overflow-wrap:anywhere;background:#f2f0f8}.cw-pickrow .tag.lav{background:var(--lav)}
+.cw-merged{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:10px 0 0;font-size:.88rem;color:var(--muted,#5d5a72)}.cw-merged .link{padding:2px 4px}
+#dupes:empty{display:none}#dupes{margin:2px 0 10px}.cw-dupes{font-size:.9rem}
+.cw-moves p,.cw-mergepoints p{margin:6px 0 0}.cw-aside{margin:10px 0}
