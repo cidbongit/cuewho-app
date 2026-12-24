@@ -1182,7 +1182,7 @@ function bindNetwork(){
  let hit=q&&db.facts.find(f=>f.pid===p.id&&norm(f.body).includes(q));if(hit)noteOf.set(p.id,hit)
  return !!hit})
  $('#count').textContent=found.length+' matching '+(found.length===1?'person':'people')
- $('#network').innerHTML=found.map(p=>wrap(avatar(p,'big')+title(p.name,[p.role,p.city].filter(Boolean).join(' · ')||p.place||'View contact')+(!active(p)?tag(p.state,'warm'):ic('ChevronRight'))+`<div class="footline">${ic('MapPin',15)}${esc(placeFor(p)||'No meeting recorded')}</div>`+(noteOf.has(p.id)?`<div class="footline notehit">${ic('FileText',15)}<span>${esc(noteOf.get(p.id).kind==='Private note'?'Note':noteOf.get(p.id).kind)} · ${esc(noteOf.get(p.id).body)}</span></div>`:''),()=>profile(p.id),'person paper')).join('')||viewEmpty('No people found','Try another name or add someone.',btn('Add person',()=>personEdit(),'Plus'),'UsersRound')
+ $('#network').innerHTML=found.map((p,i)=>wrap(avatar(p,'big')+title(p.name,[p.role,p.org].filter(Boolean).join(' · ')||p.place||'View contact')+ic('ChevronRight')+`<div class="footline cw-pchips">${tag(p.state,active(p)?'good':'warm')}${tag(ties[p.tie])}${p.city?tag(p.city):''}</div>`+(noteOf.has(p.id)?`<div class="footline notehit">${ic('FileText',15)}<span>${esc(noteOf.get(p.id).kind==='Private note'?'Note':noteOf.get(p.id).kind)} · ${esc(noteOf.get(p.id).body)}</span></div>`:''),()=>profile(p.id),'person paper c'+i%5+(active(p)?'':' off'))).join('')||viewEmpty('No people found','Try another name or add someone.',btn('Add person',()=>personEdit(),'Plus'),'UsersRound')
  }
  val('q',app).oninput=update;val('state',app).onchange=val('topic',app).onchange=update;update()
 }
@@ -1212,6 +1212,24 @@ function personEdit(id='',next,prefill={}){
  }
  modal('S07',id?'Edit person':'Add person',()=>(live?'':hint('Use invented details only. This prototype has no telephone or email integration.'))+input('name','Full name',p.name,'required maxlength="120"')+grid(input('role','Role',p.role,'maxlength="160"'),input('org','Organisation',p.org,'maxlength="160"'))+grid(input('city','City',p.city,'maxlength="80"'),select('tie','Relationship',ties.map((x,i)=>[i,x]),p.tie??1))+input('place','How you met',p.place,'maxlength="160"')+grid(input('email','Email',p.email,'type="email" maxlength="254" autocomplete="off"'),input('phone','Phone with country code',p.phone,'type="tel" maxlength="26" autocomplete="off"'))+(live&&!BUILD.scan?'':grid(input('website','Website',p.website,'maxlength="240" inputmode="url"'),input('address','Business address',p.address,'maxlength="240"')))+(!id?textArea('detail','One detail (optional, private)', '','maxlength="2000"')+basisSelect():hint('This correction will retire affected call plans and their drafts.'))+actionsRow(btn('Cancel',back),cta('Save person',save,'Check')),baseActions())
 }
+// The contact as a business card in CueWho's colours. Each detail has its own line and icon and is live: the phone
+// opens the dialler, the email opens mail, the website opens in a new tab. A website is a link only when it is an
+// ordinary web address. The card stays compact: every line keeps to one line until the member opens it.
+function webAddress(s){
+ let v=String(s||'').trim()
+ if(/^https?:\/\/[^\s"'<>]+$/i.test(v))return v
+ return /^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)+([/?#][^\s"'<>]*)?$/i.test(v)?'https://'+v:''
+}
+function contactCard(p,edit){
+ const out=' target="_blank" rel="noopener noreferrer"',cut=text=>`<span class="cw-bclamp">${esc(text)}</span>`
+ // One line of the card. Anything longer than the line is cut to it, and an arrow at the end opens it.
+ const fold=(el,cls,inner,attrs='')=>`<div class="cw-brow"><${el} class="${cls}"${attrs}>${inner}</${el}><button type="button" class="cw-bmore" aria-expanded="false" aria-label="Show all of it" hidden>${ic('ChevronDown',15)}</button></div>`
+ const line=(icon,text,href,label)=>!text?'':href?fold('a','cw-bline',ic(icon,15)+cut(text),` href="${esc(href)}"${/^https:|^http:/.test(href)?out:''} aria-label="${esc(label+' '+text)}"`):fold('span','cw-bline',ic(icon,15)+cut(text))
+ let where=p.address||p.city||'',web=webAddress(p.website)
+ let lines=line('Phone',p.phone,/^\+?\d{6,15}$/.test(p.phone||'')?'tel:'+p.phone:'','Call')+line('Mail',p.email,/^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(p.email||'')?'mailto:'+p.email:'','Email')+line('Link2',p.website,web,'Open website')+
+  (where?`<div class="cw-bwhere">${fold('button','cw-bline cw-baddr',ic('MapPin',15)+cut(where),` type="button" aria-expanded="false" title="Show the whole address" data-map="${esc('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(where))}"`)}</div>`:'')
+ return `<section class="cw-bcard" aria-label="${esc(p.name)}">${edit?iconBtn('Edit person',edit,'Pencil','icon cw-bedit'):''}<div class="cw-bin"><div class="cw-btop">${avatar(p)}<div>${fold('p','cw-bname',cut(p.name))}${p.role?fold('p','cw-brole',cut(p.role)):''}</div></div><div>${p.org?fold('p','cw-borg',cut(p.org)):''}${lines?`<div class="cw-blines">${lines}</div>`:''}</div></div></section>`
+}
 function profile(id){
  let p=person(id);if(!p)return toast('Contact unavailable.')
  function state(s){
@@ -1220,7 +1238,7 @@ function profile(id){
  }
  modal('S08','Contact',()=>{
  let fs=db.facts.filter(f=>f.pid===id),ls=db.links.filter(l=>l.via===id||l.target===id),ts=db.tasks.filter(t=>t.pid===id&&t.status==='Open'),ev=db.events.filter(e=>e.pid===id)
- return between(phead(p),iconBtn('Edit person',()=>personEdit(id),'Pencil'))+row(tag(p.state,active(p)?'good':'warm'),tag(ties[p.tie]),tag(ago(last(id))+' · last exchange'),FROM[p.entrySource]?tag(FROM[p.entrySource],'','ScanLine'):'')+para([p.place,p.email,p.phone,p.website,p.address].filter(Boolean).join(' · ')||'No meeting details yet.')+(active(p)?row(cta('Quick capture',()=>capture(id),'Plus'),btn('Type a note',()=>voiceNote(id),'FileText'),btn('We talked today',()=>ask('Record an exchange?','Use this only for a conversation that took place today.','Record conversation',()=>{if(db.events.some(e=>e.pid===id&&e.kind==='Spoke'&&e.date===day()&&e.summary==='Conversation recorded'))return problem('Already recorded today.');record(id,'Spoke','Conversation recorded');commit('Conversation recorded');refreshPage('Last exchange updated')}),'MessageCircle'),linkBtn('Ask about',()=>beginBrief(fs.find(usable)?.tags[0]?'Who could help with '+fs.find(usable).tags[0]+'?':'','','',id),'Search')):hint('Review privately. No new calls or introductions.'))+
+ return contactCard(p,()=>personEdit(id))+`<div class="cw-bchips">${tag(p.state,active(p)?'good':'warm')}${tag(ties[p.tie])}${tag(ago(last(id))+' · last exchange')}${FROM[p.entrySource]?tag(FROM[p.entrySource],'','ScanLine'):''}</div>`+(p.place?para(p.place):'')+(active(p)?row(cta('Quick capture',()=>capture(id),'Plus'),btn('Type a note',()=>voiceNote(id),'FileText'),btn('We talked today',()=>ask('Record an exchange?','Use this only for a conversation that took place today.','Record conversation',()=>{if(db.events.some(e=>e.pid===id&&e.kind==='Spoke'&&e.date===day()&&e.summary==='Conversation recorded'))return problem('Already recorded today.');record(id,'Spoke','Conversation recorded');commit('Conversation recorded');refreshPage('Last exchange updated')}),'MessageCircle'),linkBtn('Ask about',()=>beginBrief(fs.find(usable)?.tags[0]?'Who could help with '+fs.find(usable).tags[0]+'?':'','','',id),'Search')):hint('Review privately. No new calls or introductions.'))+
  cardPictures(p)+meetingList(p)+block('Evidence and notes',row(btn('Add detail',()=>factEdit(id),'Plus')),fs.map(factBox).join('')||para('Save a specific experience, skill or offer to make this person discoverable.'))+
  block('Relationships',linkBtn('Add relationship',()=>linkEdit(id),'Plus'),ls.map(l=>menuRow(linkPhrase(l),fmt(l.date,true)+' · '+l.source,'Link2',()=>linkEdit(id,l.id))).join('')||para('No explicit links.'))+
  block('Open commitments',ts.map(t=>taskRow(t,true)).join('')||para('No open commitments.'))+
@@ -2080,14 +2098,16 @@ function meetingEdit(id,mid='',focusPhoto=false){
  modal('S23',mid?'Edit meeting':'Add how you met',()=>phead(p)+meetingFields(photo,e)+localInfo()+actionsRow(btn('Cancel',back),cta('Save meeting',save,'Check'))+(mid?linkBtn('Delete meeting',()=>removeMemory(id,mid,false),'Trash2'):''),{captureSheet:true,after(){photo.bind();before=JSON.stringify(vals());if(focusPhoto)$('#cwPhoto')?.scrollIntoView({block:'center'})},guard:()=>photo.changed()||JSON.stringify(vals())!==before,cleanup:photo.clear})
 }
 function reviewDupe(draft,candidates,save){
+ // Merge the card into someone already saved. What they lack is filled from the card. Where the two differ, the
+ // member chooses for each detail; the saved value is the default.
  function use(p){
-  let fill=Object.keys(cardFields).filter(key=>draft[key]&&!p[key]&&key!=='name'),keep=Object.keys(cardFields).filter(key=>draft[key]&&p[key]&&norm(draft[key])!==norm(p[key]))
-  modal('S07','Review existing contact',()=>phead(p)+para([p.org,p.email,p.phone,placeFor(p)].filter(Boolean).join(' · '),'cw-note')+hint('Saved details take priority. This will keep the existing name and all previous meetings.')+(fill.length?block('Fill empty fields',...fill.map(k=>check('fill_'+k,cardFields[k]+' · '+draft[k],true))):'')+(keep.length?block('Keep existing details',...keep.map(k=>title(cardFields[k]+' · '+p[k],'On the card · '+draft[k]))):'')+para('The meeting, photo and follow-up will only be added if you selected them in the draft.')+actionsRow(btn('Back',pop),cta('Confirm existing contact',()=>{
-   let v=vals(),patch=Object.fromEntries(fill.filter(k=>v['fill_'+k]).map(k=>[k,draft[k]]))
+  let fill=Object.keys(cardFields).filter(key=>draft[key]&&!p[key]&&key!=='name'),differ=Object.keys(cardFields).filter(key=>draft[key]&&p[key]&&norm(draft[key])!==norm(p[key]))
+  modal('S07','Merge into '+p.name,()=>phead(p)+para([p.org,p.email,p.phone,placeFor(p)].filter(Boolean).join(' · '),'cw-note')+hint('One contact is kept, with all previous meetings and notes. Choose what the card adds.')+(fill.length?block('Add from the card',...fill.map(k=>check('fill_'+k,cardFields[k]+' · '+draft[k],true))):'')+(differ.length?block('Where they differ',...differ.map(k=>select('pick_'+k,cardFields[k],[['saved','Keep saved · '+p[k]],['card','Use the card’s · '+draft[k]]],'saved'))):'')+para(photosOn()?'The meeting, selfie, card picture and follow-up are added only if you selected them in the draft.':'The meeting and follow-up are added only if you selected them in the draft.')+actionsRow(btn('Back',pop),cta('Merge',()=>{
+   let v=vals(),patch=Object.fromEntries([...fill.filter(k=>v['fill_'+k]),...differ.filter(k=>v['pick_'+k]==='card')].map(k=>[k,draft[k]]))
    pop();pop();save(p.id,patch)
-  },'Check')))
+  },'UsersRound')))
  }
- modal('S07','Possible duplicate',()=>hint('Someone in your network has a similar name, email or phone number. Compare the details before saving.')+block('On the card',title(draft.name,[draft.role,draft.org,draft.phone,draft.email].filter(Boolean).join(' · ')))+block('Already in your network',...candidates.map(p=>active(p)?wrap(avatar(p)+title(p.name,[p.org,p.role,p.email,p.phone,placeFor(p)].filter(Boolean).join(' · '))+ic('ChevronRight'),()=>use(p),'rowbtn menu'):box(title(p.name,p.state),para('You can review this record in My network.'))))+actionsRow(btn('Back to draft',pop),cta('Keep both',()=>{pop();save()},'UserPlus')))
+ modal('S07','Possible duplicate',()=>hint('Someone in your network has a similar name, email or phone number. Merge the card into them, or keep both.')+block('On the card',title(draft.name,[draft.role,draft.org,draft.phone,draft.email].filter(Boolean).join(' · ')))+block('Already in your network',...candidates.map(p=>active(p)?box(row(avatar(p),title(p.name,[p.org,p.role,p.email,p.phone,placeFor(p)].filter(Boolean).join(' · '))),cta('Merge into '+p.name,()=>use(p),'UsersRound')):box(title(p.name,p.state),para('You can review this record in My network.'))))+actionsRow(btn('Back to draft',pop),btn('Keep both',()=>{pop();save()},'UserPlus')))
 }
 
 // A separable blur with replicated edge pixels. The source canvas is never modified.
@@ -2509,7 +2529,26 @@ async function enterLive(){
  liveId=db.user.id||'';lastActivity=Date.now();expiryWarning=false
  ;[area,current]=reload?recall():['discover',''];remember();paint();window.scrollTo(0,0)
 }
-new MutationObserver(fillShots).observe(document.body,{childList:true,subtree:true})
+// On a contact card every line keeps to one line. One that does not fit is marked with an arrow, shown only where
+// there is more to see; the arrow opens that line and, turned up, closes it. The address also opens on a tap of the
+// address itself, and an opened address offers maps.
+function sizeFolds(){
+ for(let r of $$('.cw-brow:not([data-sized])')){
+  let c=$('.cw-bclamp',r);if(!c||!c.clientHeight)continue
+  let long=c.scrollHeight>c.clientHeight+1
+  r.dataset.sized='1';r.classList.toggle('long',long);$('.cw-bmore',r).hidden=!long
+ }
+}
+new MutationObserver(()=>{fillShots();sizeFolds();requestAnimationFrame(sizeFolds)}).observe(document.body,{childList:true,subtree:true})
+document.addEventListener('click',e=>{
+ let hit=e.target instanceof Element?e.target.closest('.cw-bmore,.cw-baddr'):null,r=hit?.closest('.cw-brow');if(!r)return
+ let open=!r.classList.contains('open'),more=$('.cw-bmore',r),addr=$('.cw-baddr',r)
+ r.classList.toggle('open',open);more.setAttribute('aria-expanded',String(open));more.setAttribute('aria-label',open?'Show less':'Show all of it')
+ if(!addr)return
+ addr.setAttribute('aria-expanded',String(open));addr.title=open?'Shorten the address':'Show the whole address'
+ $('.cw-bmap',r.parentElement)?.remove()
+ if(open)r.parentElement.insertAdjacentHTML('beforeend',`<a class="cw-bmap" href="${esc(addr.dataset.map)}" target="_blank" rel="noopener noreferrer">${ic('ExternalLink',14)}<span>Open in maps</span></a>`)
+})
 document.addEventListener('click',e=>{let b=e.target.closest('[data-go]');if(b&&!b.disabled){e.preventDefault();dispatch(b.dataset.go,b)}})
 document.addEventListener('change',e=>{if(e.target.dataset.change)dispatch(e.target.dataset.change,e.target)})
 document.addEventListener('input',()=>{if(session)lastActivity=Date.now()})

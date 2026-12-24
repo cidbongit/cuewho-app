@@ -80,3 +80,9 @@ test('a plausible line is still offered when there is no evidence to choose it, 
   expect(r.nameChoices).toContain('Zubairu Dantata')
   expect(read(['Ada Obi', 'Director', 'No. 1 Marina Street (Annex), Maitama - Abuja']).values.address).toBe('No. 1 Marina Street (Annex), Maitama - Abuja')
 })
+// From the photo of the same card, sent later: stray letters were left on the end of the address.
+test('a stray letter or two read off the edge of a card is not kept as part of the address', () => {
+  const r = read(['NORTHGATE PARTNERS LIMITED', 'OFFICE ADDRESS:', 'No. 1 Marina Street,', 'Opp. Central Hotel Gate, fe', 'Wuse Zone 4, Abuja, J'])
+  expect(r.values.address).toBe('No. 1 Marina Street, Opp. Central Hotel Gate, Wuse Zone 4, Abuja')
+  expect(read(['Ada Obi', 'Director', '12 Adeola Odeku Street, VI, Lagos']).values.address).toBe('12 Adeola Odeku Street, VI, Lagos') // a real two-letter place name stays
+})
