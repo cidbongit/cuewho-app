@@ -1,6 +1,6 @@
 # Release 2E: QR cards
 
-24 December 2026. For Felix's approval. Nothing is built.
+24 December 2026. Approved by Felix on 24 December at 18:17 ("approved"), as written.
 
 Felix asked on 24 December: some people now carry a QR code as their card, with all their details in it. Can CueWho
 capture that? And can a CueWho member have their own card as a QR code, or share their details some other way?
