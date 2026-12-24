@@ -159,7 +159,7 @@ export function parseBusinessCard(source) {
   if (!result.org && result.website && /^[A-Z][a-zA-Z0-9-]+\.(?:ai|com|io)$/i.test(result.website) && /[A-Z]/.test(result.website)) result.org = result.website
   // Misread scraps: one to three small letters left after a company's ending, and address parts with no letter or digit in them.
   if (result.org) result.org = result.org.replace(/^(.*\b(?:LIMITED|Limited|LTD|Ltd|PLC|Plc|INC|Inc|LLC)\.?)\s+[a-z|.,'’-]{1,3}$/, '$1')
-  if (result.address) result.address = result.address.split(',').map(part => part.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w) || /^[-–&/]$/.test(w)).join(' ').replace(/^[-–&/]\s+|\s+[-–&/]$/g, '')).filter(Boolean).join(', ')
+  if (result.address) result.address = result.address.split(',').map(part => part.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w) || /^[-–&/]$/.test(w)).join(' ').replace(/^[-–&/]\s+|\s+[-–&/]$/g, '')).filter(part => part && !/^\p{L}$/u.test(part) && !/^\p{Ll}{2}$/u.test(part)).join(', ') // not a lone letter or two small ones
   if (!result.city && result.address) result.city = cityIn(result.address)
   return { values: result, phones: unique(phones), emails: unique(emails), noName: !result.name, nameChoices }
 }

@@ -27,18 +27,20 @@ test('a contact is shown as a card: name, role, organisation, and each detail as
   await expect(web.locator('svg')).toHaveCount(1)
   const addr = card.locator('.cw-baddr')
   await expect(addr.locator('svg')).toHaveCount(1); await expect(addr).toContainText('Mezzanine Floor 1, Marina Tower')
-  // a long address is shortened to two lines; tapping it opens the whole address, with a way to open it in maps
-  await expect(addr).toHaveAttribute('aria-expanded', 'false')
+  // a long address is shortened to one line with a plus at its end; tapping it opens the whole address, with a way to open it in maps
+  await expect(addr).toHaveAttribute('aria-expanded', 'false'); await expect(addr).toHaveClass(/long/)
+  await expect(addr.locator('.cw-bmore')).toBeVisible(); await expect(addr.locator('.cw-bmore')).toHaveText('+')
+  expect(await addr.locator('.cw-bclamp').evaluate(el => el.clientHeight < parseFloat(getComputedStyle(el).lineHeight) * 1.5)).toBe(true) // one line
   expect(await addr.locator('.cw-bclamp').evaluate(el => el.scrollHeight > el.clientHeight + 1)).toBe(true)
   await expect(card.locator('.cw-bmap')).toHaveCount(0)
   await addr.click()
-  await expect(addr).toHaveAttribute('aria-expanded', 'true')
+  await expect(addr).toHaveAttribute('aria-expanded', 'true'); await expect(addr.locator('.cw-bmore')).toHaveText('–')
   expect(await addr.locator('.cw-bclamp').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
   await expect(addr).toContainText(LONG)
   const map = card.locator('a.cw-bmap')
   await expect(map).toHaveText(/Open in maps/); await expect(map).toHaveAttribute('target', '_blank'); await expect(map).toHaveAttribute('rel', /noopener/)
   expect(decodeURIComponent((await map.getAttribute('href'))!)).toBe('https://www.google.com/maps/search/?api=1&query=' + LONG)
-  await addr.click(); await expect(addr).toHaveAttribute('aria-expanded', 'false')
+  await addr.click(); await expect(addr).toHaveAttribute('aria-expanded', 'false'); await expect(addr.locator('.cw-bmore')).toHaveText('+')
   // nothing else is cut off: the card grows with its content
   expect(await card.locator('.cw-bin').evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true)
   const chips = panel(page).locator('.cw-bchips')
@@ -48,12 +50,17 @@ test('a contact is shown as a card: name, role, organisation, and each detail as
 
 test('a card with little on it shows no empty lines, and a website that is not a web address is never a link', async ({ page, request }) => {
   await add(request, { displayName: 'Tunde Bakare' })
+  await add(request, { displayName: 'Short Address', workAddress: '12 Marina Road, Lagos' })
   expect((await add(request, { displayName: 'Odd Website', website: 'ftp://files.example/list' })).id).toBeTruthy() // the service already refuses javascript: and the like
   await open(page); await network(page); await main(page).getByRole('button', { name: /Tunde Bakare/ }).click()
   const card = panel(page).locator('.cw-bcard')
   await expect(card).toContainText('Tunde Bakare'); await expect(card.locator('a')).toHaveCount(0); await expect(card.locator('.cw-bline')).toHaveCount(0)
   await page.keyboard.press('Escape'); await main(page).getByRole('button', { name: /Odd Website/ }).click()
   await expect(panel(page).locator('.cw-bcard')).toContainText('ftp://files.example/list'); await expect(panel(page).locator('.cw-bcard a')).toHaveCount(0)
+  // an address that fits on one line carries no plus; a tap still offers maps
+  await page.keyboard.press('Escape'); await main(page).getByRole('button', { name: /Short Address/ }).click()
+  const short = panel(page).locator('.cw-baddr'); await expect(short).toContainText('12 Marina Road, Lagos'); await expect(short).not.toHaveClass(/long/); await expect(short.locator('.cw-bmore')).toBeHidden()
+  await short.click(); await expect(panel(page).locator('a.cw-bmap')).toHaveText(/Open in maps/)
 })
 
 test('my network lists people as compact cards with role, organisation and small chips', async ({ page, request }) => {
