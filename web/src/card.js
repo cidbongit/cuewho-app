@@ -11,6 +11,13 @@ export function cardPhone(s){
 }
 
 const cityNames = /\b(Abuja|Lagos|Port Harcourt|Benin City|Ikeja|Gwagwalada|Ibadan|Warri|Calabar|Uyo|Asaba|Abeokuta|Jos|Enugu|Awka|Yola|Kano|Maiduguri|Osogbo|Owerri|Onitsha|Akure|Kaduna|Ilorin|Lekki|Nairobi|Accra|Kigali|Dakar|London|Paris|Cape Town|Johannesburg|Dubai|New York|Los Angeles|Toronto|Boston|San Francisco|Manchester|Chicago|Houston|Washington|Birmingham|Los Angeles|Cairo|Beijing|Munich|Berlin|Madrid|New Delhi|Mumbai|Sydney|Singapore|Johannesburg|Kumasi|Ibadan|Dublin|Ottawa|Katsina|Zaria|Bauchi|Osogbo|Abakaliki|Lokoja|Makurdi|Minna|Umuahia|Sokoto|Jalingo)\b/i
+// The city a line names: the last one that is not part of a street's name (Aminu Kano Crescent, Lagos Street).
+const STREET_AFTER = /^\s+(?:street|st\b\.?|road|rd\b\.?|avenue|ave\b\.?|crescent|cres\b\.?|close|way|drive|lane|boulevard|expressway|express|highway|bypass)\b/i
+function cityIn(x) {
+  let found = ''
+  for (const m of String(x).matchAll(new RegExp(cityNames.source, 'gi'))) if (!STREET_AFTER.test(x.slice(m.index + m[0].length))) found = m[0]
+  return found
+}
 const roles = /\b(founder|cofounder|manager|director|ceo|vp|evp|svp|ed|md|cmo|cfo|cio|cto|coo|cso|chief|lead|specialist|president|analyst|consultant|partner|adviser|advisor|coordinator|designer|architect|head|developer|engineer|producer|officer|representative|chair(?:man|woman|person)?|secretary|executive|ambassador|researcher|editor|professor|principal|supervisor|attorney|strategist|commissioner|marketer|filmmaker|photographer|lawyer)\b/i
 const orgs = /\b(limited|ltd|group|llc|studios?|ventures|plc|inc|bank|university|school|academy|global|foundation|associates|agency|communications|company|consulting|partners|consultants|holdings|incorporated|designs|collective|technolog(?:ies|y)|tech|industry|industries|capital|labs?|services|solutions|enterprises|corporation|corp|initiative|systems|media|international|networks?|institute|hotels?|hospital|logistics|ngos?|ministry)\b/i
 const streets = /\b(ave(?:nue)?|street|st\.|rd\.?|road|highway|plot|block|district|boulevard|suite|drive|close|crescent|plaza|lane|p\.?o\.?\s?box|floor|way|building|parkway|p\.?m\.?b\.?|tower|estate|layout|island|expressway|zone|phase|area|junction|quarters|g\.?r\.?a\.?|shop|complex|mall|market|house|km|bypass|roundabout|secretariat)\b/i
@@ -91,7 +98,7 @@ export function parseBusinessCard(source) {
     x = x.trim().replace(/^[-:.,\s*"“”‘’']+|[,\s*"“”‘’']+$/g, '')
     const person = titledName(x)
     if (person) { rest.push({ text: person, at, titled: true }); return }
-    const city = x.match(cityNames)?.[0]
+    const city = cityIn(x)
     const personLike = city && !/[\d,]/.test(x) && plainName(x) && known(x.replace(cityNames, ' '))
     if (LANDMARK.test(x) || streets.test(x) || city && !personLike && !orgs.test(x) && !roles.test(x) && x.split(' ').length < 6) {
       if (city) result.city = city
@@ -144,6 +151,6 @@ export function parseBusinessCard(source) {
   const remain = rest.map(c => c.text).filter(x => x !== result.name && !ranked.some(c => c.titled && c.text === x) && !nameChoices.includes(x) && !/\d{3}|@/.test(x))
   if (!result.org && remain[0]) result.org = remain.find(x => norm(x).split(' ').some(w => STOP.has(w)) || x === x.toUpperCase()) || remain[0]
   if (!result.org && result.website && /^[A-Z][a-zA-Z0-9-]+\.(?:ai|com|io)$/i.test(result.website) && /[A-Z]/.test(result.website)) result.org = result.website
-  if (!result.city && result.address) result.city = result.address.match(cityNames)?.[0] || ''
+  if (!result.city && result.address) result.city = cityIn(result.address)
   return { values: result, phones: unique(phones), emails: unique(emails), noName: !result.name, nameChoices }
 }

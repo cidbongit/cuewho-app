@@ -145,6 +145,7 @@ test('ten photos an hour and forty a day; a repeated request counts once; an hou
   expect(code(await card('A', p, 1, pic.card))).toEqual([429, 'E17'])                                    // card pictures share the limit
   expect(code(await meet('A', p, { photo: { jpeg: b64(pic.baseline), consent: true } }))).toEqual([429, 'E17'])
   expect((await meet('A', p)).status).toBe(201)                                                          // a meeting without a photo is not limited
+  const theirs = await add('B', 'Other Member'); expect((await card('B', theirs, 1, pic.card)).status).toBe(201)                    // another member's count is their own
   k.setNow(new Date(k.now().getTime() + 61 * 60_000))
   expect((await card('A', p, 1, pic.card)).status).toBe(201)
 })

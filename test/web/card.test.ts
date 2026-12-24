@@ -60,3 +60,11 @@ test('a card with only contact details offers no name at all', () => {
   const r = read(['Tel: 0803 000 0109', 'info@northgate.example', 'www.northgate.example', 'Lagos, Nigeria'])
   expect(r.values.name).toBe(''); expect(r.nameChoices).toEqual([]); expect(r.noName).toBe(true)
 })
+// Found while building release 2B: a street named after a city gave the wrong city.
+test('a city inside a street name is not the city: the city is the one the address ends on', () => {
+  expect(read(['Engr. Musa A. Bello', 'Managing Director', 'Plot 12, Aminu Kano Crescent, Abuja']).values).toMatchObject({ city: 'Abuja', address: 'Plot 12, Aminu Kano Crescent, Abuja' })
+  expect(read(['Ada Obi', 'Director', '14 Lagos Street, Ebute Metta, Lagos']).values.city).toBe('Lagos')
+  expect(read(['Ada Obi', 'Director', '3 Kano Road, Kaduna']).values.city).toBe('Kaduna')
+  expect(read(['Ada Obi', 'Director', '22 Aminu Kano Crescent, Wuse 2']).values.city).toBe('') // no city printed: none is guessed
+  expect(read(['Ada Obi', 'Director', '12 Marina Road, Lagos']).values.city).toBe('Lagos')
+})

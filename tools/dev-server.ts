@@ -45,6 +45,9 @@ createServer(async (req, res) => {
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
       await seedPractice(t.owner, who, today); return res.writeHead(204).end()
     }
+    // Release 2B: switch photos off or on for a founder, or put them back on the earlier notice.
+    if (url.pathname === '/__photos') { await t.owner.query('update cue.accounts set photos = $2 where id = $1', [url.searchParams.get('who') === 'B' ? B : A, !url.searchParams.get('off')]); return res.writeHead(204).end() }
+    if (url.pathname === '/__old-notice') { await t.owner.query(`update cue.accounts set notice_version = 'founder-test-2026-12' where id = $1`, [url.searchParams.get('who') === 'B' ? B : A]); return res.writeHead(204).end() }
     if (url.pathname === '/__revoke') { revoked.add(url.searchParams.get('who') ?? ''); return res.writeHead(204).end() }
     if (url.pathname === '/__reset-revoked') { revoked.clear(); return res.writeHead(204).end() }
     if (url.pathname.startsWith('/__auth/')) {
