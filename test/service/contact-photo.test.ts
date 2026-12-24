@@ -80,3 +80,18 @@ test('a contact photo is removed on its own with a receipt, and goes when its pe
   await face('A', p, pic.face); await k.call('A', 'POST', '/erase', { body: { kind: 'person', id: p } })
   expect(await count('person_id = $1', [p])).toBe(0)
 })
+
+// Repair 2 (after the Stage 2 review): the review's file, sent straight to the service.
+test('a file built like a JPEG with a web page inside is refused and nothing is stored; a real picture with words hidden in a table is stored without them', async () => {
+  const p = await add('A', 'Repair Two Photo'), before = await count()
+  for (const name of ['facePageInTable', 'faceJunkBeforeEnd'] as const) {
+    const r = await face('A', p, pic[name])
+    expect([name, ...code(r), r.json.error?.message]).toEqual([name, 422, 'E00', 'That file is not a photo CueWho can keep. Use a JPEG photo.'])
+  }
+  expect(await count()).toBe(before)
+  expect(Buffer.from(pic.faceTextInTable).toString('latin1')).toContain('<script src=//x.example/a.js></script>')
+  const r = await face('A', p, pic.faceTextInTable)
+  expect(r.status).toBe(201)
+  const stored = Buffer.from((await k.owner.query('select jpeg from cue.photos where id = $1', [r.json.data.id]))[0].jpeg)
+  expect(stored.subarray(0, 4).toString('hex')).toBe('ffd8ffe0'); expect(stored.toString('latin1')).not.toMatch(/script|<html/)
+})

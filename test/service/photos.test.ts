@@ -56,7 +56,7 @@ test('consent is needed every time, and one meeting holds one selfie', async () 
   for (const consent of [false, null, 'true', 1]) expect(code(await selfie('A', m.id, pic.baseline, consent))).toEqual([422, 'E00'])
   expect(code(await k.call('A', 'POST', `/meetings/${m.id}/photo`, { body: { jpeg: b64(pic.baseline) } }))).toEqual([422, 'E00']) // consent left out altogether
   expect((await selfie('A', m.id, pic.baseline)).status).toBe(201)
-  expect(code(await selfie('A', m.id, pic.progressive))).toEqual([409, 'E15'])
+  expect(code(await selfie('A', m.id, pic.full))).toEqual([409, 'E15'])
   expect(await count('photos', 'meeting_id = $1', [m.id])).toBe(1)
 })
 
@@ -157,7 +157,7 @@ test('a removed photo is gone for good with a receipt; the meeting stays; deleti
   expect(r.status).toBe(200); expect(r.json.data.code).toMatch(/^[0-9A-F]{4}-[0-9A-F]{4}$/)
   expect((await k.call('A', 'GET', '/photos/' + s)).status).toBe(404)
   expect((await lines('A', p))[0]).toMatchObject({ id: m.id, photoId: null, meeting: { event: 'Kept' } })
-  expect((await selfie('A', m.id, pic.progressive)).status).toBe(201)                                    // a new one can take its place
+  expect((await selfie('A', m.id, pic.full)).status).toBe(201)                                    // a new one can take its place
   expect((await k.call('A', 'POST', '/erase', { body: { kind: 'person', id: p } })).status).toBe(200)
   expect(await count('photos', 'id = $1 or meeting_id = $2', [c, m.id])).toBe(0)
 })

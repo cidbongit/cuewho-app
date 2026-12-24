@@ -2,7 +2,8 @@
 // (release 2D.2) one small square photo of a contact.
 // This is the only place the service accepts a file, so every upload safety check that can be held on a server is
 // held here, whatever the page did:
-//   the real type is read from the bytes and the file is rebuilt (cleanJpeg); only JPEG is accepted;
+//   the real type is read from the bytes, and the picture is read and written out again with CueWho's own tables
+//   (cleanJpeg): nothing of the upload is copied; only a baseline JPEG photo is accepted;
 //   the size and the dimensions are limited; no file name is accepted or stored (the id is random);
 //   the bytes are kept in the database, never on the site; only the signed-in owner can fetch a photo, and there
 //   is no address that serves one as an image: it travels as base64 inside the usual answer;
@@ -58,7 +59,7 @@ export async function storePhoto(ctx: Ctx, p: NewPhoto): Promise<string> {
   if (acct[0].notice !== NOTICE_VERSION) throw noticeFirst()
   if (p.agreed !== true) throw field(NEEDS[p.kind])
   const limit = PHOTO_LIMITS[p.kind]
-  const { jpeg, width, height } = cleanJpeg(decode(p.jpeg))
+  const { jpeg, width, height } = cleanJpeg(decode(p.jpeg), limit.bytes)
   if (jpeg.length > limit.bytes) throw field(`That photo is too large. Keep it under ${KB(limit.bytes)} KB.`)
   if (Math.min(width, height) < limit.min || Math.max(width, height) > limit.max) throw field(`That photo is the wrong size. Each side must be between ${limit.min} and ${limit.max} pixels.`)
   if (p.kind === 'contact' && width !== height) throw field('A contact photo must be square.')

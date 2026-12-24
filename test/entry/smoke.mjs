@@ -86,6 +86,10 @@ r=await call(8791,'GET','/people/'+cardPid,{tok:TOK_A}); check('a person from a 
   const kept=await owner`select bytes, octet_length(jpeg) as len, width, height from cue.photos where id = ${photoId}`; check('the stored bytes are exactly what is served',kept[0]?.len===back.length&&kept[0]?.bytes===back.length&&kept[0]?.width===320&&kept[0]?.height===240,JSON.stringify(kept[0]))
   r=await call(8791,'GET','/photos/'+photoId,{tok:TOK_B}); check("B asking for A's photo gets 404 E14",r.status===404&&r.json?.error?.code==='E14',`${r.status} ${r.json?.error?.code}`)
   r=await call(8791,'POST','/meetings/'+mt.json?.data?.id+'/photo',{tok:TOK_A,body:{jpeg:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64'),consent:true}}); check('an SVG is refused',r.status===422,String(r.status))
+  // Repair 2: the picture is read and written out again under Deno too; a file that only looks like a photo is refused.
+  const fixture=name=>readFileSync(new URL('../fixtures/pictures.ts',import.meta.url),'utf8').match(new RegExp('export const '+name+' = b\\("([^"]+)"\\)'))[1]
+  r=await call(8791,'POST','/meetings/'+mt.json?.data?.id+'/photo',{tok:TOK_A,body:{jpeg:fixture('pageInTable'),consent:true}}); check('a file built like a JPEG with a web page inside is refused (422 E00)',r.status===422&&r.json?.error?.code==='E00',`${r.status} ${r.json?.error?.code}`)
+  check('the stored photo is the plain picture written afresh, the same bytes the plain file gives',back.length===3505&&back.subarray(0,4).toString('hex')==='ffd8ffe0'&&!/Exif|MARKER|script/.test(back.toString('latin1')),String(back.length))
   r=await call(8791,'POST','/erase',{tok:TOK_A,body:{kind:'photo',id:photoId}}); check('A deletes the photo and gets a receipt',r.status===200&&/^[0-9A-F]{4}-[0-9A-F]{4}$/.test(r.json?.data?.code??''),String(r.status)) }
 // Release 2D.2: a contact photo, a merge and its undo, through the production driver under Deno (two lists and an object sent to a database function, and a record read back)
 { const face=readFileSync(new URL('../fixtures/pictures.ts',import.meta.url),'utf8').match(/export const face = b\("([^"]+)"\)/)[1]
