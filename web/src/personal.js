@@ -705,8 +705,12 @@ function listenInBrowser({Recognition,lang,local,onText,onStatus,onEnd}){
  }
  return {start,stop,dispose:()=>finish('',true)}
 }
-function voiceNote(pid='',card=null,proj='',pasted=false){
- lastSource=pasted?'pasted':'typed'
+// One screen for a note, however it arrives: typed, dictated, or pasted from a message the member chose. Whether it
+// is recorded as pasted is decided by what happened in the box (a real paste of a message), not by which button
+// opened the screen. Before 24 December 2026 there were two entries that led here.
+function voiceNote(pid='',card=null,proj=''){
+ lastSource='typed'
+ let pastedLen=0,pasting=false,heldLen=0
  let listener=null,started=false,closed=false,frame,field,areaNode,status,voicePending=false // (`live`, outside, is the signed-in flag)
  function speaking(flag){
   if(closed)return
@@ -734,7 +738,7 @@ function voiceNote(pid='',card=null,proj='',pasted=false){
   },onStatus:message,onEnd:()=>{if(!closed){speaking(false);if(!live)val('allowProvider').checked=false}}})
   listener.start()
  }
- function count(){$('#voiceLeft').textContent=field.value.length+' / 800'}
+ function count(){heldLen=field.value.length;$('#voiceLeft').textContent=heldLen+' / 800'}
  function useSample(i){
   function use(){field.value=voiceExamples[i][1].replace(/^I met Amina Bello|^I met Kunle Taiwo|^I met Ada Obi/,pid||card?'We met':'$&');count();message('Example transcript loaded. Edit any word, then review the details.');field.focus()}
   if(field.value.trim())ask('Replace the current note?','Your existing transcript will be replaced.','Use example',()=>{pop();use()})
@@ -744,12 +748,25 @@ function voiceNote(pid='',card=null,proj='',pasted=false){
   if(voicePending)return
   let text=field.value.trim()
   if(!writing(text))return
+  lastSource=isPasted()?'pasted':'typed'
   cancel();reviewSpoken(text,pid,card,proj)
+ }
+ // A pasted message: at least 20 pasted characters that make up half or more of what is in the box. What counts is how
+ // much the text grew when the paste landed, so a pasted phrase inside a longer typed note stays a typed note.
+ function isPasted(){let n=field?.value.trim().length||0;return pastedLen>=20&&pastedLen*2>=n}
+ function pastedNow(){pasting=true;setTimeout(()=>{pasting=false},0)}
+ function grew(e){
+  if(closed||!field)return
+  let n=field.value.length
+  if(pasting||e?.inputType==='insertFromPaste'||e?.inputType==='insertFromDrop')pastedLen+=Math.max(0,n-heldLen)
+  pasting=false;heldLen=n
+  if(!field.value.trim())pastedLen=0
+  let note=$('#vPasted');if(note)note.hidden=!isPasted()
  }
  function hide(){if(document.hidden||!areaNode?.isConnected)cancel()}
  function close(){closed=true;cancel();document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',cancel);if(field)field.value=''}
- modal('S23',pasted?'Paste one message':'Type a note',()=>`<div class="vPanel" id="vInput">
- <div class="vIntro"><div class="vWave" aria-hidden="true">${[9,20,28,13,35,20,10].map((v,i)=>'<i style="height:'+v+'px;animation-delay:'+i*.11+'s"></i>').join('')}</div>${title('What should CueWho remember?',pasted?(live?'Paste one message you chose. Check who made each promise. CueWho never opens the conversation.':'Paste one fictional message. Check who made each promise. CueWho never opens the conversation.'):card?'Add context to the card you just received.':pid?'Record an update about '+person(pid).name+'.':'Write who you met, what they offered and what you promised.')}</div>
+ modal('S23','Type a note',()=>`<div class="vPanel" id="vInput">
+ <div class="vIntro"><div class="vWave" aria-hidden="true">${[9,20,28,13,35,20,10].map((v,i)=>'<i style="height:'+v+'px;animation-delay:'+i*.11+'s"></i>').join('')}</div>${title('What should CueWho remember?',card?'Add context to the card you just received.':pid?'Record an update about '+person(pid).name+'.':live?'Write who you met, what they offered and what you promised. Or paste one message you chose. CueWho never opens the conversation.':'Write who you met, what they offered and what you promised. Or paste one fictional message.')}</div>
 ${live?` <div class="vPanel" id="vSpeech"><div id="vCan" hidden><div class="vControls">${select('voiceLang','Spoken language',[['en-NG','English · Nigeria'],['en-GB','English · UK'],['en-US','English · US']],'en-NG')}</div>
  ${para('Speech is turned into words on this device. CueWho receives the words, not the audio.','meta')}
  <div class="vAction">${cta('Start speaking',begin,'Mic2','id="speak"')}${btn('Stop',()=>listener?.stop(),'Minus','btn danger','id="stopSpeech" hidden')}<span class="meta" role="status" id="vStatus">Up to 30 seconds per take.</span></div></div>
@@ -759,12 +776,12 @@ ${live?` <div class="vPanel" id="vSpeech"><div id="vCan" hidden><div class="vCon
  <div id="vRemote" hidden>${check('allowProvider','I agree to use my browser’s speech service for this take. It may send audio to its provider. Use invented details only.')}</div>
  <div class="vAction">${cta('Start speaking',begin,'Mic2','id="speak"')}${btn('Stop',()=>listener?.stop(),'Minus','btn danger','id="stopSpeech" hidden')}<span class="meta" role="status" id="vStatus">Up to 30 seconds per take.</span></div></div>
 `}
- ${textArea('spoken','Your note','','maxlength="800" placeholder="I met Amina at the forum in Abuja. She offered to review our pilot budget. I promised to send it on Friday."')}<div class="vMeta"><span>Write it the way you would say it.</span><span id="voiceLeft">0 / 800</span></div>
+ ${textArea('spoken','Your note','','maxlength="800" placeholder="I met Amina at the forum in Abuja. She offered to review our pilot budget. I promised to send it on Friday."')}<div class="vMeta"><span>Write it the way you would say it.</span><span id="voiceLeft">0 / 800</span></div><p class="meta" id="vPasted" role="status" hidden>Pasted message. On the next screen, check who made each promise.</p>
  ${live?'':`<div class="vSamples"><strong>Try a sample note</strong>${row(...voiceExamples.map(([name],i)=>btn(name,()=>useSample(i),'','btn chip')))}</div>`}
  ${actionsRow(btn('Cancel',back),cta('Review details',next,'Check'))}</div>`,{
- nested:!!card||pasted,guard(){cancel();return !!field?.value.trim()},cleanup:close,
+ nested:!!card,guard(){cancel();return !!field?.value.trim()},cleanup:close,
  after(){
-  frame=stack.at(-1);areaNode=$('#vInput');field=val('spoken');field.oninput=count;status=$('#vStatus')
+  frame=stack.at(-1);areaNode=$('#vInput');field=val('spoken');field.oninput=e=>{grew(e);count()};field.onpaste=pastedNow;status=$('#vStatus')
   if(live){
    // Offer Start speaking only where this browser says it can recognise this language on the device. Otherwise the
    // keyboard's own microphone does the same job, and CueWho receives text either way.
@@ -2110,14 +2127,14 @@ function chosenInput(){
   try{if(f.size>512000)throw Error('Choose a file under 500 KB.');const text=await f.text();if(detached)return;list(connectionRows(text))}catch(e){if(!detached)problem(e.message||'The file could not be read. Try the sample.')}
  }
  modal('S23','Choose what to bring in',()=>'<div class="vPanel">'+hint('Use fictional adult contacts only. CueWho has no access to your chats or address book.')+
- menuRow('Paste one message','Review a single message you choose, including from WhatsApp.','Clipboard',()=>voiceNote('',null,'',true))+
+ menuRow('Paste one message','Review a single message you choose, including from WhatsApp.','Clipboard',()=>voiceNote())+
  menuRow('Try the phone picker','Simulate picking one contact on your phone.','Smartphone',()=>list([{name:'Bisi Lani',phone:'+12025550137'},{name:'Aisha Bello',phone:'+12025550142'}]))+
  '<div class="vPrepared vPanel"><strong>LinkedIn connections CSV</strong>'+para('Preview up to 30 rows locally. Use a fictional file under 500 KB. Only one reviewed record can be saved.','meta')+row(btn('Try sample CSV',()=>list(connectionRows(example)),'FileText'),btn('Choose CSV',()=>val('choiceCSV').click(),'Upload'))+'<input name="choiceCSV" id="choiceCSV" type="file" accept=".csv,text/csv" hidden></div><div id="choiceList" aria-live="polite"></div></div>',{guard:()=>false,after(){screen=$('#choiceList');val('choiceCSV').onchange=file},cleanup(){detached=true;if(screen)screen.replaceChildren()}})
 }
 
 
 function scanEntry(){
- return wrap('<i>'+ic('FileText',20)+'</i>'+title('Type a note','Write it as you would say it, then review.')+ic('ChevronRight'),()=>voiceNote(),'vQuick vBar')+wrap('<i>'+ic('Clipboard',20)+'</i>'+title('Paste a message','Review a single message you choose.')+ic('ChevronRight'),()=>voiceNote('',null,'',true),'vQuick vBar')+
+ return wrap('<i>'+ic('FileText',20)+'</i>'+title('Type a note',live?'Type it, dictate it or paste a message, then review.':'Type it or paste a message, then review.')+ic('ChevronRight'),()=>voiceNote(),'vQuick vBar')+
   (BUILD.scan?`<div class="cw-invite">${wrap(miniCard()+title('Scan business card','Photograph the card or its QR code, then review the details.')+ic('ChevronRight'),()=>scanCard('phone'),'cw-invite-main')}<div class="cw-invite-links">${linkBtn('Choose photo',()=>scanCard('file'),'Image')}${live?'':linkBtn('Try sample card',()=>scanCard('sample'),'FlaskConical')+linkBtn('Try blurred card',()=>scanCard('blurred'),'Contrast')}</div></div>`:'')
 }
 function newSurface(w,h){

@@ -78,9 +78,19 @@ test('a second person with the same name is never merged silently', async ({ pag
 test('a pasted message is read into fields the member reviews, then saved private', async ({ page }) => {
   const errors = watch(page)
   await open(page, A)
+  const kinds: string[] = []; page.on('request', r => { if (r.url().endsWith('/api/v1/capture') && r.method() === 'POST') kinds.push(JSON.parse(r.postData() ?? '{}').sourceKind) })
   await page.locator('#platCapture').click()
-  await panel(page).getByText('Paste a message').click()
-  await panel(page).locator('textarea[name=spoken]').fill('Met Sade Bello at the Lagos summit. I promised to send the deck on Friday.')
+  // One entry for a note, however it arrives: typed, dictated or pasted. There is no separate "Paste a message".
+  await expect(panel(page).getByText('Paste a message', { exact: true })).toHaveCount(0)
+  await expect(panel(page).locator('.vQuick')).toHaveCount(1); await expect(panel(page).locator('.vQuick')).toContainText('Type it, dictate it or paste a message')
+  await panel(page).getByText('Type a note').first().click()
+  await expect(panel(page)).toContainText('paste one message you chose'); await expect(panel(page)).toContainText('CueWho never opens the conversation')
+  const note = panel(page).locator('textarea[name=spoken]'), text = 'Met Sade Bello at the Lagos summit. I promised to send the deck on Friday.'
+  await expect(panel(page).locator('#vPasted')).toBeHidden()
+  // a paste, as the phone does it: the clipboard's text arrives in the box
+  const paste = (t: string) => note.evaluate((el: HTMLTextAreaElement, t) => { const d = new DataTransfer(); d.setData('text/plain', t); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true })); el.value += t; el.dispatchEvent(new Event('input', { bubbles: true })) }, t)
+  await paste(text)
+  await expect(panel(page).locator('#vPasted')).toContainText('check who made each promise')
   await panel(page).getByRole('button', { name: 'Review details' }).click()
   await expect(panel(page).locator('input[name=vName]')).toHaveValue('Sade Bello')
   await expect(panel(page).locator('input[name=vTaskText]')).toHaveValue('Send the deck')
@@ -88,8 +98,18 @@ test('a pasted message is read into fields the member reviews, then saved privat
   await panel(page).locator('input[name=basis]').check()
   await panel(page).getByRole('button', { name: 'Confirm & save' }).click()
   await expect(panel(page)).toContainText('Saved')
+  expect(kinds).toEqual(['pasted']) // recorded as pasted because it was pasted, not because of which button was pressed
   await page.reload(); await expect(page.locator('#app nav')).toBeVisible()
   await tab(page, 'Follow-ups'); await expect(page.locator('#main')).toContainText('Send the deck')
+  // the same entry, typed: recorded as typed. A pasted phrase inside a longer typed note does not make it a pasted message.
+  await page.locator('#platCapture').click(); await panel(page).getByText('Type a note').first().click()
+  await paste('at the Abuja forum today')
+  await note.fill('Met Kemi Ade at the Abuja forum today. I promised to share the price list on Monday.')
+  await expect(panel(page).locator('#vPasted')).toBeHidden()
+  await panel(page).getByRole('button', { name: 'Review details' }).click()
+  await panel(page).locator('input[name=basis]').check(); await panel(page).getByRole('button', { name: 'Confirm & save' }).click()
+  await expect(panel(page)).toContainText('Saved'); expect(kinds).toEqual(['pasted', 'typed'])
+  await page.reload(); await expect(page.locator('#app nav')).toBeVisible()
   await tab(page, 'My network'); await expect(page.locator('#main')).toContainText('Sade Bello')
   expect(errors).toEqual([])
 })
