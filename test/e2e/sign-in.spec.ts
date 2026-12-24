@@ -30,7 +30,7 @@ test('first sign-in needs the name and the 18-or-over confirmation, then opens a
   await expect(panel(page)).toContainText('Before you start')
   // The notice a new member is asked to accept is the real one. Until 24 December 2026 this link opened the practice wording.
   await panel(page).getByRole('button', { name: 'Read the privacy notice' }).click()
-  await expect(panel(page)).toContainText('founder-test-2027-01'); await expect(panel(page)).toContainText('Only you can see your records')
+  await expect(panel(page)).toContainText('founder-test-2027-02'); await expect(panel(page)).toContainText('Only you can see your records')
   await expect(panel(page).getByText(/prototype|invented details|fictional/i)).toHaveCount(0)
   await panel(page).getByRole('button', { name: 'Done' }).click(); await expect(panel(page)).toContainText('Before you start')
   await panel(page).locator('input[name=name]').fill('Felix'); await panel(page).getByRole('button', { name: 'Accept and continue' }).click()

@@ -63,19 +63,27 @@ export function createServiceStore(api) {
     Object.assign(have, row)
   }
 
-  /** Fill db with everything the member has stored. */
+  /**
+   * Fill db with everything the member has stored. Everything is read first and put in place together, and if a
+   * later reading has started meanwhile this one is dropped: the later one saw what the service held more recently.
+   */
+  let readings = 0
   async function loadAll(db) {
+    const mine = ++readings, got = {}
     const account = await api.request('GET', '/account')
-    db.user = userOf(account, db.user)
     for (const [list, kind, path] of KINDS) {
       const rows = await all(path)
-      db[list] = rows.filter(r => kind !== 'link' || r.active).map(r => toMirror(kind, r))
+      got[list] = rows.filter(r => kind !== 'link' || r.active).map(r => toMirror(kind, r))
     }
-    if (db.events) db.events.sort((a, b) => b.date.localeCompare(a.date))
-    db.projects = (await all('/projects')).map(r => toMirror('project', r))
+    got.events.sort((a, b) => b.date.localeCompare(a.date))
+    got.projects = (await all('/projects')).map(r => toMirror('project', r))
+    const runs = (await all('/requests')).map(r => toMirror('run', r))
+    if (mine !== readings) return
+    db.user = userOf(account, db.user)
+    Object.assign(db, got)
     // A shortlist the screen is already holding is updated in place, so an open card or draft sees it go out of date.
     const held = new Map((db.runs ?? []).map(r => [r.id, r]))
-    db.runs = (await all('/requests')).map(r => toMirror('run', r)).map(r => { const have = held.get(r.id); if (!have) return r; if (r.stale) have.undo = null; return settle(have, r, ['undo']) }).sort(newestFirst)
+    db.runs = runs.map(r => { const have = held.get(r.id); if (!have) return r; if (r.stale) have.undo = null; return settle(have, r, ['undo']) }).sort(newestFirst)
   }
 
   const shots = new Map()
@@ -88,6 +96,7 @@ export function createServiceStore(api) {
     async save(before, after, opts) {
       const p = plan(before, after, opts), stepKeys = keysFor(p.steps)
       const ids = new Map(), versions = new Map(), receipts = []
+      let made = null
       const swap = v => typeof v === 'string' ? ids.get(v) ?? v : Array.isArray(v) ? v.map(swap) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v
       for (let i = 0; i < p.steps.length; i++) {
         const s = p.steps[i]
@@ -101,10 +110,11 @@ export function createServiceStore(api) {
         }
         if (s.method === 'PATCH' && data?.id) versions.set(data.id, data.version)
         if ((s.erase || s.receipt) && data?.code) receipts.push(data.code)
+        if (s.receipt) made = data
         if (s.erase || s.receipt) shots.clear() // a deleted photo is not kept in memory either, nor one a merge has set aside
       }
       keys = new Map()
-      return { ids, touched: p.touched.map(id => ids.get(id) ?? id), account: p.account, runs: (p.runs ?? []).map(id => ids.get(id) ?? id), projects: !!p.projects, receipts, reload: !!p.reload }
+      return { ids, touched: p.touched.map(id => ids.get(id) ?? id), account: p.account, runs: (p.runs ?? []).map(id => ids.get(id) ?? id), projects: !!p.projects, receipts, made, reload: !!p.reload }
     },
     /** Re-read the people a save touched, so the screens show what the service holds. */
     async refresh(db, result) {

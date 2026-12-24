@@ -501,7 +501,9 @@ let actions=new Map(),seq=0,stack=[],busy=false,expiryWarning=false,returnFocus=
 function on(fn){let id='a'+(++seq);actions.set(id,fn);return id}
 const btn=(label,fn,icon='',cls='btn',attrs='')=>`<button type="button" class="${cls}" data-go="${on(fn)}" ${attrs}>${ic(icon)}${label?'<span>'+esc(label)+'</span>':''}</button>`,iconBtn=(label,fn,icon,cls='icon')=>btn('',fn,icon,cls,`aria-label="${esc(label)}" title="${esc(label)}"`),cta=(label,fn,icon,attrs='')=>btn(label,fn,icon,'btn primary',attrs),linkBtn=(label,fn,icon,attrs='')=>btn(label,fn,icon,'link',attrs),wrap=(inner,fn,cls='rowbtn',attrs='')=>`<button type="button" class="${cls}" data-go="${on(fn)}" ${attrs}>${inner}</button>`
 const row=(...a)=>`<div class="row">${a.join('')}</div>`,between=(...a)=>`<div class="between">${a.join('')}</div>`,actionsRow=(...a)=>`<div class="actions">${a.join('')}</div>`,box=(...a)=>`<div class="box">${a.join('')}</div>`,block=(title,...a)=>`<section class="block"><h3>${esc(title)}</h3>${a.join('')}</section>`,para=(s,cls='muted')=>`<p class="${cls}">${esc(s)}</p>`,tag=(s,tone='',icon='')=>`<span class="tag ${tone}">${ic(icon,15)}${esc(s)}</span>`,hint=(s,tone='',icon='Info')=>`<div class="hint ${tone}">${ic(icon)}<div>${esc(s)}</div></div>`,title=(s,sub='')=>`<span class="grow text"><strong>${esc(s)}</strong>${sub?'<small>'+esc(sub)+'</small>':''}</span>`,tile=(i,tone='')=>`<span class="tile ${tone}">${ic(i,21)}</span>`,out=(s)=>`<div class="ink break">${esc(s)}</div>`
-const avatar=(p,cls='')=>p?`<span aria-hidden="true" class="avatar ${cls} ${p.face!=null?'portrait':''}" ${p.face!=null?'style="background-position:'+p.face%4*100/3+'% '+Math.floor(p.face/4)*100/3+'%"':''}>${p.face!=null?'':esc(p.name.split(' ').slice(0,2).map(s=>s[0]).join('').toUpperCase())}</span>`:'',phead=(p,sub='',cls='big')=>row(avatar(p,cls),title(p.name,sub||[p.role,p.org,p.city].filter(Boolean).join(' · ')||'No role added'))
+const initials=p=>p.name.split(' ').slice(0,2).map(s=>s[0]).join('').toUpperCase()
+// Signed in, a person the member has given a photo shows it in place of their initials (release 2D.2).
+const avatar=(p,cls='')=>!p?'':live&&(p.photoShot||p.photoId)?`<span aria-hidden="true" class="avatar ${cls} photo" data-initials="${esc(initials(p))}">${shotTag(p.photoShot||p.photoId,'')}</span>`:`<span aria-hidden="true" class="avatar ${cls} ${p.face!=null?'portrait':''}" ${p.face!=null?'style="background-position:'+p.face%4*100/3+'% '+Math.floor(p.face/4)*100/3+'%"':''}>${p.face!=null?'':esc(initials(p))}</span>`,phead=(p,sub='',cls='big')=>row(avatar(p,cls),title(p.name,sub||[p.role,p.org,p.city].filter(Boolean).join(' · ')||'No role added'))
 // Release 1C. What to enter, shown from a small mark beside the field (signed in only; practice is the demo as it was).
 // Keyed by the field's label; where one label is used for two different fields, by "name:label".
 // How a person first came in, where it was not typed. Shown on their page; never used to find people.
@@ -1169,7 +1171,7 @@ function introduction(r,k){
 
 function networkPage(){
  visit('S06')
- return routePage('My network',db.people.length+(db.people.length===1?' person':' people')+' · Find someone by a detail you remember.',row(cta('Add person',()=>personEdit(),'UserPlus')))+`<div class="filters peoplefilters">${input('q','Search your network',filter.q,'placeholder="Name, role, city, meeting, skill or a word from a note"')}${select('state','Status',['All','Active','Archived','Do not contact'],filter.state)}${select('topic','Topic',[['','All topics'],...unique(db.facts.filter(f=>f.match&&!f.disputed&&f.kind!=='Private note').flatMap(f=>f.tags)).sort()],filter.topic)}</div><div id="count" class="meta spaced"></div><div class="grid contacts" id="network"></div>`
+ return routePage('My network',db.people.length+(db.people.length===1?' person':' people')+' · Find someone by a detail you remember.',row(cta('Add person',()=>personEdit(),'UserPlus')))+`<div class="filters peoplefilters">${input('q','Search your network',filter.q,'placeholder="Name, role, city, meeting, skill or a word from a note"')}${select('state','Status',['All','Active','Archived','Do not contact'],filter.state)}${select('topic','Topic',[['','All topics'],...unique(db.facts.filter(f=>f.match&&!f.disputed&&f.kind!=='Private note').flatMap(f=>f.tags)).sort()],filter.topic)}</div><div id="count" class="meta spaced"></div><div id="dupes"></div><div class="grid contacts" id="network"></div>`
 }
 function bindNetwork(){
  function update(){let v=vals(app),q=norm(v.q);filter=v
@@ -1185,6 +1187,8 @@ function bindNetwork(){
  $('#network').innerHTML=found.map((p,i)=>wrap(avatar(p,'big')+title(p.name,[p.role,p.org].filter(Boolean).join(' · ')||p.place||'View contact')+ic('ChevronRight')+`<div class="footline cw-pchips">${tag(p.state,active(p)?'good':'warm')}${tag(ties[p.tie])}${p.city?tag(p.city):''}</div>`+(noteOf.has(p.id)?`<div class="footline notehit">${ic('FileText',15)}<span>${esc(noteOf.get(p.id).kind==='Private note'?'Note':noteOf.get(p.id).kind)} · ${esc(noteOf.get(p.id).body)}</span></div>`:''),()=>profile(p.id),'person paper c'+i%5+(active(p)?'':' off'))).join('')||viewEmpty('No people found','Try another name or add someone.',btn('Add person',()=>personEdit(),'Plus'),'UsersRound')
  }
  val('q',app).oninput=update;val('state',app).onchange=val('topic',app).onchange=update;update()
+ let n=mergeOn()?likelyPairs().length:0
+ $('#dupes').innerHTML=n?btn(n+' possible duplicate'+(n===1?'':'s'),dupesList,'UsersRound','link cw-dupes'):''
 }
 function duplicates(v,id=''){
  // Every number and email on each side is compared, not only the main ones.
@@ -1326,13 +1330,14 @@ function profile(id){
  ask(s==='Active'?'Restore contact?':s==='Archived'?'Archive contact?':'Mark do not contact?',s==='Active'?'This contact can qualify again in a new search. Old plans stay unavailable.':'Matching routes and drafts will stop. '+count+' open commitments remain available for private review.',s==='Active'?'Restore':s==='Archived'?'Archive':'Block contact',()=>{p.state=s;invalidate(k=>k.pid===id||k.target===id);commit('Contact status changed');refreshPage('Contact updated')},s!=='Active')
  }
  modal('S08','Contact',()=>{
+ p=person(id)||p // after everything has been read again (a deletion, a merge), this is the record as it now stands
  let fs=db.facts.filter(f=>f.pid===id),ls=db.links.filter(l=>l.via===id||l.target===id),ts=db.tasks.filter(t=>t.pid===id&&t.status==='Open'),ev=db.events.filter(e=>e.pid===id)
- return contactCard(p,()=>personEdit(id))+`<div class="cw-bchips">${tag(p.state,active(p)?'good':'warm')}${tag(ties[p.tie])}${tag(ago(last(id))+' · last exchange')}${FROM[p.entrySource]?tag(FROM[p.entrySource],'','ScanLine'):''}</div>`+(p.place?para(p.place):'')+(active(p)?row(cta('Quick capture',()=>capture(id),'Plus'),btn('Type a note',()=>voiceNote(id),'FileText'),btn('We talked today',()=>ask('Record an exchange?','Use this only for a conversation that took place today.','Record conversation',()=>{if(db.events.some(e=>e.pid===id&&e.kind==='Spoke'&&e.date===day()&&e.summary==='Conversation recorded'))return problem('Already recorded today.');record(id,'Spoke','Conversation recorded');commit('Conversation recorded');refreshPage('Last exchange updated')}),'MessageCircle'),linkBtn('Ask about',()=>beginBrief(fs.find(usable)?.tags[0]?'Who could help with '+fs.find(usable).tags[0]+'?':'','','',id),'Search')):hint('Review privately. No new calls or introductions.'))+
+ return contactCard(p,()=>personEdit(id))+faceRow(p)+mergedLines(p)+`<div class="cw-bchips">${tag(p.state,active(p)?'good':'warm')}${tag(ties[p.tie])}${tag(ago(last(id))+' · last exchange')}${FROM[p.entrySource]?tag(FROM[p.entrySource],'','ScanLine'):''}</div>`+(p.place?para(p.place):'')+(active(p)?row(cta('Quick capture',()=>capture(id),'Plus'),btn('Type a note',()=>voiceNote(id),'FileText'),btn('We talked today',()=>ask('Record an exchange?','Use this only for a conversation that took place today.','Record conversation',()=>{if(db.events.some(e=>e.pid===id&&e.kind==='Spoke'&&e.date===day()&&e.summary==='Conversation recorded'))return problem('Already recorded today.');record(id,'Spoke','Conversation recorded');commit('Conversation recorded');refreshPage('Last exchange updated')}),'MessageCircle'),linkBtn('Ask about',()=>beginBrief(fs.find(usable)?.tags[0]?'Who could help with '+fs.find(usable).tags[0]+'?':'','','',id),'Search')):hint('Review privately. No new calls or introductions.'))+
  cardPictures(p)+meetingList(p)+block('Evidence and notes',row(btn('Add detail',()=>factEdit(id),'Plus')),fs.map(factBox).join('')||para('Save a specific experience, skill or offer to make this person discoverable.'))+
  block('Relationships',linkBtn('Add relationship',()=>linkEdit(id),'Plus'),ls.map(l=>menuRow(linkPhrase(l),fmt(l.date,true)+' · '+l.source,'Link2',()=>linkEdit(id,l.id))).join('')||para('No explicit links.'))+
  block('Open commitments',ts.map(t=>taskRow(t,true)).join('')||para('No open commitments.'))+
  block('History',linkBtn('Log outcome',()=>outcome(id),'ClipboardCheck'),historyEvents(ev))+
- block('Contact controls',row(active(p)?btn('Archive',()=>state('Archived'),'Archive'):btn('Restore',()=>state('Active'),'ArchiveRestore'),p.state!=='Do not contact'?btn('Do not contact',()=>state('Do not contact'),'Ban'):'',btn('Delete',()=>erase('person',id),'Trash2','btn danger')))
+ block('Contact controls',row(active(p)?btn('Archive',()=>state('Archived'),'Archive'):btn('Restore',()=>state('Active'),'ArchiveRestore'),p.state!=='Do not contact'?btn('Do not contact',()=>state('Do not contact'),'Ban'):'',mergeOn()&&db.people.length>1?btn('Merge with another contact',()=>mergePick(id),'UsersRound'):'',btn('Delete',()=>erase('person',id),'Trash2','btn danger')))
  })
 }
 // Pictures of a person's card that the member chose to keep. They are shown as kept: CueWho has not read them.
@@ -1356,6 +1361,206 @@ function removeCard(pid,cid){
    toast('Card picture removed')
   })
  },true)
+}
+// Release 2D.2. Signed in, on a service of this release or later: merging two saved contacts (with undo), and a
+// photo of a contact where photos are switched on. Neither is part of practice.
+const mergeOn=()=>live&&!!db.user?.merge,faceOn=()=>photosOn()&&mergeOn()
+const count=(n,one,many=one+'s')=>n+' '+(n===1?one:many),listOf=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1)
+const lagosDay=at=>fmt(localDay(db.user?.zone||'Africa/Lagos',Date.parse(at)),true)
+function faceRow(p){
+ if(!live)return ''
+ if(p.photoId)return row(linkBtn('Change or remove photo',()=>faceView(p.id),'Image'))
+ return faceOn()&&active(p)?row(linkBtn('Add photo',()=>faceAdd(p.id),'Camera')):''
+}
+function faceView(pid){
+ let p=person(pid);if(!p?.photoId)return toast('This photo is no longer here.')
+ modal('S08','Contact photo',()=>shotTag(p.photoId,'Photo of '+p.name,'cw-large cw-face')+para('Kept with this contact. Only you can see it, and it is never used to recognise anyone.','meta')+para('To change this photo, remove it first.','meta')+row(btn('Done',pop),linkBtn('Remove photo',()=>removeFace(pid),'Trash2')))
+}
+function removeFace(pid){
+ ask('Remove this photo?','The photo of this contact will be deleted. The person and their details will stay. This cannot be undone. A backup copy can exist for up to seven days, then it is gone too.','Remove photo',()=>{
+  pop()
+  savePrivateChange('Contact photo removed',()=>{
+   let p=person(pid)
+   if(!p?.photoId)throw Error('missing')
+   p.photoId='';return pid
+  },id=>{
+   profile(id)
+   let receipt=live&&guard?.phase==='replay'&&guard.receipts?.[0]
+   if(receipt)return modal('S30','Deleted',()=>hint('Receipt '+receipt+' · Contact photo deleted. A backup copy can exist for up to seven days, then it is gone too.','good','Check')+btn('Done',pop))
+   toast('Photo removed')
+  })
+ },true)
+}
+// Adding a photo of a contact. The member takes or chooses a photo, or picks a meeting selfie they saved, and then
+// frames the square to keep: by dragging it or with the sliders. CueWho does not look for a face. What is kept is
+// that square, never enlarged, at most 480 pixels and 60 KB, and only with the tick that the person agreed.
+function faceAdd(pid){
+ let p=person(pid);if(!p||!active(p)||!faceOn()||p.photoId)return toast('This contact is unavailable.')
+ let src=null,view='',least=100,crop={size:100,x:50,y:50},working=false,number=0,root
+ const selfies=meetingsFor(pid).filter(e=>e.photoId)
+ const square=()=>{let w=src.width,h=src.height,side=Math.min(w,h)*crop.size/100;return {side,left:(w-side)*crop.x/100,top:(h-side)*crop.y/100,w,h}}
+ function body(){
+  if(working)return `<div role="status" class="cw-busy">${ic('Loader2')}Preparing photo…</div>`
+  if(!src)return row(btn('Take photo',()=>openLens('face',false,c=>use(c),true),'Camera'),btn('Choose photo',()=>pickPhoto('face','File'),'Image'))+(selfies.length?`<section class="block cw-fromselfie"><h3>Or frame one from a meeting selfie</h3>${selfies.map(e=>wrap(shotTag(e.photoId,'')+`<span>${ic('Crop',16)}Use a meeting selfie · ${esc(fmt(e.date,true))}</span>`,()=>fromSelfie(e.photoId),'cw-view cw-pickselfie')).join('')}</section>`:'')
+  const slider=(name,label,v,min)=>`<label class="field cw-slide">${esc(label)}<input name="${name}" type="range" min="${min}" max="100" step="1" value="${Math.round(v)}"></label>`
+  return `<div class="cw-crop"><img src="${esc(view)}" alt="The photo, with the square that will be kept marked on it"><div class="cw-cropbox"></div></div>`+para('Drag the square over the part to keep, or use the sliders. CueWho does not find faces: you choose.','meta')+slider('cropSize','Size of the square',crop.size,least)+slider('cropX','Left to right',crop.x,0)+slider('cropY','Up and down',crop.y,0)+check('consentFace','This person is an adult and agreed to me keeping their photo.',false,'required')+row(linkBtn('Use a different photo',()=>{src=null;update()},'RotateCcw'))
+ }
+ function place(){
+  let box=root&&$('.cw-cropbox',root);if(!box||!src)return
+  let q=square();box.style.width=q.side/q.w*100+'%';box.style.height=q.side/q.h*100+'%';box.style.left=q.left/q.w*100+'%';box.style.top=q.top/q.h*100+'%'
+ }
+ function bind(){
+  root=$('#cwFace');if(!root)return
+  for(let kind of ['File','Take'])if($('#face'+kind))$('#face'+kind).onchange=async e=>{
+   let file=e.target.files?.[0];e.target.value='';if(!file)return
+   let n=++number;working=true;update()
+   try{let c=await decodeLocalImage(file,1600);if(n===number&&root)use(c)}
+   catch(err){if(n===number&&root){working=false;update();if(root.isConnected)problem(err.message)}}
+  }
+  let box=$('.cw-cropbox',root),hold=$('.cw-crop',root);if(!box)return
+  place()
+  for(let [name,key] of [['cropSize','size'],['cropX','x'],['cropY','y']])val(name,root).oninput=e=>{crop[key]=Math.min(100,Math.max(key==='size'?least:0,Number(e.target.value)||0));place()}
+  box.onpointerdown=e=>{
+   e.preventDefault();box.setPointerCapture(e.pointerId)
+   let r=hold.getBoundingClientRect(),b=box.getBoundingClientRect(),dx=e.clientX-b.left,dy=e.clientY-b.top
+   box.onpointermove=m=>{
+    let fx=r.width-b.width,fy=r.height-b.height,pct=(v,f)=>f>1?Math.min(100,Math.max(0,v/f*100)):50
+    crop.x=pct(m.clientX-dx-r.left,fx);crop.y=pct(m.clientY-dy-r.top,fy)
+    val('cropX',root).value=Math.round(crop.x);val('cropY',root).value=Math.round(crop.y);place()
+   }
+   box.onpointerup=box.onpointercancel=()=>{box.onpointermove=null}
+  }
+ }
+ function update(){if(root){root.innerHTML=body();bind()}}
+ function use(c){
+  working=false
+  if(Math.min(c.width,c.height)<120){src=null;update();return problem('That photo is too small. Choose one at least 120 pixels on its shorter side.')}
+  src=c;view=c.toDataURL('image/jpeg',.82);least=Math.min(100,Math.ceil(120/Math.min(c.width,c.height)*100));crop={size:100,x:50,y:50};update();say('Photo ready. Choose the square to keep.')
+ }
+ function fromSelfie(id){
+  let n=++number;working=true;update()
+  hooks.store.photo(id).then(url=>new Promise((ok,fail)=>{let img=new Image();img.onload=()=>ok(img);img.onerror=()=>fail(Error('That selfie could not be loaded. Try again.'));img.src=url}))
+   .then(img=>{if(n===number&&root)use(fitPixels(img,1600))},err=>{if(n===number&&root){working=false;update();problem(err.message)}})
+ }
+ function cut(){
+  let q=square(),out=Math.min(480,Math.round(q.side)),data
+  for(let quality of [.84,.74,.64,.54,.44]){
+   let k=newSurface(out,out),t=k.getContext('2d')
+   t.fillStyle='#fff';t.fillRect(0,0,out,out);t.imageSmoothingQuality='high';t.drawImage(src,q.left,q.top,q.side,q.side,0,0,out,out)
+   data=k.toDataURL('image/jpeg',quality)
+   if(data.length<=79000)break
+  }
+  if(!/^data:image\/jpeg;base64,/.test(data)||data.length>81000||out<120)throw Error('This photo cannot be kept. Try a different one.')
+  return data
+ }
+ function save(){
+  if(working)return problem('Wait for the photo to finish.')
+  if(!src)return problem('Take or choose a photo first.')
+  if(!valid())return
+  let data
+  try{data=cut()}catch(e){return problem(e.message)}
+  savePrivateChange('Contact photo saved',()=>{
+   let q=person(pid)
+   if(!q||q.photoId)throw Error('missing')
+   q.photoShot=data;q.photoConsent=true;return pid
+  },id=>{profile(id);toast('Photo saved')})
+ }
+ modal('S08','Contact photo',()=>phead(p)+`<section class="cw-photo">${para('Ask first. The photo is kept with this contact until you remove it, and only you can see it. It is never used to recognise anyone.','meta')}${photoInputs('face',false)}<div id="cwFace" class="cw-stack">${body()}</div></section>`+actionsRow(btn('Cancel',back),cta('Save photo',save,'Check')),{captureSheet:true,after:bind,guard:()=>!!src,cleanup(){number++;src=null;root=null}})
+}
+function mergedLines(p){
+ if(!mergeOn()||!p.merges?.length)return ''
+ return p.merges.map(m=>`<p class="cw-merged">${ic('UsersRound',15)}<span>Merged with ${esc(m.name)} on ${esc(lagosDay(m.at))}</span>${linkBtn('Undo',()=>undoMerge(p.id,m),'Undo2')}</p>`).join('')
+}
+function undoMerge(kid,m){
+ let k=person(kid)
+ ask('Undo this merge?',m.name+' will come back as a separate contact, with the notes, meetings, follow-ups, routes and pictures that came from them. Anything you added to '+(k?.name||'the contact you kept')+' since then stays there.','Undo merge',()=>{
+  db.unmerging={id:m.id};commit('Merge undone');delete db.unmerging
+  closeAll();nav('network')
+  modal('S30','Merge undone',()=>hint(m.name+' is back in your network.','good','Check')+btn('Done',closeAll))
+ })
+}
+// Two records that look like the same person: the same full name, or a number or an email in common.
+function likelyPairs(){
+ let low=x=>String(x||'').toLowerCase()
+ let rows=db.people.map(p=>({p,name:norm(p.name),keys:new Set([...[p.phone,...(p.phones||[]).map(x=>x.value)].filter(Boolean).map(x=>'p'+cardPhone(x)),...[p.email,...(p.emails||[]).map(x=>x.value)].filter(Boolean).map(x=>'e'+low(x))])}))
+ let out=[]
+ for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){let a=rows[i],b=rows[j];if(a.name&&a.name===b.name||[...a.keys].some(x=>b.keys.has(x)))out.push([a.p,b.p])}
+ return out
+}
+const whoLine=p=>[p.org,p.role,p.phone,p.email].filter(Boolean).join(' · ')||p.state
+function dupesList(){
+ modal('S06','Possible duplicates',()=>{
+  let pairs=mergeOn()?likelyPairs():[]
+  return para('These look like the same person saved twice: the same name, or a number or an email in common. Review a pair to merge it, or leave it as it is.')+(pairs.map(([a,b])=>box(row(avatar(a),title(a.name,whoLine(a))),row(avatar(b),title(b.name,whoLine(b))),row(btn('Review',()=>mergeReview(a.id,b.id),'UsersRound')))).join('')||para('Nothing looks like a duplicate now.'))+actionsRow(btn('Done',pop))
+ })
+}
+function mergePick(id){
+ let p=person(id);if(!p||!mergeOn())return toast('This contact is unavailable.')
+ function list(){
+  let q=norm(val('mq')?.value||''),likely=new Set(duplicates(p,id).map(o=>o.id))
+  let others=db.people.filter(o=>o.id!==id&&(!q||norm([o.name,o.org,o.role,o.city,o.phone,o.email,...(o.phones||[]).map(x=>x.value),...(o.emails||[]).map(x=>x.value)].join(' ')).includes(q))).sort((a,b)=>(likely.has(b.id)-likely.has(a.id))||a.name.localeCompare(b.name))
+  $('#cwMergeList').innerHTML=others.map(o=>wrap(avatar(o,'big')+title(o.name,[o.role,o.org].filter(Boolean).join(' · ')||o.city||o.state)+ic('ChevronRight')+`<div class="footline cw-pchips">${likely.has(o.id)?tag('Looks the same','lav'):''}${o.phone?tag(o.phone):''}${o.email?tag(o.email):''}</div>`,()=>mergeReview(id,o.id),'person paper cw-pickrow')).join('')||para('No one else matches.')
+ }
+ modal('S07','Merge with another contact',()=>phead(p)+para('Choose the other record of this person. You will see exactly what happens before anything changes.')+input('mq','Find a contact','','placeholder="Name, organisation, number or email" autocomplete="off"')+'<div id="cwMergeList" class="cw-stack"></div>',{after(){val('mq').oninput=list;list()}})
+}
+// The one screen that says what a merge will do. The member chooses which record to keep and, where the two differ,
+// which detail to keep. Numbers and emails of both are kept unless unticked. Confirming sends one request.
+function mergeReview(aId,bId){
+ if(!mergeOn())return
+ let keepId=aId
+ const FIELDS=[['name','Name','displayName'],['role','Role','roleTitle'],['org','Organisation','organisation'],['city','City','city'],['place','Where you met','metAt'],['website','Website','website'],['address','Work address','workAddress']]
+ const sides=()=>({k:person(keepId),o:person(keepId===aId?bId:aId)})
+ // Every number and email of both, the kept contact's first. A number both have is listed once.
+ const points=(k,o)=>{
+  let out=[]
+  for(let [from,p] of [['k',k],['o',o]]){
+   for(let x of p.phones||[]){let have=out.find(y=>y.kind==='phone'&&cardPhone(y.value)===cardPhone(x.value));if(have)have.whatsapp=have.whatsapp||!!x.whatsapp;else out.push({kind:'phone',from,...x})}
+   for(let x of p.emails||[])if(!out.some(y=>y.kind==='email'&&y.value.toLowerCase()===x.value.toLowerCase()))out.push({kind:'email',from,...x})
+  }
+  return out
+ }
+ function go(){
+  let {k,o}=sides(),v=vals();if(!k||!o)return problem('One of these contacts is no longer here.')
+  let body={otherId:o.id,otherVersion:o.v}
+  for(let [f,,wire] of FIELDS)if(v['pick_'+f]==='other'||v['fill_'+f]===true)body[wire]=o[f]
+  let chosen=points(k,o).filter((x,i)=>v['pt_'+i]),phones=chosen.filter(x=>x.kind==='phone'),emails=chosen.filter(x=>x.kind==='email')
+  if(phones.length>6)return problem('A person can have up to six phone numbers. Untick some.')
+  if(emails.length>4)return problem('A person can have up to four emails. Untick some.')
+  const lead=list=>{let m=list.find(x=>x.main&&x.from==='k')||list.find(x=>x.main)||list[0];return list.map(x=>({...x,main:x===m}))}
+  body.phones=lead(phones).map(x=>({value:x.value,label:x.label||'mobile',whatsapp:!!x.whatsapp,main:x.main}))
+  body.emails=lead(emails).map(x=>({value:x.value,main:x.main}))
+  // Said in the member's words afterwards. The record that can be undone is named after the contact that went.
+  let kid=k.id,oname=o.name,done=v.pick_name==='other'?'The two records are now one contact, named '+o.name+'.':o.name+' is now part of '+k.name+'.'
+  db.merging={keep:kid,v:k.v,body};commit('Contacts merged');delete db.merging
+  let receipt=guard?.phase==='replay'&&guard.receipts?.[0]||'',made=guard?.phase==='replay'&&guard.made?.mergeId||''
+  closeAll();nav('network');profile(kid)
+  modal('S30','Merged',()=>hint((receipt?'Receipt '+receipt+' · ':'')+done+' You can undo this for '+(db.user?.undoDays||30)+' days, from the contact’s page.','good','Check')+actionsRow(made?btn('Undo',()=>undoMerge(kid,{id:made,name:oname}),'Undo2'):'',cta('Done',pop,'Check')))
+ }
+ modal('S07','Merge contacts',()=>{
+  let {k,o}=sides()
+  if(!k||!o||k.id===o.id)return para('One of these contacts is no longer here.')+actionsRow(btn('Close',pop))
+  let label=p=>p.name+' · '+([p.org,p.phone||p.email].filter(Boolean).join(' · ')||'added '+fmt(localDay(db.user?.zone||'Africa/Lagos',p.created||Date.now()),true))
+  let fill=FIELDS.filter(([f])=>o[f]&&!k[f]),differ=FIELDS.filter(([f])=>o[f]&&k[f]&&String(o[f]).trim()!==String(k[f]).trim())
+  let pts=points(k,o)
+  // What comes across from the contact that goes.
+  let links=db.links.filter(l=>l.via===o.id||l.target===o.id),between=links.filter(l=>l.via===k.id||l.target===k.id)
+  let same=links.filter(l=>!between.includes(l)&&db.links.some(x=>x.id!==l.id&&x.type===l.type&&x.via===(l.via===o.id?k.id:l.via)&&x.target===(l.target===o.id?k.id:l.target)))
+  let meets=meetingsFor(o.id),cardsAside=(o.cards||[]).filter(c=>(k.cards||[]).some(x=>x.side===c.side)),cardsOver=(o.cards||[]).length-cardsAside.length
+  let moves=[[db.facts.filter(f=>f.pid===o.id).length,'note or detail','notes and details'],[meets.length,'meeting'],[meets.filter(e=>e.photoId).length,'selfie'],[db.tasks.filter(t=>t.pid===o.id).length,'follow-up'],
+   [db.events.filter(e=>e.pid===o.id&&!e.memory).length,'other line of history','other lines of history'],[links.length-between.length-same.length,'route'],[cardsOver,'card picture'],[o.photoId&&!k.photoId?1:0,'contact photo']].filter(([n])=>n>0).map(([n,one,many])=>count(n,one,many))
+  let aside=[...cardsAside.map(c=>'the picture of the '+(c.side===2?'back':'front')+' of their card'),...(o.photoId&&k.photoId?['their photo']:[])]
+  let stale=db.runs.filter(r=>!r.stale&&Object.values(r.cards||{}).some(c=>c.pid===o.id||c.target===o.id)).length
+  return select('keep','Which one to keep',[[aId,label(person(aId))],[bId,label(person(bId))]],keepId)+hint(o.name+' becomes part of '+k.name+'. Nothing is lost.')+
+   `<section class="block cw-moves"><h3>What moves across</h3>${para(moves.length?listOf(moves)+(moves.length>1||!/^1 /.test(moves[0])?' move':' moves')+' to '+k.name+'.':'Nothing else is saved on '+o.name+'.','ink')}${between.length?para('The route between these two is removed: they are now one contact.','meta'):''}${same.length?para(count(same.length,'route')+' both already have '+(same.length===1?'is':'are')+' kept once.','meta'):''}</section>`+
+   (aside.length?`<div class="cw-aside">${hint(o.name+'’s '+listOf(aside).replace(/their /g,'')+' will be set aside, because '+k.name+' already has one. It comes back if you undo, and is deleted after 30 days.','warm','Image')}</div>`:'')+
+   (differ.length?block('Where they differ',...differ.map(([f,name])=>select('pick_'+f,name,[['keep','Keep · '+k[f]],['other','Use · '+o[f]]],'keep'))):'')+
+   (fill.length?block('Added from '+o.name,...fill.map(([f,name])=>check('fill_'+f,name+' · '+o[f],true))):'')+
+   (pts.length?`<section class="block cw-mergepoints"><h3>Numbers and emails to keep</h3>${pts.map((x,i)=>check('pt_'+i,(x.kind==='phone'?'Phone · '+x.value+(KIND_NAME[x.label]&&x.label!=='mobile'?' · '+KIND_NAME[x.label]:'')+(x.whatsapp?' · On WhatsApp':''):'Email · '+x.value),true)).join('')}${para('The main number and email of '+k.name+' stay the main ones.','meta')}</section>`:'')+
+   (o.state==='Do not contact'&&k.state!=='Do not contact'?hint(o.name+' is marked Do not contact. The merged contact will be too.','warm','Ban'):'')+
+   ((o.merges||[]).length?hint(o.name+' was merged with '+listOf(o.merges.map(m=>m.name))+' not long ago. After this merge, that one can no longer be undone.','warm','TriangleAlert'):'')+
+   (stale?para(count(stale,'shortlist')+' that named '+o.name+' will read as out of date.','meta'):'')+
+   para('You can undo this for '+(db.user?.undoDays||30)+' days. After that it is permanent.','ink')+actionsRow(btn('Cancel',back),cta('Merge contacts',go,'UsersRound'))
+ },{after(){let pick=val('keep');if(pick)pick.onchange=()=>{keepId=pick.value;draw()}}})
 }
 function pickFact(){modal('S09','Choose a person',()=>btn('Add person',()=>personEdit('',id=>factEdit(id)),'UserPlus')+db.people.filter(active).map(p=>wrap(avatar(p)+title(p.name,p.role)+ic('Plus'),()=>factEdit(p.id))).join(''))}
 function factBox(f){
@@ -1614,7 +1819,7 @@ async function enter(){
 // The notice has changed since this member accepted it. They read and accept the new one before going in.
 function noticeChanged(){
  closeAll();area='gate';paint()
- modal('S04','The privacy notice has changed',()=>para('CueWho can now keep photos, when you choose to: a selfie with someone you met, and a small picture of a business card. The notice says how they are kept, who can see them and how to remove them.')+para('Nothing you have already saved has changed.','meta')+linkBtn('Read the privacy notice',()=>notice(true),'ShieldCheck')+check('accept','I have read and accept the updated privacy notice.',false,'required')+actionsRow(btn('Not now',async()=>{await hooks.auth.signOut(false);lock('')}),cta('Accept and continue',async()=>{
+ modal('S04','The privacy notice has changed',()=>para('CueWho can now keep a photo of a contact, when you choose to and they have agreed; several numbers for a person, with a mark for the ones on WhatsApp; and, for 30 days, the record that lets you undo a merge of two contacts. Tapping “WhatsApp” or “Open in maps” hands that number or address to WhatsApp or Google.')+para('The notice also covers the selfie and the card picture, as before. It says how each is kept, who can see it and how to remove it.')+para('Nothing you have already saved has changed.','meta')+linkBtn('Read the privacy notice',()=>notice(true),'ShieldCheck')+check('accept','I have read and accept the updated privacy notice.',false,'required')+actionsRow(btn('Not now',async()=>{await hooks.auth.signOut(false);lock('')}),cta('Accept and continue',async()=>{
   if(!valid())return
   try{await hooks.store.acceptNotice(NOTICE)}catch(e){return problem(e.message)}
   await enterLive()
@@ -1674,7 +1879,7 @@ function settingsPage(){
  return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}${live&&db.user.points?block('Contact card colour',para('One colour for all your contact cards. My network keeps its own colours.','meta'),`<div class="cw-swatches">${CARD_COLOURS.map(([c,name])=>`<button type="button" class="cw-swatch k-${c}" aria-label="${name}" aria-pressed="${(db.user.cardColour||'violet')===c}" title="${name}" data-go="${on(()=>{if((db.user.cardColour||'violet')===c)return;db.user.cardColour=c;commit('Card colour changed');paint();toast('Card colour: '+name)})}"></button>`).join('')}</div>`):''}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut'))+block('Your data',para('Take a copy of everything you have saved, as Excel files you can read or as a data file.','meta'),row(btn('Export your records',()=>exportLive(),'Download')),para('Deleting your account removes everything you have saved in CueWho and your sign-in.','meta'),row(btn('Delete account',()=>erase('account'),'Trash2','btn danger'))):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
 }
 function notice(signedIn=live){
- if(signedIn===true)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice '+NOTICE,para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept. If you dictate a note, the speech is turned into words by your phone, keyboard or browser, not by CueWho. How that is done is set on your device. CueWho receives the words, not the audio.'),para('If you scan a business card, the picture is read on your own device. It is not sent to CueWho unless you tick “Keep a picture of this card”. If you do, a small copy is kept with that person. It holds whatever is printed or written on the card, and CueWho does not read it or check it.'),para('CueWho does not read your phone’s address book or any file of your connections in bulk. Where CueWho lets you bring in a person from your phone or from a file, you choose one person at a time, the reading happens on your device, and only what you confirm is saved.'))+block('Photos',para('If photos are switched on for your account, you can keep a selfie with someone you met. Save one only when everyone in it is an adult and has agreed to you keeping it. CueWho asks you to confirm this each time.'),para('A photo is kept as a plain picture until you remove it. CueWho removes the location and camera details a phone adds to a photo, never uses a photo to recognise or match anyone, and shows it to no one but you. Photos are kept in the same database as your notes.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. Do not keep a photo of a child, or of anyone who has not agreed. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct a person, a detail or a route, and archive or block a person. The wording of a follow-up and a line of history cannot be edited once saved: close the follow-up and add a new one, or add a new line. How you met (the event, the place, the date and your note) can be edited. You can delete a person, a detail, a route, a follow-up, a meeting, a photo, a project or a question. Deleting a meeting deletes its selfie, and deleting a person deletes their photos. Any other line of history goes when its person is deleted. You can delete your whole account from Settings.'),para('What you delete is removed from CueWho straight away. A backup copy can exist for up to seven days, then it is gone too. Sign-in is run for CueWho by Supabase, and its own log of sign-in events (the email address used and the time) can remain after you delete your account.'))+block('Taking a copy',para('From Settings you can download everything you have saved, including drafts on questions that have gone out of date, or your people and notes as a spreadsheet file. The download says how many photos CueWho holds for you, but does not contain them. The file is made when you ask for it, and CueWho keeps no copy of it.'))+actionsRow(btn('Done',pop)))
+ if(signedIn===true)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice '+NOTICE,para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept. If you dictate a note, the speech is turned into words by your phone, keyboard or browser, not by CueWho. How that is done is set on your device. CueWho receives the words, not the audio.'),para('If you scan a business card, the picture is read on your own device. It is not sent to CueWho unless you tick “Keep a picture of this card”. If you do, a small copy is kept with that person. It holds whatever is printed or written on the card, and CueWho does not read it or check it.'),para('CueWho does not read your phone’s address book or any file of your connections in bulk. Where CueWho lets you bring in a person from your phone or from a file, you choose one person at a time, the reading happens on your device, and only what you confirm is saved.'))+block('Photos',para('If photos are switched on for your account, you can keep a selfie with someone you met, and a photo of a contact. Save a selfie only when everyone in it is an adult and has agreed to you keeping it, and a photo of a contact only when that person is an adult and has agreed. CueWho asks you to confirm this each time.'),para('A photo of a contact is a small square that you frame yourself, from a photo you take or choose, or from a meeting selfie you saved. CueWho does not look for faces, and does not fetch a photo of anyone from WhatsApp or anywhere else.'),para('A photo is kept as a plain picture until you remove it. CueWho removes the location and camera details a phone adds to a photo, never uses a photo to recognise or match anyone, and shows it to no one but you. Photos are kept in the same database as your notes.'))+block('Numbers, WhatsApp and maps',para('You can keep several phone numbers and emails for a person, and mark a number as On WhatsApp. The mark is your own note: CueWho does not check it with WhatsApp.'),para('A number or an address leaves CueWho only when you tap a link. Tapping “WhatsApp” hands that number to WhatsApp, so it can open a chat. Tapping “Open in maps” hands that address to Google, so it can show the place. Tapping a number or an email opens your own phone or mail app.'))+block('Merging two contacts',para('You can put two records of the same person together into one. Nothing is lost: the notes, meetings, follow-ups, routes and pictures of both end up on the contact you keep.'),para('So that you can undo a merge, CueWho keeps a record of it for 30 days: the two contacts’ details as they were, and which items moved. Where both had a picture in the same place, the other contact’s picture is set aside with that record and shown nowhere. After 30 days the merge is permanent: the record and anything set aside are deleted the next time you open CueWho. They are also deleted if you delete the contact you kept, or your account.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. Do not keep a photo of a child, or of anyone who has not agreed. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct a person, a detail or a route, and archive or block a person. The wording of a follow-up and a line of history cannot be edited once saved: close the follow-up and add a new one, or add a new line. How you met (the event, the place, the date and your note) can be edited. You can delete a person, a detail, a route, a follow-up, a meeting, a photo, a project or a question. Deleting a meeting deletes its selfie, and deleting a person deletes their photos. Any other line of history goes when its person is deleted. You can delete your whole account from Settings.'),para('What you delete is removed from CueWho straight away. A backup copy can exist for up to seven days, then it is gone too. Sign-in is run for CueWho by Supabase, and its own log of sign-in events (the email address used and the time) can remain after you delete your account.'))+block('Taking a copy',para('From Settings you can download everything you have saved, including drafts on questions that have gone out of date, or your people and notes as a spreadsheet file. The download says how many photos CueWho holds for you, but does not contain them. It lists the merges you can still undo, with the other contact as it was. The file is made when you ask for it, and CueWho keeps no copy of it.'))+actionsRow(btn('Done',pop)))
  modal('S28','Privacy and support',()=>block('Private prototype · Notice 1.1',para('Use invented details only. Practice is held in this tab until reload or exit. A separate test account stores fictional content in this browser until you erase it. Anyone with access to the browser may be able to read it.'),para('Scan a fictional card or use a staged photo with consent. Recognition happens on this device. CueWho discards the card image and raw text. Meeting photos stay with the contact and are excluded from exports, matching and message drafts. The phone may keep its own copy. Remove a photo from the meeting or delete the contact to remove its photos here.'),para('Voice capture starts only when you choose it. On-device mode needs local recognition. A separate browser service may send audio to its provider if you opt in. Keyboard dictation follows your device settings. CueWho keeps no audio or raw transcript. Confirmed fields follow your selected mode.'),para('No real invitations, messages, analytics or support requests are sent. This demo never reads an address book or inbox. Copies and downloaded files remain outside CueWho.'))+block('In the proposed service',para('An adult member controls their own network. Access requests, corrections and deletion need identity checks. Support would see redacted diagnostics. No real records are accepted here.'))+block('Raise a concern',select('kind','Request type',['Correction','Removal','Information request','Product support'])+input('ref','Test reference (optional)','','maxlength="50" placeholder="Fictional reference only"')+btn('Preview request',()=>{let v=vals();if(risky(v.ref))return problem('Use a fictional reference only.');modal('S28','Support preview',()=>para(v.kind+' · '+(v.ref||'No reference'),'ink')+hint('Simulation only. No message was sent and no account lookup was made. The service would verify the requester privately.')+btn('Done',pop))},'Eye')))
 }
 function privacy(){
@@ -1956,7 +2161,7 @@ function pickPhoto(prefix,kind){
  let input=$('#'+prefix+kind)
  if(input){input.value='';input.click()}
 }
-function openLens(prefix,front,done){
+function openLens(prefix,front,done,face=false){
  if(useNativeCamera()||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){pickPhoto(prefix,'Take');return}
  let stream,closed=false,frame
  function stop(){closed=true;stream?.getTracks().forEach(t=>t.stop());stream=null;document.removeEventListener('visibilitychange',hidden)}
@@ -1972,7 +2177,7 @@ function openLens(prefix,front,done){
   $('#cwLensBox').innerHTML=hint('Camera unavailable. Check browser permissions or choose a photo from your device.','warm','CameraOff')
   $('#cwSnap').hidden=true
  }
- modal('S23',front?'Take a selfie':'Photograph the card',()=>`<div id="cwLensBox"><div class="cw-live ${front?'face':''}"><video id="cwLens" autoplay playsinline muted></video></div>${para(front?'Fit both faces in the frame. The photo will be saved unmirrored.':'Fill the frame with the card. Keep all four corners visible and avoid glare.')}</div>`+row(cta('Take photo',take,'Camera','id="cwSnap" disabled'),btn('Choose photo',()=>{pop();pickPhoto(prefix,'File')},'Image'),linkBtn('Cancel',pop)),{cleanup:stop,after:async()=>{
+ modal('S23',front?'Take a selfie':face?'Take a photo':'Photograph the card',()=>`<div id="cwLensBox"><div class="cw-live ${front?'face':''}"><video id="cwLens" autoplay playsinline muted></video></div>${para(front?'Fit both faces in the frame. The photo will be saved unmirrored.':face?'Fit the person in the frame. You choose the square to keep next.':'Fill the frame with the card. Keep all four corners visible and avoid glare.')}</div>`+row(cta('Take photo',take,'Camera','id="cwSnap" disabled'),btn('Choose photo',()=>{pop();pickPhoto(prefix,'File')},'Image'),linkBtn('Cancel',pop)),{cleanup:stop,after:async()=>{
   frame=stack.at(-1)
   document.addEventListener('visibilitychange',hidden)
   try{
@@ -1987,14 +2192,21 @@ function openLens(prefix,front,done){
 // Photos. Signed in, with photos switched on for the account and the current notice accepted, a meeting can hold a
 // selfie and a person the pictures of their card. The service holds each picture; the screens hold its id and ask
 // for the picture when it is on screen. Practice has no photos.
-const NOTICE='founder-test-2027-01'
+const NOTICE='founder-test-2027-02'
 const photosOn=()=>live&&BUILD.selfie&&!!db.user?.photos&&!!db.user?.noticeCurrent
 const shotOf=e=>e.photo||e.photoId||''
 const shotTag=(shot,alt,cls='')=>`<img${cls?` class="${cls}"`:''} ${/^data:image\/jpeg;base64,/.test(shot)?'src':'data-shot'}="${esc(shot)}" alt="${esc(alt)}">`
+let faceWatch=null
 function fillShots(){
  for(let img of $$('img[data-shot]')){
   let id=img.dataset.shot;img.removeAttribute('data-shot')
-  hooks.store.photo(id).then(src=>{img.src=src},()=>{img.alt='This picture could not be loaded.'})
+  // A contact photo that cannot be loaded gives way to the initials.
+  const load=()=>hooks.store.photo(id).then(src=>{img.src=src},()=>{let a=img.closest('.avatar.photo');if(a){a.classList.remove('photo');a.textContent=a.dataset.initials||''}else img.alt='This picture could not be loaded.'})
+  // In My network a photo is fetched when its row comes into view, not for the whole list at once.
+  if(img.closest('#network')&&'IntersectionObserver' in window){
+   faceWatch??=new IntersectionObserver(seen=>{for(let e of seen)if(e.isIntersecting){faceWatch.unobserve(e.target);e.target.cwLoad?.()}},{rootMargin:'240px'})
+   img.cwLoad=load;faceWatch.observe(img)
+  }else load()
  }
 }
 // A small copy of a card, for keeping with the person: at most 800 pixels on its longer side and 120 KB.
@@ -2578,12 +2790,12 @@ function dispatch(id,el){
  catch(e){if(e===SAVE)label=guard.label;else{guard=null;restoreInto(before);console.error(e);return toast('This view needs a refresh. Reopen it from the menu.')}}
  let g=guard;guard=null
  if(label===null)return
- let after=clone(db);restoreInto(before)
+ let after=clone(db);restoreInto(before);delete db.merging;delete db.unmerging
  // Put the screen back as it was when the button was pressed (the dry run may have closed a confirmation).
  stack=ui.stack;for(let [f,keep,sc,fo] of ui.frames){f.preserve=keep;f.scroll=sc;f.focus=fo}panel.replaceChildren(...ui.nodes);if(ui.open&&!panel.open){panel.showModal();document.body.classList.add('dialog')}panel.scrollTop=ui.scroll
  saving=true;if(el?.isConnected){el.disabled=true;el.setAttribute('aria-busy','true')}
  hooks.store.save(before,after,{source:lastSource}).then(async result=>{
-  guard={phase:'replay',minted:g.minted,ids:result.ids,i:0,receipts:result.receipts}
+  guard={phase:'replay',minted:g.minted,ids:result.ids,i:0,receipts:result.receipts,made:result.made}
   try{fn()}finally{guard=null}
   if(db.user&&before.user){if(db.user.v==null)db.user.v=before.user.v;db.user.id=before.user.id}
   saving=false;if(el){el.disabled=false;el.removeAttribute('aria-busy')} // the save is done; what follows only re-reads it
