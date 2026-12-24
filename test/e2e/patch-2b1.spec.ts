@@ -133,13 +133,15 @@ test('the list alternates through the brand colours by position, so neighbours n
   for (const n of ['Ada Obi', 'Bola Ade', 'Chidi Eze', 'Dayo Bello', 'Efe Okoro', 'Femi Kuti', 'Gbenga Ojo']) await add(request, { displayName: n, roleTitle: 'Director', organisation: 'Northgate' })
   await open(page); await network(page)
   const rows = main(page).locator('.person'); await expect(rows).toHaveCount(7)
-  const look = await rows.evaluateAll(els => els.map(el => { const s = getComputedStyle(el); return { c: Array.from(el.classList).find(x => /^c\d$/.test(x)), bg: s.backgroundImage + s.backgroundColor, ink: s.color } }))
+  const look = await rows.evaluateAll(els => els.map(el => { const s = getComputedStyle(el); return { c: Array.from(el.classList).find(x => /^c\d$/.test(x)), bg: s.backgroundColor, ink: s.color, edge: getComputedStyle(el, '::before').backgroundColor } }))
   expect(look.map(l => l.c)).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c0', 'c1'])
   for (let i = 1; i < look.length; i++) expect(look[i].bg).not.toBe(look[i - 1].bg)
   expect(new Set(look.slice(0, 5).map(l => l.bg)).size).toBe(5)
-  // every card's words stand out from its colour: light words on the dark cards, dark words on the light ones
-  expect(look.map(l => l.ink)).toEqual(['rgb(255, 255, 255)', 'rgb(29, 25, 48)', 'rgb(255, 255, 255)', 'rgb(29, 25, 48)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)', 'rgb(29, 25, 48)'])
-  expect(await rows.first().locator('.text small').evaluate(el => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)')
+  // the colours are the pastel versions of the brand colours (Felix, 15:40): every card is light, with dark words on it,
+  // and a strip of the full colour down its edge
+  for (const l of look) { const rgb = l.bg.match(/\d+/g)!.slice(0, 3).map(Number); expect(Math.min(...rgb)).toBeGreaterThanOrEqual(205); expect(l.ink).toBe('rgb(29, 25, 48)') }
+  expect(new Set(look.slice(0, 5).map(l => l.edge)).size).toBe(5)
+  expect(await rows.first().locator('.text small').evaluate(el => getComputedStyle(el).color)).toBe('rgb(29, 25, 48)')
   // a search keeps the alternation from the top
   await main(page).locator('input[name=q]').fill('o'); const some = await rows.evaluateAll(els => els.map(el => Array.from(el.classList).find(x => /^c\d$/.test(x))))
   expect(some.slice(0, 3)).toEqual(['c0', 'c1', 'c2'].slice(0, some.length))
