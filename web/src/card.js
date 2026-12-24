@@ -68,7 +68,9 @@ function titledName(x) {
 }
 
 export function parseBusinessCard(source) {
-  const result = {}, rest = [], phones = [], emails = [], webs = []
+  /** @type {Record<string, string>} */
+  const result = {}
+  const rest = [], phones = [], emails = [], webs = []
   let roleAt = -1
   const lines = String(source).normalize('NFKC').replace(/\u00ad/g, '').split(/\r?\n|[|•·]+/).map(x => x.replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\d+(@]+|[,;:\s]+$/gu, '')).filter(Boolean)
   lines.forEach((line, at) => {
