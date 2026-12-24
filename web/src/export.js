@@ -86,6 +86,10 @@ export function sheetsOf(data) {
       rows: [['Card', 'Label', 'Name', 'Role', 'Organisation', 'Phone', 'Second phone', 'Email', 'Website', 'City', 'Colour', 'Switched off'],
         ...(data.myCards ?? []).map((c, i) => [i === 0 ? '1 (main)' : String(i + 1), text(c.label), text(c.displayName), text(c.roleTitle), text(c.organisation), text(c.phones?.[0]), text(c.phones?.[1]), text(c.email), text(c.website), text(c.city),
           text(c.colour).replace(/^./, x => x.toUpperCase()), (c.hidden ?? []).map(k => OWN_LINE[k] ?? text(k)).join(', ')])] },
+    // A contact's other cards (release 2E.3): the main card is the person's row in People; these count from card 2.
+    { name: 'Other cards', widths: [24, 8, 24, 26, 24, 30, 16, 30, 30],
+      rows: [['Person', 'Card', 'Role', 'Organisation', 'Website', 'Work address', 'City', 'Phones', 'Emails'],
+        ...people.flatMap(p => (p.otherCards ?? []).map((c, i) => [text(p.displayName), String(i + 2), text(c.roleTitle), text(c.organisation), text(c.website), text(c.workAddress), text(c.city), (c.phones ?? []).map(text).join('; '), (c.emails ?? []).map(text).join('; ')]))] },
   ]
   const about = { name: 'About', widths: [18, 100], rows: [['Your CueWho records', ''], ['Exported', data.exportedAt ? lagos(data.exportedAt) + ' (Lagos time)' : ''], ['Member', text(data.account?.displayName)],
     ['About this file', text(data.readme)], ['Sheets', sheets.map(s => s.name).join(', ')], ['Times', 'Lagos time. Dates are days in Lagos.']] }

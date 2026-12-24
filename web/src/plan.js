@@ -8,7 +8,7 @@ export class StoreError extends Error {
 }
 const unsupported = () => new StoreError('E00', 'This change is not available in this release yet.')
 /** The note the member confirms when adding a person: an adult, recorded under the current notice. */
-export const NOTICE_REF = 'Adult contact, recorded by the member · founder-test-2027-03'
+export const NOTICE_REF = 'Adult contact, recorded by the member · founder-test-2027-04'
 const TRANSITIONS = new Set(['Done', 'Skipped', 'Reopened', 'Snoozed', 'Rescheduled'])
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const noon = day => `${day}T12:00:00+01:00` // the screens record a day; noon in Lagos keeps it on that day
@@ -20,7 +20,7 @@ const plainName = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[
 function strict(was, now, stored, bookkeeping = []) {
   for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (!stored.includes(k) && !bookkeeping.includes(k) && !same(was[k] ?? '', now[k] ?? '')) throw unsupported()
 }
-const PERSON = ['name', 'org', 'role', 'city', 'place', 'email', 'phone', 'tie', 'state', 'website', 'address', 'phones', 'emails'], PERSON_BOOK = ['v', 'created', 'basis', 'entrySource', 'id', 'cards', 'cardShots', 'keepCard', 'photoId', 'photoShot', 'photoConsent', 'merges']
+const PERSON = ['name', 'org', 'role', 'city', 'place', 'email', 'phone', 'tie', 'state', 'website', 'address', 'phones', 'emails', 'others'], PERSON_BOOK = ['v', 'created', 'basis', 'entrySource', 'id', 'cards', 'cardShots', 'keepCard', 'photoId', 'photoShot', 'photoConsent', 'merges']
 /** No more than one number or email, with no mark on it: what CueWho kept before release 2D.1. */
 const plainList = list => !list?.length || list.length === 1 && !list[0].whatsapp && (list[0].label ?? 'mobile') === 'mobile'
 function personBody(p, everyone = []) {
@@ -43,6 +43,8 @@ function taskBody(t) {
   return b
 }
 const yesNo = v => v === 'Yes' ? true : v === 'No' ? false : null
+/** One of a contact's other cards as the service keeps it. */
+const otherCard = c => ({ id: c.id, roleTitle: c.role ?? '', organisation: c.org ?? '', website: c.website ?? '', workAddress: c.address ?? '', city: c.city ?? '', phones: [...(c.phones ?? [])], emails: [...(c.emails ?? [])] })
 /** One of the member's own cards as the service keeps it: its details and nothing the screens added. */
 const ownCard = c => ({ id: c.id, label: c.label ?? '', displayName: c.displayName ?? '', roleTitle: c.roleTitle ?? '', organisation: c.organisation ?? '', phones: [...(c.phones ?? [])],
   email: c.email ?? '', website: c.website ?? '', city: c.city ?? '', colour: c.colour ?? 'violet', hidden: [...(c.hidden ?? [])] })
@@ -255,6 +257,8 @@ export function plan(before, after, opts = {}) {
       else { body[list] = p[list] ?? []; delete body[single] }
     }
     if (p.state !== o.state) body.state = toWire('state', p.state)
+    // The contact's other cards (release 2E.3) are sent whole when any of them changed.
+    const others = (p.others ?? []).map(otherCard); if (JSON.stringify(others) !== JSON.stringify((o.others ?? []).map(otherCard))) body.otherCards = others
     if (Object.keys(body).length) { steps.push({ method: 'PATCH', path: ['/people/', p.id], version: o.v, body }); touched.add(p.id) }
     const kept = [...cardSteps(p), ...faceSteps(p, !!o.photoId)]; if (kept.length) { pictures.push(...kept); touched.add(p.id) }
   }

@@ -152,7 +152,7 @@ test('six cards is the most; the other founder sees none of them', async ({ page
 })
 
 test('a member on the earlier notice is told what changed and accepts before going in; a card cannot be saved around that', async ({ page, request }) => {
-  await request.get('/__old-notice?who=A'); await page.goto('/?as=' + A)
+  await request.get('/__old-notice?who=A&v=02'); await page.goto('/?as=' + A)       // from before release 2E.2: told about their own cards as well as what is newest
   await expect(panel(page)).toContainText('The privacy notice has changed'); await expect(panel(page)).toContainText('your own cards')
   await expect(panel(page)).toContainText('hands those details to whoever receives it')
   await expect(panel(page)).not.toContainText(/a photo of a contact/i)                    // coming from the notice just before this one: only what is new
@@ -160,11 +160,11 @@ test('a member on the earlier notice is told what changed and accepts before goi
   const around = await request.post('/api/v1/account/cards', { headers: { ...H(), 'idempotency-key': crypto.randomUUID(), 'content-type': 'application/json', 'if-match': `"${a.version}"` }, data: { cards: [card()] } })
   expect([around.status(), (await around.json()).error.code]).toEqual([409, 'E19'])
   await panel(page).getByRole('button', { name: 'Read the privacy notice' }).click()
-  await expect(panel(page)).toContainText('founder-test-2027-03'); await expect(panel(page)).toContainText('Your own cards')
+  await expect(panel(page)).toContainText('founder-test-2027-04'); await expect(panel(page)).toContainText('Your own cards')
   await panel(page).getByRole('button', { name: 'Done' }).click()
   await panel(page).locator('input[name=accept]').check(); await panel(page).getByRole('button', { name: 'Accept and continue' }).click()
   await expect(page.locator('#app nav')).toBeVisible()
-  expect(await account(request)).toMatchObject({ noticeCurrent: true, noticeVersion: 'founder-test-2027-03' })
+  expect(await account(request)).toMatchObject({ noticeCurrent: true, noticeVersion: 'founder-test-2027-04' })
 })
 
 for (const [width, text] of [[320, 100], [360, 130], [412, 100]] as const)

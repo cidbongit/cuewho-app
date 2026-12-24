@@ -22,7 +22,7 @@ const PICTURE = Buffer.from(baseline).toString('base64'), FACE = Buffer.from(fac
 // else about the request is valid and only the borrowed id can be the reason for a refusal.
 const CASES: Record<string, { plain?: () => Probe; probes?: (ids: Ids) => Probe[] }> = {
   'account.read': { plain: () => ({}) },
-  'account.create': { plain: () => ({ body: { displayName: 'B', adult: true, noticeVersion: 'founder-test-2027-03' } }) },
+  'account.create': { plain: () => ({ body: { displayName: 'B', adult: true, noticeVersion: 'founder-test-2027-04' } }) },
   'account.edit': { plain: () => ({ version: 1, body: { reminders: false } }) },
   'account.cards': { plain: () => ({ version: 1, body: { cards: [] } }) }, // takes no id of anyone's: it replaces the caller's own cards
   'people.list': { plain: () => ({}) }, 'facts.list': { plain: () => ({}) }, 'links.list': { plain: () => ({}) }, 'tasks.list': { plain: () => ({}) },
@@ -62,7 +62,7 @@ const CASES: Record<string, { plain?: () => Probe; probes?: (ids: Ids) => Probe[
   'export.read': { probes: i => [{ path: '/export/' + i.ticket }] },
   'erase.record': { probes: i => [...(['person', 'fact', 'link', 'task', 'project', 'request'] as const).map(kind => ({ body: { kind, id: i[kind] } })), { body: { kind: 'meeting', id: i.event } }, { body: { kind: 'photo', id: i.photo } }] },
   'meetings.create': { probes: i => [{ body: { personId: i.person, metOn: TODAY, note: 'planted' } }] },
-  'account.notice': { plain: () => ({ body: { noticeVersion: 'founder-test-2027-03' } }) },
+  'account.notice': { plain: () => ({ body: { noticeVersion: 'founder-test-2027-04' } }) },
   'photos.selfie': { probes: i => [{ path: `/meetings/${i.event}/photo`, body: { jpeg: PICTURE, consent: true } }] },
   'photos.card': { probes: i => [{ path: `/people/${i.person}/cards`, body: { side: 2, jpeg: PICTURE, keep: true } }] },
   'photos.read': { probes: i => [{ path: '/photos/' + i.photo }] },

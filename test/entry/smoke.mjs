@@ -48,8 +48,8 @@ let r=await call(8791,'GET','/health'); check('health is 200',r.status===200&&r.
 r=await call(8791,'GET','/account',{tok:'nope'}); check('a bad token is 401 E13',r.status===401&&r.json?.error?.code==='E13',`${r.status} ${r.json?.error?.code}`)
 check('the sign-in check sent the publishable key',seenKey==='sb_publishable_test',seenKey)
 r=await call(8791,'GET','/account',{tok:TOK_A}); check('a signed-in member with no account is 404 E01',r.status===404&&r.json?.error?.code==='E01',`${r.status} ${r.json?.error?.code}`)
-r=await call(8791,'POST','/account',{tok:TOK_A,body:{displayName:'Founder A',adult:true,noticeVersion:'founder-test-2027-03'}}); check('account A is created',r.status===201,String(r.status)+' '+JSON.stringify(r.json?.error??''))
-r=await call(8791,'POST','/account',{tok:TOK_B,body:{displayName:'Founder B',adult:true,noticeVersion:'founder-test-2027-03'}}); check('account B is created',r.status===201,String(r.status))
+r=await call(8791,'POST','/account',{tok:TOK_A,body:{displayName:'Founder A',adult:true,noticeVersion:'founder-test-2027-04'}}); check('account A is created',r.status===201,String(r.status)+' '+JSON.stringify(r.json?.error??''))
+r=await call(8791,'POST','/account',{tok:TOK_B,body:{displayName:'Founder B',adult:true,noticeVersion:'founder-test-2027-04'}}); check('account B is created',r.status===201,String(r.status))
 const key=randomUUID(), cap={sourceKind:'typed',person:{displayName:'Kemi Ade',noticeRef:'Met in person',tie:2},task:{direction:'mine',action:'promise',summary:'Send samples',tags:['zobo'],dueOn:'2026-12-28'},fact:{body:'Buys for two supermarkets',tags:['retail']},event:{kind:'met',happenedAt:new Date(Date.now()-3600e3).toISOString(),summary:'Tasting'}}
 const made=await call(8791,'POST','/capture',{tok:TOK_A,body:cap,key}); check('a capture saves (jsonb through the production driver under Deno)',made.status===201,String(made.status)+' '+JSON.stringify(made.json?.error??''))
 const again=await call(8791,'POST','/capture',{tok:TOK_A,body:cap,key}); check('the same capture sent twice returns the stored receipt',again.status===201&&canon(again.json?.data)===canon(made.json?.data),String(again.status))
@@ -118,6 +118,18 @@ r=await call(8791,'GET','/people/'+cardPid,{tok:TOK_A}); check('a person from a 
   r=await call(8791,'POST','/account/cards',{tok:TOK_A,version:back?.version,body:{cards:Array.from({length:7},()=>mine[1])}}); check('a seventh card is refused',r.status===422,String(r.status))
   const other=(await call(8791,'GET','/account',{tok:TOK_B})).json?.data; check('the other member sees none of them',Array.isArray(other?.cards)&&other.cards.length===0,JSON.stringify(other?.cards))
   check('the cards table holds exactly those two rows, both the member’s',(await owner`select count(*)::int n from cue.own_cards where owner_id=${A}`)[0].n===2&&(await owner`select count(*)::int n from cue.own_cards`)[0].n===2) }
+// Release 2E.3: a contact's other cards, through the real entry under Deno on real PostgreSQL.
+{ const mk=async name=>(await call(8791,'POST','/people',{tok:TOK_A,body:{displayName:name,noticeRef:'n',keepSeparate:true,organisation:name+' Co'}})).json?.data
+  const one=await mk('Cards Keep'), two=await mk('Cards Gone'); const card=o=>({roleTitle:'Founder',organisation:o,phones:['+2348005550177'],emails:['a@example.test']})
+  r=await call(8791,'PATCH','/people/'+one.id,{tok:TOK_A,version:one.version,body:{otherCards:[card('Second Co')]}}); check('a contact is given another card',r.status===200&&r.json?.data?.version===one.version+1,`${r.status} ${JSON.stringify(r.json?.error??'')}`)
+  r=await call(8791,'PATCH','/people/'+two.id,{tok:TOK_A,version:two.version,body:{otherCards:[card('Third Co')]}}); const twoV=r.json?.data?.version
+  let got=(await call(8791,'GET','/people/'+one.id,{tok:TOK_A})).json?.data?.person; check('and it is read back with the person',got?.otherCards?.[0]?.organisation==='Second Co'&&got.organisation==='Cards Keep Co',JSON.stringify(got?.otherCards))
+  r=await call(8791,'GET','/people/'+one.id,{tok:TOK_B}); check('the other member cannot read that contact or its cards',r.status===404,String(r.status))
+  r=await call(8791,'POST','/people/'+one.id+'/merge',{tok:TOK_A,version:got.version,body:{otherId:two.id,otherVersion:twoV,phones:[],emails:[]}}); const mid=r.json?.data?.mergeId
+  got=(await call(8791,'GET','/people/'+one.id,{tok:TOK_A})).json?.data?.person; check('a merge carries the other contact’s cards across',r.status===200&&got?.otherCards?.map(c=>c.organisation).join()==='Second Co,Third Co',`${r.status} ${JSON.stringify(got?.otherCards?.map(c=>c.organisation))}`)
+  r=await call(8791,'POST','/merges/'+mid+'/undo',{tok:TOK_A}); const back=(await call(8791,'GET','/people/'+two.id,{tok:TOK_A})).json?.data?.person; got=(await call(8791,'GET','/people/'+one.id,{tok:TOK_A})).json?.data?.person
+  check('and undoing the merge sends them back',r.status===200&&back?.otherCards?.[0]?.organisation==='Third Co'&&got?.otherCards?.length===1,`${r.status} ${JSON.stringify([back?.otherCards,got?.otherCards])}`)
+  const acct=(await call(8791,'GET','/account',{tok:TOK_A})).json?.data; check('the account says a contact may have six cards',acct?.contactCards===6,String(acct?.contactCards)) }
 r=await call(8791,'OPTIONS','/people',{origin:'https://test.cuewho.com'}); check('the test site origin is allowed',r.headers.get('access-control-allow-origin')==='https://test.cuewho.com',String(r.headers.get('access-control-allow-origin')))
 r=await call(8791,'OPTIONS','/people',{origin:'https://evil.example'}); check('another origin is not',r.headers.get('access-control-allow-origin')===null)
 // Release 1B: one question and one shortlist change, through the real entry under Deno.

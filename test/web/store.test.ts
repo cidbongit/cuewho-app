@@ -111,8 +111,8 @@ test('the member’s settings say whether photos are on and whether the current 
   const store = createServiceStore(api as any), db: any = {}
   await store.loadAll(db)
   expect(db.user).toMatchObject({ photos: true, noticeCurrent: false })
-  await store.acceptNotice('founder-test-2027-03')
-  expect(calls.find(c => c[1] === '/account/notice')).toEqual(['POST', '/account/notice', { noticeVersion: 'founder-test-2027-03' }, true])
+  await store.acceptNotice('founder-test-2027-04')
+  expect(calls.find(c => c[1] === '/account/notice')).toEqual(['POST', '/account/notice', { noticeVersion: 'founder-test-2027-04' }, true])
 })
 test('after anything is deleted, pictures fetched earlier are dropped from memory', async () => {
   const calls: string[] = []

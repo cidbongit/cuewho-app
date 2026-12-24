@@ -11,10 +11,12 @@ export { CARD_COLOURS }
 // number or address to WhatsApp or Google, and the record kept for 30 days so a merge can be undone.
 // founder-test-2027-03 (release 2E.2) adds the member's own cards: CueWho now keeps the member's own contact details,
 // and showing or sharing a card hands them to whoever receives it.
-export const NOTICE_VERSION = 'founder-test-2027-03'
+// founder-test-2027-04 (release 2E.3) adds a contact's other cards, and "Save to my phone's contacts", which hands a
+// contact's details to the phone's own contacts, from where the phone may copy them to Google or Apple.
+export const NOTICE_VERSION = 'founder-test-2027-04'
 /** How long a merge of two contacts can be undone. The database sets the same 30 days on each merge record. */
 export const UNDO_DAYS = 30
-const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", photos, card_colour as "cardColour", ${UNDO_DAYS} as "undoDays", ${CARDS_JSON} as cards, ${MAX_CARDS} as "maxCards", reminders, status, version::int as version`
+const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", photos, card_colour as "cardColour", ${UNDO_DAYS} as "undoDays", ${CARDS_JSON} as cards, ${MAX_CARDS} as "maxCards", 6 as "contactCards", reminders, status, version::int as version`
 
 export const accountRoutes: Route[] = [
   { method: 'GET', path: '/account', name: 'account.read', open: true, run: async ctx => {

@@ -371,3 +371,15 @@ test('a settings change and a card change in one save: the cards go second, unde
   const a = clone(b); a.user.cardColour = 'green'; a.user.myCards = [mine()]
   expect(steps(b, a).map((s: any) => [s.m, s.p, s.v])).toEqual([['PATCH', '/account', 1], ['POST', '/account/cards', { of: 'acct' }]])
 })
+
+// Release 2E.3: a contact's other cards are sent whole when they change.
+test('adding another card to a contact sends the whole list in the service’s words; no change sends nothing', () => {
+  const b = base(); b.people[0].others = [{ id: 'k1', role: 'Founder', org: 'Brightfield Farms', website: '', address: '', city: 'Ibadan', phones: ['+2348005550177'], emails: [] }]
+  expect(plan(b, clone(b), {}).steps).toEqual([])
+  const a = clone(b); a.people[0].others.push({ id: 'k2', role: 'Board Member', org: 'Lagos Makers Guild', website: 'guild.example', address: '2 Marina', city: '', phones: [], emails: ['n@guild.example'] })
+  expect(steps(b, a)).toEqual([{ m: 'PATCH', p: '/people/P', v: 4, makes: undefined, b: { otherCards: [
+    { id: 'k1', roleTitle: 'Founder', organisation: 'Brightfield Farms', website: '', workAddress: '', city: 'Ibadan', phones: ['+2348005550177'], emails: [] },
+    { id: 'k2', roleTitle: 'Board Member', organisation: 'Lagos Makers Guild', website: 'guild.example', workAddress: '2 Marina', city: '', phones: [], emails: ['n@guild.example'] }] } }])
+  const c = clone(b); c.people[0].others = []; c.people[0].role = 'Chair'
+  expect(steps(b, c)[0].b).toEqual({ roleTitle: 'Chair', otherCards: [] })
+})

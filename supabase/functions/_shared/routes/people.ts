@@ -14,6 +14,9 @@ export const PERSON = `id, version::int as version, display_name as "displayName
   coalesce((select jsonb_agg(jsonb_build_object('value', n.value, 'label', n.label, 'whatsapp', n.whatsapp, 'main', n.is_main) order by n.is_main desc, n.position) from contact_points n where n.person_id = people.id and n.kind = 'phone'), '[]'::jsonb) as phones,
   coalesce((select jsonb_agg(jsonb_build_object('value', n.value, 'main', n.is_main) order by n.is_main desc, n.position) from contact_points n where n.person_id = people.id and n.kind = 'email'), '[]'::jsonb) as emails,
   (select c.id from photos c where c.person_id = people.id and c.kind = 'contact') as "photoId",
+  coalesce((select jsonb_agg(jsonb_build_object('id', k.id, 'roleTitle', coalesce(k.role_title,''), 'organisation', coalesce(k.organisation,''), 'website', coalesce(k.website,''),
+    'workAddress', coalesce(k.work_address,''), 'city', coalesce(k.city,''), 'phones', to_jsonb(k.phones), 'emails', to_jsonb(k.emails)) order by k.position, k.created_at, k.id)
+    from person_cards k where k.person_id = people.id), '[]'::jsonb) as "otherCards",
   coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'name', m.gone_name, 'mergedAt', ${TS('m.merged_at')}, 'undoUntil', ${TS('m.expires_at')}) order by m.merged_at desc, m.id)
     from merges m where m.keep_id = people.id and m.expires_at > current_timestamp), '[]'::jsonb) as merges,
   ${TS('created_at')} as "createdAt", ${TS('updated_at')} as "updatedAt"`
@@ -85,6 +88,44 @@ async function contactPoints(ctx: Ctx, personId: string | null, body: Record<str
     return mine
   }
   return [...now('phone', 'phones', 'phoneE164', 'phone_e164', phonesOf), ...now('email', 'emails', 'email', 'email', emailsOf)]
+}
+// A contact's other cards (release 2E.3). The main card is the person row itself; up to five more are kept beside it,
+// one for each other business or role, each with the numbers and emails printed on it. They are sent as a whole list.
+export const MAX_CARDS = 6
+const CARD_KEYS = ['id', 'roleTitle', 'organisation', 'website', 'workAddress', 'city', 'phones', 'emails']
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+function otherCard(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw field('Check the card.')
+  const r = raw as Record<string, unknown>
+  if (Object.keys(r).some(k => !CARD_KEYS.includes(k)) || (r.id != null && (typeof r.id !== 'string' || !UUID.test(r.id)))) throw field('Check the card.')
+  const values = (v: unknown, what: string, max: number, ok: RegExp, bad: string, lower = false) => {
+    if (v != null && (!Array.isArray(v) || v.some(x => typeof x !== 'string'))) throw field(`Check the ${what}.`)
+    const list = ((v ?? []) as string[]).map(x => lower ? x.trim().toLowerCase() : x.trim())
+    if (list.length > max) throw field(`A card can have up to ${max} ${what}.`)
+    if (list.some(x => !ok.test(x) || x.length > LIMITS.short)) throw field(bad)
+    if (new Set(list).size !== list.length) throw field(`One of the ${what} is listed twice.`)
+    return list
+  }
+  const website = text(r.website, 'Website', LIMITS.short)
+  if (/^\s*(?:javascript|data|file|vbscript):/i.test(website) || /\s/.test(website)) throw field('Enter a website such as example.org, or leave it empty.')
+  const card = {
+    id: typeof r.id === 'string' ? r.id.toLowerCase() : null,
+    roleTitle: text(r.roleTitle, 'Role', LIMITS.short), organisation: text(r.organisation, 'Organisation', LIMITS.short), website,
+    workAddress: text(r.workAddress, 'Work address', LIMITS.short), city: text(r.city, 'City', LIMITS.short),
+    phones: values(r.phones, 'phone numbers', 6, PHONE, 'Write each phone number with its country code, like +2348030000000.'),
+    emails: values(r.emails, 'email addresses', 4, EMAIL, 'Check the email address.', true),
+  }
+  if (!card.roleTitle && !card.organisation && !card.website && !card.workAddress && !card.city && !card.phones.length && !card.emails.length) throw field('Add a role, an organisation or another detail, or remove this card.')
+  return card
+}
+/** The other cards from a request body, or null when none were sent. The main card is card 1, so these count from 2. */
+export function otherCardsOf(body: Record<string, unknown>) {
+  if (!sent(body, 'otherCards')) return null
+  if (!Array.isArray(body.otherCards)) throw field('Check the cards.')
+  if (body.otherCards.length > MAX_CARDS - 1) throw field(`A contact can have up to ${MAX_CARDS} cards.`)
+  return body.otherCards.map((c, i) => {
+    try { return otherCard(c) } catch (e) { if (e instanceof ApiError) throw new ApiError(e.status, e.code, `Card ${i + 2}: ${e.message}`, e.retryable, e.extra); throw e }
+  })
 }
 const storePoints = (ctx: Ctx, personId: string, points: Point[] | null) => points
   ? ctx.sql.query('select cue.set_contact_points($1::uuid, $2::text::jsonb)', [personId, JSON.stringify(points)]) : null
@@ -164,10 +205,12 @@ export const peopleRoutes: Route[] = [
   { method: 'PATCH', path: '/people/:id', name: 'people.edit', edit: true, run: async (ctx, params, raw, version) => {
     const body = raw as Record<string, unknown>, cols = personColumns(body, false), pid = id(params.id)
     if (sent(body, 'state')) cols.state = ['', oneOf(body.state, 'status', STATES)]
-    const points = await contactPoints(ctx, pid, body, cols)
-    // The person row is changed first, with the version check. The numbers follow only if that went through.
+    const points = await contactPoints(ctx, pid, body, cols), others = otherCardsOf(body)
+    if (others && !Object.keys(cols).length) cols.updated_at = ['::timestamptz', ctx.now.toISOString()] // a change to the other cards alone still moves the person's version on
+    // The person row is changed first, with the version check. The numbers and the other cards follow only if that went through.
     const data = await edit(ctx.sql, 'people', pid, version!, cols)
     await storePoints(ctx, pid, points)
+    if (others) await ctx.sql.query('select cue.set_person_cards($1::uuid, $2::text::jsonb)', [pid, JSON.stringify(others)])
     return { status: 200, data }
   } },
 ]
