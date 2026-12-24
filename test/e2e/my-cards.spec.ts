@@ -152,7 +152,7 @@ test('six cards is the most; the other founder sees none of them', async ({ page
 })
 
 test('a member on the earlier notice is told what changed and accepts before going in; a card cannot be saved around that', async ({ page, request }) => {
-  await request.get('/__old-notice?who=A'); await page.goto('/?as=' + A)
+  await request.get('/__old-notice?who=A&v=02'); await page.goto('/?as=' + A)       // from before release 2E.2: told about their own cards as well as what is newest
   await expect(panel(page)).toContainText('The privacy notice has changed'); await expect(panel(page)).toContainText('your own cards')
   await expect(panel(page)).toContainText('hands those details to whoever receives it')
   await expect(panel(page)).not.toContainText(/a photo of a contact/i)                    // coming from the notice just before this one: only what is new

@@ -330,3 +330,9 @@ button.cw-own:focus-visible{outline:3px solid var(--violet);outline-offset:2px}
 .cw-live.cw-scan:not(.face):after{inset:auto;left:50%;top:50%;width:62%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:14px}
 #cwScanMsg:empty{display:none}
 #cwRead.coded #cwCode{order:-1}
+/* A contact's other cards (release 2E.3), beneath their main card. */
+.cw-others{display:flex;flex-direction:column;gap:10px;min-width:0}.cw-others h3{margin:0;font-size:.95rem;color:var(--mute);font-weight:600}
+.cw-other{display:flex;flex-direction:column;gap:4px;padding:14px 16px;border:1px solid var(--line);border-left:5px solid var(--indigo);border-radius:14px;background:#fbfaff;min-width:0}
+.cw-other strong{font-size:1.02rem;overflow-wrap:anywhere}.cw-other-role{color:var(--mute);overflow-wrap:anywhere}
+.cw-other-ln{display:flex;align-items:center;gap:8px;font-size:.92rem;min-width:0}.cw-other-ln svg{flex:none;color:var(--mute)}.cw-other-ln a,.cw-other-ln span{min-width:0;overflow-wrap:anywhere;color:inherit}
+.cw-other-acts{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px}

@@ -16,7 +16,7 @@ export { CARD_COLOURS }
 export const NOTICE_VERSION = 'founder-test-2027-04'
 /** How long a merge of two contacts can be undone. The database sets the same 30 days on each merge record. */
 export const UNDO_DAYS = 30
-const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", photos, card_colour as "cardColour", ${UNDO_DAYS} as "undoDays", ${CARDS_JSON} as cards, ${MAX_CARDS} as "maxCards", reminders, status, version::int as version`
+const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", photos, card_colour as "cardColour", ${UNDO_DAYS} as "undoDays", ${CARDS_JSON} as cards, ${MAX_CARDS} as "maxCards", 6 as "contactCards", reminders, status, version::int as version`
 
 export const accountRoutes: Route[] = [
   { method: 'GET', path: '/account', name: 'account.read', open: true, run: async ctx => {
