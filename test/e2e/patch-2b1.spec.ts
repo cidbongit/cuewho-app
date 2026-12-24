@@ -15,6 +15,8 @@ test.beforeEach(async ({ request, page }) => { await request.get('/__reset'); pa
 
 const one = (el: Element) => el.clientHeight < parseFloat(getComputedStyle(el).lineHeight) * 1.5
 const all = (el: Element) => el.scrollHeight <= el.clientHeight + 1
+// The mark that opens a long line is an arrow: it points down, and is turned up while the line is open.
+const turned = (el: Element) => { const m = getComputedStyle(el.querySelector('svg')!).transform; return m !== 'none' && m !== 'matrix(1, 0, 0, 1, 0, 0)' }
 
 test('a contact is shown as a card: name, role, organisation, and each detail as a live line, with the chips beneath', async ({ page, request }) => {
   await add(request, { displayName: 'Ngozi Adeyemi', roleTitle: 'Chairman & Chief Executive Officer', organisation: 'Harbour Lights Warehouse and Transfer Hub, Limited', phoneE164: '+2348030000142',
@@ -27,29 +29,29 @@ test('a contact is shown as a card: name, role, organisation, and each detail as
   const web = card.locator('a[href="https://www.harbourlights.example"]')
   await expect(web).toHaveAttribute('target', '_blank'); await expect(web).toHaveAttribute('rel', /noopener/)
   await expect(web.locator('svg')).toHaveCount(1) // the website has its own line and icon
-  // Anything longer than one line is cut to one line with a plus at its end, so the card stays small.
+  // Anything longer than one line is cut to one line with an arrow at its end, so the card stays small.
   // Here the role, the organisation and the address are long; the name, phone, email and website fit.
   for (const cls of ['cw-brole', 'cw-borg', 'cw-baddr']) {
-    await expect(row(cls)).toHaveClass(/long/); await expect(row(cls).locator('.cw-bmore')).toBeVisible(); await expect(row(cls).locator('.cw-bmore')).toHaveText('+')
+    await expect(row(cls)).toHaveClass(/long/); await expect(row(cls).locator('.cw-bmore')).toBeVisible(); await expect(row(cls).locator('.cw-bmore').locator('svg')).toHaveCount(1); await expect.poll(() => row(cls).locator('.cw-bmore').evaluate(turned)).toBe(false)
     await expect(row(cls).locator('.cw-bmore')).toHaveAttribute('aria-expanded', 'false'); expect(await row(cls).locator('.cw-bclamp').evaluate(one)).toBe(true)
   }
   for (const cls of ['cw-bname']) { await expect(row(cls)).not.toHaveClass(/long/); await expect(row(cls).locator('.cw-bmore')).toBeHidden() }
   for (const href of ['tel:', 'mailto:', 'https:']) await expect(card.locator(`.cw-brow:has(a[href^="${href}"]) .cw-bmore`)).toBeHidden()
   const small = await card.evaluate(el => el.getBoundingClientRect().height)
-  // the plus opens that one line and the minus closes it; the card goes back to its size
+  // the arrow opens that one line and closes it again; the card goes back to its size
   for (const cls of ['cw-brole', 'cw-borg']) {
     await row(cls).locator('.cw-bmore').click()
-    await expect(row(cls).locator('.cw-bmore')).toHaveAttribute('aria-expanded', 'true'); await expect(row(cls).locator('.cw-bmore')).toHaveText('–')
+    await expect(row(cls).locator('.cw-bmore')).toHaveAttribute('aria-expanded', 'true'); await expect.poll(() => row(cls).locator('.cw-bmore').evaluate(turned)).toBe(true)
     expect(await row(cls).locator('.cw-bclamp').evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.clientHeight > parseFloat(getComputedStyle(el).lineHeight) * 1.5)).toBe(true)
     await row(cls).locator('.cw-bmore').click(); await expect(row(cls).locator('.cw-bmore')).toHaveAttribute('aria-expanded', 'false'); expect(await row(cls).locator('.cw-bclamp').evaluate(one)).toBe(true)
   }
   expect(await card.evaluate(el => el.getBoundingClientRect().height)).toBe(small)
-  // the address: its own line and icon; a tap on it or on its plus opens the whole address, with a way to open it in maps
+  // the address: its own line and icon; a tap on it or on its arrow opens the whole address, with a way to open it in maps
   const addr = card.locator('.cw-baddr')
   await expect(addr.locator('svg')).toHaveCount(1); await expect(addr).toContainText('Mezzanine Floor 1, Marina Tower')
   await expect(addr).toHaveAttribute('aria-expanded', 'false'); await expect(card.locator('.cw-bmap')).toHaveCount(0)
   await addr.click()
-  await expect(addr).toHaveAttribute('aria-expanded', 'true'); await expect(row('cw-baddr').locator('.cw-bmore')).toHaveText('–')
+  await expect(addr).toHaveAttribute('aria-expanded', 'true'); await expect.poll(() => row('cw-baddr').locator('.cw-bmore').evaluate(turned)).toBe(true)
   expect(await addr.locator('.cw-bclamp').evaluate(all)).toBe(true); await expect(addr).toContainText(LONG)
   const map = card.locator('a.cw-bmap')
   await expect(map).toHaveText(/Open in maps/); await expect(map).toHaveAttribute('target', '_blank'); await expect(map).toHaveAttribute('rel', /noopener/)
@@ -69,7 +71,7 @@ test('a long name, email or website is cut to one line too, and stays a live lin
   for (const sel of ['.cw-bname', 'a[href^="mailto:"]', 'a[href^="https:"]']) {
     const r = card.locator(`.cw-brow:has(${sel})`)
     await expect(r).toHaveClass(/long/); expect(await r.locator('.cw-bclamp').evaluate(one)).toBe(true)
-    await r.locator('.cw-bmore').click(); expect(await r.locator('.cw-bclamp').evaluate(all)).toBe(true); await expect(r.locator('.cw-bmore')).toHaveText('–')
+    await r.locator('.cw-bmore').click(); expect(await r.locator('.cw-bclamp').evaluate(all)).toBe(true); await expect.poll(() => r.locator('.cw-bmore').evaluate(turned)).toBe(true)
   }
   await expect(card.locator('a[href="mailto:babatunde.adebayo-williams@northgate-holdings-international.example"]')).toHaveCount(1)
   expect(await card.locator('.cw-bin').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
@@ -85,7 +87,7 @@ test('a card with little on it shows no empty lines, and a website that is not a
   await expect(card.locator('.cw-bmore:visible')).toHaveCount(0)
   await page.keyboard.press('Escape'); await main(page).getByRole('button', { name: /Odd Website/ }).click()
   await expect(panel(page).locator('.cw-bcard')).toContainText('ftp://files.example/list'); await expect(panel(page).locator('.cw-bcard a')).toHaveCount(0)
-  // what fits on one line carries no plus; a tap on a short address still offers maps
+  // what fits on one line carries no arrow; a tap on a short address still offers maps
   await page.keyboard.press('Escape'); await main(page).getByRole('button', { name: /Short Address/ }).click()
   const short = panel(page).locator('.cw-baddr'); await expect(short).toContainText('12 Marina Road, Lagos')
   await expect(panel(page).locator('.cw-borg')).toHaveText('Bakare Stores'); await expect(panel(page).locator('.cw-bcard .cw-bmore:visible')).toHaveCount(0)

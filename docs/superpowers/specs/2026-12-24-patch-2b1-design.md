@@ -21,7 +21,8 @@ the patch as described; "option B" is taken as that go-ahead.
    shortened to two lines, and tapping it opens the whole address in place with "Open in maps".
    Added by Felix at 14:47, 14:57 and 14:58: the card should not look extended at first glance. Every line (name,
    role, organisation, phone, email, website, address) keeps to one line; one that is longer is cut to the line with
-   a plus at its end; the plus opens that line and a minus closes it. What fits carries no plus.
+   an arrow at its end (first built as a plus; Felix chose the arrow at 15:29); the arrow opens that line and,
+   turned up, closes it. What fits carries no arrow.
 2. **Live lines.** The phone opens the dialler, the email opens mail, the website opens in a new tab. A website is a
    link only when it is an ordinary web address; anything else is shown as text.
 3. **My network list.** Each person is a compact card: monogram, name, role and organisation, and small chips for
