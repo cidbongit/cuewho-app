@@ -93,11 +93,14 @@ test('My network points out likely duplicates, and the merge screen says what is
   await panel(page).getByRole('button', { name: 'Review' }).click()
   await expect(panel(page)).toContainText('Merge contacts')
   // both have a contact photo: the kept contact's stays, the other's is set aside; the card picture moves across
-  await expect(panel(page).locator('.cw-aside')).toContainText('photo'); await expect(panel(page).locator('.cw-aside')).toContainText('set aside')
+  // (the pair comes in no fixed order, so the one to keep is chosen here)
+  const keepBox = panel(page).locator('[name=keep]')
+  await keepBox.selectOption(a); await expect(keepBox).toHaveValue(a)
+  await expect(panel(page).locator('.cw-aside')).toContainText('H. Sani’s photo will be set aside, because Halima Sani already has one')
   await expect(panel(page).locator('.cw-moves')).toContainText('1 card picture')
   // keeping the other one instead swaps the two sides of the screen
-  const keepBox = panel(page).locator('[name=keep]'); const first = await keepBox.inputValue()
-  await keepBox.selectOption(first === a ? b : a); await expect(keepBox).toHaveValue(first === a ? b : a)
+  await keepBox.selectOption(b); await expect(keepBox).toHaveValue(b)
+  await expect(panel(page).locator('.cw-aside')).toContainText('Halima Sani’s photo will be set aside')
   await expect(panel(page).locator('.cw-moves')).not.toContainText('1 card picture')
   await panel(page).getByRole('button', { name: 'Merge contacts' }).click()
   await expect(panel(page)).toContainText(/Receipt/)

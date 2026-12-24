@@ -224,3 +224,20 @@ test('migration 8 leaves what was already saved as it was', async () => {
   expect((await pg.query(`select count(*)::int n from cue.merges`)).rows).toEqual([{ n: 0 }])
   await pg.close()
 })
+
+test('a message drafted to the contact that goes is not lost: its place on the out-of-date shortlist moves to the kept contact, and back on undo', async () => {
+  const keep = await person(A, 'Musa Bello'), gone = await person(A, 'Musa B'), rid = [uuid(), uuid()], rec = [uuid(), uuid(), uuid()], draft = [uuid(), uuid()]
+  for (const r of rid) await as(A, `insert into requests(id,owner_id,family_id,revision,brief,help_type,rule_version,status,evaluated_at) values($1,$2,$1,1,'Who can advise?','advice','Personal 1.1','ready',now())`, [r, A])
+  // On the first shortlist only the contact that goes; on the second, both.
+  await as(A, `insert into recommendations(id,owner_id,request_id,person_id,slot,quality) values($1,$2,$3,$4,1,2)`, [rec[0], A, rid[0], gone])
+  await as(A, `insert into recommendations(id,owner_id,request_id,person_id,slot,quality) values($1,$2,$3,$4,1,2)`, [rec[1], A, rid[1], gone])
+  await as(A, `insert into recommendations(id,owner_id,request_id,person_id,slot,quality) values($1,$2,$3,$4,2,2)`, [rec[2], A, rid[1], keep])
+  for (const [i, r] of [rec[0], rec[1]].entries()) await as(A, `insert into drafts(id,owner_id,recommendation_id,channel,body,template_version) values($1,$2,$3,'whatsapp','Hello Musa','t1')`, [draft[i], A, r])
+  const m = await merge(A, keep, gone)
+  expect(await owners('recommendations', [rec[0], rec[2]])).toEqual({ [rec[0]]: keep, [rec[2]]: keep })
+  expect((await own('select id from cue.drafts where id = any($1::uuid[])', [draft])).map((d: any) => d.id)).toEqual([draft[0]]) // where both were listed, the kept contact's place stands
+  expect((await own('select status from cue.requests where id = any($1::uuid[])', [rid])).map((r: any) => r.status)).toEqual(['stale', 'stale'])
+  await undo(A, m.merge)
+  expect(await owners('recommendations', [rec[0], rec[2]])).toEqual({ [rec[0]]: gone, [rec[2]]: keep })
+  expect((await own('select 1 from cue.drafts where id = $1', [draft[0]])).length).toBe(1)
+})

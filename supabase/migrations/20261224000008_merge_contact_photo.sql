@@ -71,7 +71,7 @@ DECLARE
     pts jsonb := COALESCE(p_points, '[]'::jsonb);
     k cue.people%ROWTYPE; g cue.people%ROWTYPE; a cue.people%ROWTYPE;
     k_points jsonb; g_points jsonb;
-    moved_facts jsonb; moved_tasks jsonb; moved_events jsonb; moved_links jsonb; removed_links jsonb; moved_photos jsonb;
+    moved_facts jsonb; moved_tasks jsonb; moved_events jsonb; moved_links jsonb; removed_links jsonb; moved_photos jsonb; moved_places jsonb;
 BEGIN
     IF acct IS NULL THEN RAISE EXCEPTION 'cue: no account'; END IF;
     IF p_keep IS NULL OR p_gone IS NULL OR p_keep = p_gone THEN RAISE EXCEPTION 'cue: two different people are needed'; END IF;
@@ -107,6 +107,15 @@ BEGIN
                '{omit}', COALESCE((SELECT pg_catalog.jsonb_agg(x) FROM pg_catalog.jsonb_array_elements(COALESCE(r.filters->'omit', '[]'::jsonb)) x WHERE x <> pg_catalog.to_jsonb(p_gone::text)), '[]'::jsonb)),
                '{unaided}', COALESCE((SELECT pg_catalog.jsonb_agg(x) FROM pg_catalog.jsonb_array_elements(COALESCE(r.filters->'unaided', '[]'::jsonb)) x WHERE x <> pg_catalog.to_jsonb(p_gone::text)), '[]'::jsonb))
      WHERE r.owner_id = acct AND pg_catalog.strpos(r.filters::text, p_gone::text) > 0;
+
+    -- A place on a shortlist carries any message the member drafted to that person. Those shortlists are out of
+    -- date now, but the drafts are the member's words: the place moves to the kept contact, unless the kept contact
+    -- is on the same shortlist already, in which case the kept contact's own place stands.
+    WITH m AS (UPDATE cue.recommendations c SET person_id = p_keep
+                WHERE c.owner_id = acct AND c.person_id = p_gone
+                  AND NOT EXISTS (SELECT 1 FROM cue.recommendations o WHERE o.owner_id = acct AND o.request_id = c.request_id AND o.person_id = p_keep)
+               RETURNING id)
+    SELECT COALESCE(jsonb_agg(id), '[]'::jsonb) INTO moved_places FROM m;
 
     -- Notes and details, follow-ups, and history (a meeting and its selfie follow their history line).
     WITH m AS (UPDATE cue.facts SET person_id = p_keep WHERE owner_id = acct AND person_id = p_gone RETURNING id)
@@ -160,7 +169,7 @@ BEGIN
     DELETE FROM cue.people WHERE owner_id = acct AND id = p_gone;
 
     UPDATE cue.merges SET record = jsonb_build_object('gone', to_jsonb(g), 'keep', to_jsonb(k), 'after', to_jsonb(a), 'keepPoints', k_points, 'gonePoints', g_points,
-        'facts', moved_facts, 'tasks', moved_tasks, 'events', moved_events, 'links', moved_links, 'removedLinks', removed_links, 'photos', moved_photos)
+        'facts', moved_facts, 'tasks', moved_tasks, 'events', moved_events, 'links', moved_links, 'removedLinks', removed_links, 'photos', moved_photos, 'places', moved_places)
      WHERE owner_id = acct AND id = mid;
     DELETE FROM cue.erasures WHERE expires_at < CURRENT_TIMESTAMP;
     INSERT INTO cue.erasures (id, kind, record_id, expires_at) VALUES (receipt, 'merge', p_gone, CURRENT_TIMESTAMP + interval '35 days');
@@ -195,6 +204,7 @@ BEGIN
     UPDATE cue.facts SET person_id = m.gone_id WHERE owner_id = acct AND person_id = m.keep_id AND id IN (SELECT x::uuid FROM pg_catalog.jsonb_array_elements_text(r->'facts') x);
     UPDATE cue.tasks SET person_id = m.gone_id WHERE owner_id = acct AND person_id = m.keep_id AND id IN (SELECT x::uuid FROM pg_catalog.jsonb_array_elements_text(r->'tasks') x);
     UPDATE cue.events SET person_id = m.gone_id WHERE owner_id = acct AND person_id = m.keep_id AND id IN (SELECT x::uuid FROM pg_catalog.jsonb_array_elements_text(r->'events') x);
+    UPDATE cue.recommendations SET person_id = m.gone_id WHERE owner_id = acct AND person_id = m.keep_id AND id IN (SELECT x::uuid FROM pg_catalog.jsonb_array_elements_text(COALESCE(r->'places', '[]'::jsonb)) x);
     UPDATE cue.links l SET via_id = (e->>'via')::uuid, target_id = (e->>'target')::uuid
       FROM pg_catalog.jsonb_array_elements(r->'links') e
      WHERE l.owner_id = acct AND l.id = (e->>'id')::uuid
