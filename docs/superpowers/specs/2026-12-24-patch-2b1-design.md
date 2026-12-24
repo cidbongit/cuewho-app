@@ -27,8 +27,9 @@ the patch as described; "option B" is taken as that go-ahead.
    link only when it is an ordinary web address; anything else is shown as text.
 3. **My network list.** Each person is a compact card: monogram, name, role and organisation, and small chips for
    status, how you know them and city. Search, filters and the matching-note line are unchanged.
-   Added by Felix at 14:36: the cards alternate down the list through the brand colours (violet, lavender, green,
-   coral, ink), so neighbours never look the same. The colour goes by position in the list, not by person.
+   Added by Felix at 14:36: the cards alternate down the list through the brand colours, so neighbours never look
+   the same; at 15:40 he asked for the pastel versions (violet, green, coral, indigo, ink, each with a strip of the
+   full colour down its edge). The colour goes by position in the list, not by person.
 4. **Possible duplicate.** Each match has a main button "Merge into <name>". "Keep both" stays, as the second choice.
 5. **Merge screen.** Details the saved person lacks are filled from the card (ticked, can be unticked). Where the saved
    value and the card differ, the member chooses "Keep saved" or "Use the card's" for each, the name included; saved
@@ -36,7 +37,8 @@ the patch as described; "option B" is taken as that go-ahead.
 
 ## Not in this patch
 
-- A member choosing the colour of a contact's card from the brand colours (asked by Felix at 14:36). The choice has
+- A member choosing the colour of their contact cards from the brand colours (asked by Felix at 14:36; decided at
+  15:40: one colour for all of a member's cards, and My network keeps alternating). The choice has
   to be kept somewhere, and CueWho keeps nothing in the browser, so it needs the database and the service. It goes
   with the next release.
 - Merging two people who are both already saved (needs the service).
