@@ -14,12 +14,52 @@ const NOTICE = `/*
 */
 `
 let worker = part('cwReader').trim()
-const was = /async function unpackCardModel\(b64\) \{[\s\S]*?\n\}/
-if (!was.test(worker)) throw new Error('the demo reader no longer has unpackCardModel')
-worker = worker.replace(was, `async function unpackCardModel(buf) {
+// The demo's worker read one picture and stopped. Since patch 2A.1 it keeps the engine and reads as many pictures as
+// it is sent (the screen tries a card at more than one rotation), so everything after the engine itself is replaced.
+const cut = worker.indexOf('async function unpackCardModel')
+if (cut < 0) throw new Error('the demo reader no longer has unpackCardModel')
+worker = worker.slice(0, cut) + `async function unpackCardModel(buf) {
  let data=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))
  return new Uint8Array(await new Response(data).arrayBuffer())
-}`)
+}
+let engine=null,report=null
+async function start({wasm,english}){
+ const [wasmBinary,model]=await Promise.all([unpackCardModel(wasm),unpackCardModel(english)])
+ const m=await TesseractCore({wasmBinary,print(){},printErr(){},TesseractProgress(p){if(p>0&&report)report(Math.round(p))}})
+ m.FS.writeFile('/eng.traineddata',model)
+ const api=new m.TessBaseAPI()
+ if(api.Init(null,'eng',1)!==0)throw Error('initialization')
+ api.SetVariable('user_defined_dpi','300')
+ return {m,api}
+}
+// quick: one pass in scattered-lines mode, used only to judge which way up a card is.
+function readPrint({m,api},{photo,sparse=false,quick=false}){
+ m.FS.writeFile('/input',new Uint8Array(photo))
+ try{
+  if(api.SetImageFile(1,0)===1)throw Error('image')
+  const run=mode=>{
+   api.SetVariable('tessedit_pageseg_mode',mode)
+   if(api.Recognize(null)!==0)throw Error('recognition')
+   return {text:api.GetUTF8Text().slice(0,3500),confidence:api.MeanTextConf()}
+  }
+  let result=run(sparse||quick?'11':'6')
+  if(!sparse&&!quick&&(result.confidence<62||result.text.trim().length<20)){
+   let alternative=run('11')
+   if(alternative.confidence>result.confidence||result.text.trim().length<10&&alternative.text.length>result.text.length)result=alternative
+  }
+  return result
+ }finally{try{m.FS.unlink('/input')}catch{}}
+}
+// The first message carries the engine and its English data; every message carries one picture and an id.
+self.onmessage=async e=>{
+ const d=e.data
+ try{
+  engine??=start(d)
+  const ready=await engine
+  report=p=>self.postMessage({progress:p,id:d.id})
+  self.postMessage({...readPrint(ready,d),id:d.id})
+ }catch(err){self.postMessage({failed:true,id:d.id})}
+}`
 mkdirSync('web/reader', { recursive: true })
 writeFileSync('web/reader/reader.js', NOTICE + worker + '\n')
 for (const [id, name] of [['cwWasm', 'reader-core.bin'], ['cwEng', 'reader-eng.bin']]) {

@@ -201,29 +201,41 @@ async function unpackCardModel(buf) {
  let data=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))
  return new Uint8Array(await new Response(data).arrayBuffer())
 }
-async function readPrint({wasm,english,photo,sparse=false},report){
+let engine=null,report=null
+async function start({wasm,english}){
  const [wasmBinary,model]=await Promise.all([unpackCardModel(wasm),unpackCardModel(english)])
- const m=await TesseractCore({wasmBinary,print(){},printErr(){},TesseractProgress(p){if(p>0)report(Math.round(p))}})
+ const m=await TesseractCore({wasmBinary,print(){},printErr(){},TesseractProgress(p){if(p>0&&report)report(Math.round(p))}})
  m.FS.writeFile('/eng.traineddata',model)
- let api=new m.TessBaseAPI()
+ const api=new m.TessBaseAPI()
  if(api.Init(null,'eng',1)!==0)throw Error('initialization')
- m.FS.writeFile('/input',new Uint8Array(photo))
  api.SetVariable('user_defined_dpi','300')
- if(api.SetImageFile(1,0)===1)throw Error('image')
- function run(mode){
-  api.SetVariable('tessedit_pageseg_mode',mode)
-  if(api.Recognize(null)!==0)throw Error('recognition')
-  return {text:api.GetUTF8Text().slice(0,3500),confidence:api.MeanTextConf()}
- }
- let result=run(sparse?'11':'6')
- if(!sparse&&(result.confidence<62||result.text.trim().length<20)){
-  let alternative=run('11')
-  if(alternative.confidence>result.confidence||result.text.trim().length<10&&alternative.text.length>result.text.length)result=alternative
- }
- m.FS.unlink('/input');api.End()
- return result
+ return {m,api}
 }
+// quick: one pass in scattered-lines mode, used only to judge which way up a card is.
+function readPrint({m,api},{photo,sparse=false,quick=false}){
+ m.FS.writeFile('/input',new Uint8Array(photo))
+ try{
+  if(api.SetImageFile(1,0)===1)throw Error('image')
+  const run=mode=>{
+   api.SetVariable('tessedit_pageseg_mode',mode)
+   if(api.Recognize(null)!==0)throw Error('recognition')
+   return {text:api.GetUTF8Text().slice(0,3500),confidence:api.MeanTextConf()}
+  }
+  let result=run(sparse||quick?'11':'6')
+  if(!sparse&&!quick&&(result.confidence<62||result.text.trim().length<20)){
+   let alternative=run('11')
+   if(alternative.confidence>result.confidence||result.text.trim().length<10&&alternative.text.length>result.text.length)result=alternative
+  }
+  return result
+ }finally{try{m.FS.unlink('/input')}catch{}}
+}
+// The first message carries the engine and its English data; every message carries one picture and an id.
 self.onmessage=async e=>{
- try{self.postMessage(await readPrint(e.data,p=>self.postMessage({progress:p})))}
- catch(err){self.postMessage({failed:true})}
+ const d=e.data
+ try{
+  engine??=start(d)
+  const ready=await engine
+  report=p=>self.postMessage({progress:p,id:d.id})
+  self.postMessage({...readPrint(ready,d),id:d.id})
+ }catch(err){self.postMessage({failed:true,id:d.id})}
 }

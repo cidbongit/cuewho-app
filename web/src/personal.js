@@ -1875,30 +1875,73 @@ function photoEditor(entry={}){
 // read and kept for the sitting. The card picture goes only to the worker on this device.
 let readerFiles=null
 function readerParts(){return readerFiles??=Promise.all([READER.core,READER.eng].map(async f=>{let r=await fetch('/'+f);if(!r.ok)throw Error('reader');return r.arrayBuffer()})).catch(e=>{readerFiles=null;throw e})}
+// A copy of the card for the reader: turned by quarter-turns, sized so its longer side is at most `longest` (and at
+// most twice the original), then reduced to the darkest of its three colour channels. Plain grey loses coloured
+// print: yellow on white almost vanishes, and white on green has little contrast. The darkest channel keeps both.
+// A card that is mostly dark is inverted so its print is dark on light.
+function turnedCopy(src,turns,longest,filter=''){
+ const w=src.width,h=src.height,f=Math.min(2,longest/Math.max(w,h)),a=Math.round(w*f),b=Math.round(h*f)
+ const c=turns%2?newSurface(b,a):newSurface(a,b),t=c.getContext('2d',{willReadFrequently:true})
+ t.fillStyle='#fff';t.fillRect(0,0,c.width,c.height)
+ if(filter)t.filter=filter
+ t.translate(c.width/2,c.height/2);t.rotate(turns*Math.PI/2);t.imageSmoothingQuality='high';t.drawImage(src,-a/2,-b/2,a,b)
+ t.setTransform(1,0,0,1,0,0);t.filter='none'
+ return c
+}
+function inkCopy(src,turns,longest){
+ const c=turnedCopy(src,turns,longest),t=c.getContext('2d'),im=t.getImageData(0,0,c.width,c.height),p=im.data
+ let sum=0
+ for(let i=0;i<p.length;i+=4){const v=Math.min(p[i],p[i+1],p[i+2]);p[i]=p[i+1]=p[i+2]=v;sum+=v}
+ if(sum/(p.length/4)<105)for(let i=0;i<p.length;i+=4)p[i]=p[i+1]=p[i+2]=255-p[i]
+ t.putImageData(im,0,0)
+ return c
+}
+// Reads a card. First it finds which way up the card is: a quick read as given and, unless that is plainly right,
+// at the three other quarter-turns, keeping the one the reader is most confident about. Then it reads the card
+// properly. The answer says how far it turned the card, so the screen can show it upright.
+// notify(text) is given a line to show while the member waits.
 function startCardReader(canvas,sparse,notify){
- let handle,worker,finish,settled=false
+ let handle,worker,finish,settled=false,seq=0,first=true,label=''
+ const waiters=new Map()
  let promise=new Promise(resolve=>finish=value=>{if(settled)return;settled=true;clearTimeout(handle);worker?.terminate();resolve(value)})
+ const png=c=>new Promise((res,rej)=>c.toBlob(b=>b?b.arrayBuffer().then(res,rej):rej(Error('picture')),'image/png'))
  ;(async()=>{
   try{
    // The first scan of a sitting fetches the reader. On a slow connection that can take a while, so it has its own,
-   // longer limit and its own message; the 35 seconds below are for reading the card itself.
-   notify(-1);handle=setTimeout(()=>finish({failed:true}),120000)
+   // longer limit and its own message; the 90 seconds below are for the reads themselves.
+   notify('Getting the card reader… (about 3 MB, the first time only)');handle=setTimeout(()=>finish({failed:true}),120000)
    let [wasm,english]=await readerParts()
    if(settled)return
-   clearTimeout(handle);handle=setTimeout(()=>finish({failed:true}),35000);notify(1)
+   clearTimeout(handle);handle=setTimeout(()=>finish({failed:true}),90000)
    worker=new Worker('/'+READER.worker)
    worker.onerror=e=>{e.preventDefault();finish({failed:true})}
-   worker.onmessage=e=>e.data.progress!==undefined?notify(e.data.progress):finish(e.data)
-   let w=canvas.width,h=canvas.height,ocr=newSurface(w,h),ctx=ocr.getContext('2d')
-   ctx.filter='grayscale(1) contrast(1.23)';ctx.drawImage(canvas,0,0)
-   suppressEdgeArt(ocr)
-   ocr.toBlob(async file=>{
+   worker.onmessage=e=>{const d=e.data;if(d.progress!==undefined){if(label)notify(label+' '+Math.min(99,d.progress)+'%');return}waiters.get(d.id)?.(d);waiters.delete(d.id)}
+   const ask=async(c,opts)=>{
+    const photo=await png(c),id=++seq
+    return new Promise(res=>{waiters.set(id,res);worker.postMessage({...(first?{wasm,english}:{}),...opts,photo,id},[photo]);first=false})
+   }
+   notify('Checking which way up the card is…')
+   let best={turns:0,confidence:-1}
+   for(const turns of [0,1,3,2]){
+    const r=await ask(inkCopy(canvas,turns,1000),{quick:true})
     if(settled)return
-    try{
-     let photo=await file.arrayBuffer()
-     if(!settled)worker.postMessage({wasm,english,photo,sparse},[photo])
-    }catch{finish({failed:true})}
-   },'image/png')
+    if(r.failed){if(!turns)throw Error('reader');continue}
+    const sure=(r.text.match(/\p{L}/gu)||[]).length<8?0:r.confidence
+    if(!turns){best={turns,confidence:sure};if(sure>=62)break}
+    else if(sure>best.confidence+8)best={turns,confidence:sure}
+   }
+   label='Reading the card…';notify(label)
+   const copy=inkCopy(canvas,best.turns,2000);suppressEdgeArt(copy)
+   let result=await ask(copy,{sparse})
+   if(settled)return
+   if(result.failed)throw Error('reader')
+   if(result.confidence<60){
+    // Hard to read: try the plain grey copy the reader was given before patch 2A.1, and keep the better of the two.
+    const other=await ask(turnedCopy(canvas,best.turns,2000,'grayscale(1) contrast(1.23)'),{sparse})
+    if(settled)return
+    if(!other.failed&&other.confidence>result.confidence)result=other
+   }
+   finish({text:result.text,confidence:result.confidence,turned:best.turns})
   }catch{finish({failed:true})}
  })()
  return {promise,cancel:()=>finish({cancelled:true})}
@@ -2084,7 +2127,7 @@ function suppressEdgeArt(canvas){
 
 function scanCard(action=''){
  let sharpness=0,layout=false,edited=new Set(),prior={},lastCount=null
- let source=null,angle=0,trim=0,lastText='',lastParsed={},reader=null,turn=0,busyPhoto=false,scanned=false,changed=false,preview=null,photo=photoEditor(),frame,initial,started=false
+ let source=null,angle=0,trim=0,lastText='',heldText='',sides=1,awaiting=false,lastParsed={},reader=null,turn=0,busyPhoto=false,scanned=false,changed=false,preview=null,photo=photoEditor(),frame,initial,started=false
  let root,msg,holder,buttons,raw,draft,choicesBox,subtitle,review=null
  function annotate(){
   if(busyPhoto)return
@@ -2115,7 +2158,7 @@ function scanCard(action=''){
  }
  function intro(){
   return `<section id="cwRead" class="cw-stack">${photoInputs('card')}<div id="cwSource"></div><div id="cwControls"></div><div id="cwMessage" role="status"></div><div id="cwRaw" hidden></div></section>`+
-   `<section class="cw-stack" id="cwDraft" hidden>${between('<h3>Contact details</h3>',tag('Draft','lav','Pencil'))}${input('name','Full name','','required maxlength="120" autocomplete="off" placeholder="Check the name on the card"')}${grid(input('role','Role','','maxlength="160" autocomplete="off"'),input('org','Organisation','','maxlength="160" autocomplete="off"'))}${input('phone','Phone with country code','','type="tel" maxlength="32" autocomplete="off" placeholder="+234 …"')}${input('email','Email','','type="email" maxlength="254" autocomplete="off"')}<div id="cwAlt" class="cw-stack" hidden></div>${grid(input('city','City','','maxlength="80" autocomplete="off"'),input('website','Website','','inputmode="url" maxlength="240" autocomplete="off"'))}${input('address','Business address','','maxlength="240" autocomplete="off"')}<section id="cwVoice" class="vPanel"></section>${meetingFields(photo,{},true)}
+   `<section class="cw-stack" id="cwDraft" hidden>${between('<h3>Contact details</h3>',tag('Draft','lav','Pencil'))}${input('name','Full name','','required maxlength="120" autocomplete="off" placeholder="Check the name on the card"')}<div id="cwNameHelp" class="cw-stack"></div>${grid(input('role','Role','','maxlength="160" autocomplete="off"'),input('org','Organisation','','maxlength="160" autocomplete="off"'))}${input('phone','Phone with country code','','type="tel" maxlength="32" autocomplete="off" placeholder="+234 …"')}${input('email','Email','','type="email" maxlength="254" autocomplete="off"')}<div id="cwAlt" class="cw-stack" hidden></div>${grid(input('city','City','','maxlength="80" autocomplete="off"'),input('website','Website','','inputmode="url" maxlength="240" autocomplete="off"'))}${input('address','Business address','','maxlength="240" autocomplete="off"')}<section id="cwVoice" class="vPanel"></section>${meetingFields(photo,{},true)}
    <section class="cw-follow">${check('follow','Set a follow-up',false)}<div hidden id="cwPromise" class="cw-stack">${select('promiseSide','Who follows up?',[['Mine','I owe them'],['Theirs','Waiting for them']],'Mine','disabled')}${input('promise','Commitment','','placeholder="Send the studio brief" maxlength="450" required disabled')}${grid(dateInput('dueOn','Due date',day(1),'disabled'),select('forProject','Project',projectOpts(),'','disabled'))}</div></section>
    ${basisSelect()}${localInfo()}${actionsRow(btn('Cancel',back),cta('Confirm & save',confirmDraft,'UserRoundCheck','id="cwSave"'))}</section>`
  }
@@ -2135,6 +2178,7 @@ function scanCard(action=''){
   val('met').onchange=()=>toggle('met','#cwContextInputs',false)
   val('follow').onchange=()=>toggle('follow','#cwPromise',false)
   for(let k of Object.keys(cardFields))val(k).addEventListener('input',e=>{e.target.removeAttribute('data-filled');e.target.removeAttribute('data-recheck');edited.add(k)})
+  val('name').addEventListener('input',()=>{$('#cwNameHelp').innerHTML=''})
   initial=JSON.stringify(vals())
   controls()
   if(action==='sample')sample()
@@ -2144,11 +2188,16 @@ function scanCard(action=''){
   else if(action==='manual')manual()
  }
  function controls(){
+  if(awaiting){
+   holder.innerHTML=`<div class="cw-start">${miniCard()}<h3>The other side</h3>${para('Photograph or choose the other side of the card. What you already have is kept; only empty fields are filled.')}</div>`
+   buttons.innerHTML=`<div class="cw-camera-actions">${cta('Open camera',camera,'Camera')}${btn('Choose photo',()=>pickPhoto('card','File'),'Image')}</div>`+row(linkBtn('Not now',()=>{awaiting=false;if(source)showPreview();controls()},'X'))
+   return
+  }
   if(!source){
    holder.innerHTML=`<div class="cw-start">${miniCard()}<h3>Scan a business card</h3>${para(live?'Hold the phone level and fill the frame. CueWho reads the card on this device and discards the picture when you leave this screen. Nothing is sent until you confirm the details.':'Hold the phone level and fill the frame. CueWho will read the card here on your device.')}</div>`
-   buttons.innerHTML=`<div class="cw-camera-actions">${cta('Open camera',camera,'Camera')}${btn('Choose photo',()=>pickPhoto('card','File'),'Image')}</div>`+row(live?'':linkBtn('Try sample card',sample,'FlaskConical'),live?'':linkBtn('Try blurred card',sampleBlur,'Contrast'),linkBtn('Paste text',()=>paste(),'Clipboard'),draft.hidden?linkBtn('Enter manually',manual,'Pencil'):'')+(live?'':para('Use a fictional card for this demo. CueWho discards the card image when you leave the draft.','meta'))
+   buttons.innerHTML=`<div class="cw-camera-actions">${cta('Open camera',camera,'Camera')}${btn('Choose photo',()=>pickPhoto('card','File'),'Image')}</div>`+row(live?'':linkBtn('Try sample card',sample,'FlaskConical'),live?'':linkBtn('Try blurred card',sampleBlur,'Contrast'),linkBtn('Paste text',()=>paste(),'Clipboard'),draft.hidden?linkBtn('Enter manually',manual,'Pencil'):'',scanned?linkBtn('Add the other side',otherSide,'Plus'):'')+(live?'':para('Use a fictional card for this demo. CueWho discards the card image when you leave the draft.','meta'))
   }else{
-   buttons.innerHTML=`<div class="cw-choices">${linkBtn('Retake',camera,'Camera')}${linkBtn('Choose photo',()=>pickPhoto('card','File'),'Image')}${linkBtn('Rotate',()=>{angle=(angle+1)%4;read(layout)},'RotateCw')}${linkBtn('Trim & sharpen',adjust,'Crop')}</div>${trim||sharpness?para('Trim '+Math.round(trim*100)+'% · Sharpen '+sharpness+'%','meta'):''}`
+   buttons.innerHTML=`<div class="cw-choices">${linkBtn('Retake',camera,'Camera')}${linkBtn('Choose photo',()=>pickPhoto('card','File'),'Image')}${linkBtn('Rotate',()=>{angle=(angle+1)%4;read(layout)},'RotateCw')}${linkBtn('Trim & sharpen',adjust,'Crop')}${scanned?linkBtn('Add the other side',otherSide,'Plus'):''}</div>${trim||sharpness?para('Trim '+Math.round(trim*100)+'% · Sharpen '+sharpness+'%','meta'):''}`
   }
  }
  function adjust(){
@@ -2192,7 +2241,19 @@ function scanCard(action=''){
  function camera(){openLens('card',false,use)}
  function sample(){use(cardSample())}
  function sampleBlur(){use(softExample(cardSample(),3))}
- function use(c){source=c;angle=trim=sharpness=0;layout=false;prior={};lastCount=null;changed=true;read()}
+ function use(c){source=c;awaiting=false;angle=trim=sharpness=0;layout=false;prior={};lastCount=null;changed=true;read()}
+ // A two-sided card. Everything the draft already holds is treated as checked, so the other side can only fill
+ // what is still empty. The text of the first side is kept and read together with the second, so a name on the
+ // front and an email address on the back still support each other.
+ function otherSide(){
+  if(busyPhoto)return
+  for(let k of Object.keys(cardFields)){let f=val(k,draft);if(f.value.trim()){edited.add(k);f.removeAttribute('data-filled');f.removeAttribute('data-recheck')}}
+  heldText=lastText;lastParsed={};prior={};lastCount=null;sides++;awaiting=true
+  msg.innerHTML='';controls()
+ }
+ function showPreview(){
+  holder.innerHTML=wrap(`<img src="${preview.toDataURL('image/jpeg',.88)}" alt="Card preview"><span>${ic('Maximize2',16)} Enlarge</span>`,()=>modal('S23','Card preview',()=>`<img src="${preview.toDataURL('image/jpeg',.93)}" alt="Business card" class="cw-large">`+btn('Back to draft',pop,'ChevronLeft'),{wide:true}),'cw-view cw-cardview')
+ }
  function waiting(value,s='Reading the card…'){
   busyPhoto=value
   $('#cwSave',draft).disabled=value
@@ -2205,17 +2266,19 @@ function scanCard(action=''){
   reader?.cancel()
   let n=++turn
   layout=sparse;preview=cardImage(source,angle,trim,sharpness)
-  holder.innerHTML=wrap(`<img src="${preview.toDataURL('image/jpeg',.88)}" alt="Card preview"><span>${ic('Maximize2',16)} Enlarge</span>`,()=>modal('S23','Card preview',()=>`<img src="${preview.toDataURL('image/jpeg',.93)}" alt="Business card" class="cw-large">`+btn('Back to draft',pop,'ChevronLeft'),{wide:true}),'cw-view cw-cardview')
+  showPreview()
   lastText='';raw.innerHTML='';choicesBox.innerHTML='';choicesBox.hidden=true
   controls();waiting(true)
   let loading=$('strong',msg)
-  reader=startCardReader(preview,sparse,p=>{if(n!==turn||!loading)return;if(p<0)loading.textContent='Getting the card reader… (about 3 MB, the first time only)';else if(p>0)loading.textContent='Reading the card… '+Math.min(99,p)+'%'})
+  reader=startCardReader(preview,sparse,text=>{if(n===turn&&loading)loading.textContent=text})
   const response=await reader.promise
   if(response.cancelled||!activeFrame()||n!==turn)return
   reader=null;waiting(false)
   if(response.failed){manual('The scanner could not run here. Try a recent browser, paste the card text or type the details.');return}
+  // The reader found the card sideways or upside down: show it the way it was read, so the draft can be checked against it.
+  if(response.turned){angle=(angle+response.turned)%4;preview=cardImage(source,angle,trim,sharpness);showPreview()}
   if(!response.text?.trim()){manual('No readable text. Try more light and fill the frame, or enter the details.');return}
-  populate(response.text,response.confidence)
+  populate(response.text,response.confidence,response.turned?'The card was turned the right way up. ':'')
  }
  function reveal(){
   draft.hidden=false;started=true
@@ -2229,11 +2292,13 @@ function scanCard(action=''){
   if(!message)val('name',draft).focus()
  }
  function paste(){
-  modal('S23','Paste card text',()=>para('Paste one detail per line. Your own edits in the draft take priority.')+textArea('printed','Text from the card',lastText,'required rows="9" maxlength="3500"')+actionsRow(btn('Cancel',pop),cta('Fill draft',()=>{let txt=val('printed').value.trim();if(!txt)return problem('Paste the text from the card first.');pop();populate(txt)},'Check')),baseActions())
+  modal('S23','Paste card text',()=>para('Paste one detail per line. Your own edits in the draft take priority.')+textArea('printed','Text from the card',lastText,'required rows="9" maxlength="3500"')+actionsRow(btn('Cancel',pop),cta('Fill draft',()=>{let txt=val('printed').value.trim();if(!txt)return problem('Paste the text from the card first.');pop();populate(txt,100,'',true)},'Check')),baseActions())
  }
- function populate(text,confidence=100){
-  let result=parseBusinessCard(text),data=result.values,count=0,kept=false
-  lastText=text;scanned=true;changed=true
+ // whole: the text is everything (pasted by the member), not one side to add to what is held.
+ function populate(text,confidence=100,note='',whole=false){
+  const full=whole?text:[heldText,text].filter(Boolean).join('\n')
+  let result=parseBusinessCard(full),data=result.values,count=0,kept=false
+  lastText=full;scanned=true;changed=true
   for(let k of Object.keys(cardFields)){
    let field=val(k,draft),v=(data[k]||'').slice(0,field.maxLength)
    if(!edited.has(k)&&(!field.value.trim()&&lastParsed[k]===undefined||field.value===lastParsed[k]||field.dataset.filled==='true')){
@@ -2244,7 +2309,7 @@ function scanCard(action=''){
     lastParsed[k]=v
    }else if(v&&field.value!==v)kept=true
   }
-  reveal()
+  reveal();controls() // the controls now offer "Add the other side"
   let lost=Object.keys(cardFields).some(k=>!edited.has(k)&&prior[k]&&!data[k]&&val(k,draft).value===prior[k]),diff=Object.keys(cardFields).filter(k=>!edited.has(k)&&val(k,draft).dataset.recheck==='yes')
   let oddSite=/^w{4,}[.]/i.test(data.website||'');if(oddSite&&!edited.has('website'))val('website',draft).dataset.recheck='yes';let uncertain=oddSite||confidence<81||!data.name||Object.keys(data).length<2||!!diff.length
   let line=count?count+' '+(count===1?'field':'fields')+' filled. '+(uncertain?'Some details were hard to read. ':'')+'Check each one against the card.':'Please check the details and fill any gaps.'
@@ -2254,8 +2319,15 @@ function scanCard(action=''){
    const n=Object.values(data).filter(Boolean).length
    line=(n===lastCount?'Found '+n+' fields again. ':'Found '+n+' fields this time, '+lastCount+' previously. ')+line.replace(/^[0-9]+ fields? filled[.] /,'')
   }
+  if(sides>1&&!whole)line='Other side read. '+(count?count+' more '+(count===1?'field':'fields')+' filled. ':'Nothing new was found on it. ')+'What you already had was kept.'
+  line=note+line
   if(oddSite&&!edited.has('website'))line+=' Check the first letters of the website.';prior={...prior,...Object.fromEntries(Object.entries(data).filter(([k,v])=>!!v))};lastCount=Object.values(data).filter(Boolean).length
-  msg.innerHTML=hint(line+(kept?' Your edits were kept.':''),uncertain?'warm':'',uncertain?'TriangleAlert':'ScanLine')
+  msg.innerHTML=hint(line+(kept&&sides<2?' Your edits were kept.':''),uncertain?'warm':'',uncertain?'TriangleAlert':'ScanLine')
+  // No person on the card, or no line with enough evidence to call it a name: say so and offer, never guess.
+  const nameField=val('name',draft),help=$('#cwNameHelp',draft)
+  const setName=s=>{nameField.value=s.slice(0,nameField.maxLength);nameField.removeAttribute('data-filled');edited.add('name');help.innerHTML='';nameField.focus()}
+  help.innerHTML=result.noName&&!nameField.value.trim()?hint('No person’s name was found on this card. Type who you met'+(result.nameChoices.length||data.org?', or choose:':'.'),'warm','TriangleAlert')+
+   row(...result.nameChoices.map(s=>btn(s,()=>setName(s),'Check','chip')),data.org?btn('Use the organisation’s name',()=>setName(val('org',draft).value||data.org),'Building2','chip'):''):''
   raw.hidden=false
   function jump(to){
    if(!val('met',draft).checked){val('met',draft).checked=true;val('met',draft).onchange()}
