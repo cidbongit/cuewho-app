@@ -85,3 +85,32 @@ test('deleting the account sends the confirmation word with a one-time key and r
   expect(await store.eraseAccount()).toBe('ABCD-1234')
   expect(calls.map(c => [c.path, c.body])).toEqual([['POST /account/erase', { confirm: 'DELETE' }]]); expect(calls[0].key).toMatch(/^[0-9a-f-]{36}$/)
 })
+
+// Release 2B
+test('a photo is fetched once from the service and shown as a picture address; signing out forgets it', async () => {
+  const calls: string[] = []
+  const api = { request: async (method: string, path: string) => { calls.push(method + ' ' + path); if (path === '/photos/f1') return { id: 'f1', kind: 'selfie', width: 320, height: 240, jpeg: '/9j/AAAA' }; throw Object.assign(new Error('Not found'), { code: 'E14' }) } }
+  const store = createServiceStore(api as any)
+  expect(await store.photo('f1')).toBe('data:image/jpeg;base64,/9j/AAAA')
+  expect(await store.photo('f1')).toBe('data:image/jpeg;base64,/9j/AAAA')
+  expect(calls).toEqual(['GET /photos/f1'])
+  await expect(store.photo('nope')).rejects.toThrow()
+  await expect(store.photo('nope')).rejects.toThrow() // a failure is not remembered
+  store.forgetPhotos(); await store.photo('f1')
+  expect(calls).toEqual(['GET /photos/f1', 'GET /photos/nope', 'GET /photos/nope', 'GET /photos/f1'])
+})
+test('the member’s settings say whether photos are on and whether the current notice is accepted; accepting it is one request', async () => {
+  const calls: any[] = []
+  let account: any = { id: 'a', displayName: 'Felix', timezone: 'Africa/Lagos', reminders: true, version: 1, photos: true, noticeCurrent: false, noticeVersion: 'founder-test-2026-12' }
+  const api = { request: async (method: string, path: string, o: any = {}) => {
+    calls.push([method, path, o.body ?? null, !!o.key])
+    if (path === '/account/notice') { account = { ...account, noticeCurrent: true, noticeVersion: o.body.noticeVersion }; return { noticeVersion: o.body.noticeVersion, noticeCurrent: true, version: 1 } }
+    if (path === '/account') return account
+    return { items: [], next: null }
+  } }
+  const store = createServiceStore(api as any), db: any = {}
+  await store.loadAll(db)
+  expect(db.user).toMatchObject({ photos: true, noticeCurrent: false })
+  await store.acceptNotice('founder-test-2027-01')
+  expect(calls.find(c => c[1] === '/account/notice')).toEqual(['POST', '/account/notice', { noticeVersion: 'founder-test-2027-01' }, true])
+})

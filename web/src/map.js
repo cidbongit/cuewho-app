@@ -8,7 +8,8 @@ export const SOURCE_LABEL = { card: 'Business card', phone: 'Phone contact', fil
 export function toMirror(kind, r) {
   if (kind === 'person') return { id: r.id, v: r.version, name: r.displayName, org: r.organisation, role: r.roleTitle, city: r.city, email: r.email, phone: r.phoneE164,
     tie: r.tie, place: r.metAt, basis: r.noticeRef, state: label('state', r.state), created: Date.parse(r.createdAt),
-    website: r.website ?? '', address: r.workAddress ?? '', entrySource: SOURCE_LABEL[r.source] ?? 'Manual' }
+    website: r.website ?? '', address: r.workAddress ?? '', entrySource: SOURCE_LABEL[r.source] ?? 'Manual',
+    cards: r.cards ?? [] } // kept card pictures, by id and side; a picture itself is fetched only when it is shown
   if (kind === 'fact') return { id: r.id, version: r.version, pid: r.personId, body: r.body, kind: label('fact', r.kind), source: r.sourceKind, ref: r.sourceRef,
     proof: label('proof', r.provenance), date: r.observedOn, tags: r.tags ?? [], match: r.searchable, disputed: r.disputed }
   if (kind === 'link') return { id: r.id, v: r.version, via: r.viaId, target: r.targetId, type: label('link', r.relation), source: r.sourceNote, date: r.observedOn }
@@ -20,7 +21,7 @@ export function toMirror(kind, r) {
     if (r.kind !== 'met') return e
     // How you met. A `met` line from before release 2A has no meeting: what was written then shows as the event.
     const m = r.meeting
-    return { ...e, memory: true, event: m ? m.event : e.summary === 'Met in person' ? '' : e.summary, venue: m?.venue ?? '', note: m?.note ?? '' }
+    return { ...e, memory: true, event: m ? m.event : e.summary === 'Met in person' ? '' : e.summary, venue: m?.venue ?? '', note: m?.note ?? '', photoId: r.photoId ?? '' }
   }
   if (kind === 'project') return { id: r.id, v: r.version, name: r.title, desc: r.purpose ?? '', archived: !!r.archived, date: lagos.format(new Date(r.createdAt)), icon: 'FolderClosed' }
   if (kind === 'run') {

@@ -20,7 +20,7 @@ const plainName = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[
 function strict(was, now, stored, bookkeeping = []) {
   for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (!stored.includes(k) && !bookkeeping.includes(k) && !same(was[k] ?? '', now[k] ?? '')) throw unsupported()
 }
-const PERSON = ['name', 'org', 'role', 'city', 'place', 'email', 'phone', 'tie', 'state', 'website', 'address'], PERSON_BOOK = ['v', 'created', 'basis', 'entrySource', 'id']
+const PERSON = ['name', 'org', 'role', 'city', 'place', 'email', 'phone', 'tie', 'state', 'website', 'address'], PERSON_BOOK = ['v', 'created', 'basis', 'entrySource', 'id', 'cards', 'cardShots', 'keepCard']
 function personBody(p, everyone = []) {
   const b = { displayName: p.name, noticeRef: NOTICE_REF }
   // The screen has already shown its "similar name" prompt and the member chose to keep both.
@@ -79,9 +79,24 @@ const noteBody = f => { const b = { body: f.body }; put(b, 'observedOn', f.date)
  */
 /** How you met: a `Met` history line the screens keep an event, a place and a private note on. */
 const isMeeting = e => !!e.memory && e.kind === 'Met'
-/** Photos arrive in release 2B. Until then a meeting carrying one is refused, so the screen never says a photo was saved. */
-const noPhoto = e => { if (e.photo || e.photoSample) throw unsupported() }
-function meetingBody(e) { const b = { personId: e.pid, metOn: e.date }; put(b, 'event', e.event); put(b, 'venue', e.venue); put(b, 'note', e.note); return b }
+// Photos (release 2B). The screen holds a new picture as a JPEG address it drew itself; the service is sent the
+// picture alone. A selfie goes only with the consent tick, a card picture only with the keep tick, and the
+// practice sample never goes at all. The service checks all of this again.
+const JPEG = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/
+function jpegOf(address) { const m = JPEG.exec(String(address ?? '')); if (!m) throw unsupported(); return m[1] }
+function selfieOf(e) {
+  if (!e.photo) return null
+  if (e.photoSample) throw unsupported()
+  if (e.photoConsent !== true) throw new StoreError('E00', 'Confirm that everyone in the photo is an adult and agreed to you keeping it.')
+  return { jpeg: jpegOf(e.photo), consent: true }
+}
+function cardSteps(p) {
+  const shots = p.cardShots ?? []
+  if (!shots.length) return []
+  if (p.keepCard !== true || shots.length > 2 || shots.some(s => s.side !== 1 && s.side !== 2) || new Set(shots.map(s => s.side)).size !== shots.length) throw unsupported()
+  return shots.map(s => ({ method: 'POST', path: ['/people/', p.id, '/cards'], body: { side: s.side, jpeg: jpegOf(s.jpeg), keep: true } }))
+}
+function meetingBody(e) { const b = { personId: e.pid, metOn: e.date }; put(b, 'event', e.event); put(b, 'venue', e.venue); put(b, 'note', e.note); const shot = selfieOf(e); if (shot) b.photo = shot; return b }
 function erasures(before, after) {
   const gone = k => (before[k] ?? []).filter(x => !(after[k] ?? []).some(y => y.id === x.id))
   const people = new Set(gone('people').map(p => p.id)), steps = []
@@ -94,6 +109,10 @@ function erasures(before, after) {
     if (!isMeeting(e)) throw unsupported() // only a meeting can be deleted on its own; any other history line cannot
     add('meeting', e.id)
   }
+  // A selfie or a kept card picture removed on its own. One that goes with its meeting or its person makes no request.
+  const was = { events: index(before.events), people: index(before.people) }
+  for (const e of after.events ?? []) { const o = was.events.get(e.id); if (o?.photoId && !e.photoId) add('photo', o.photoId) }
+  for (const p of after.people ?? []) for (const c of was.people.get(p.id)?.cards ?? []) if (!(p.cards ?? []).some(x => x.id === c.id)) add('photo', c.id)
   for (const p of gone('projects')) add('project', p.id)
   for (const r of gone('runs')) add('request', r.id)
   return steps
@@ -142,6 +161,7 @@ export function plan(before, after, opts = {}) {
   for (const p of fresh('people')) group(p.id).person = p
   for (const t of fresh('tasks')) group(t.pid).tasks.push(t)
   for (const f of fresh('facts')) (f.kind === 'Private note' && !f.match ? group(f.pid).notes : group(f.pid).facts).push(f)
+  const pictures = [] // sent last, so a picture the service refuses never holds back the words saved with it
   const explained = new Set() // history lines the service writes itself when a follow-up moves
   const moves = []
   for (const t of after.tasks ?? []) {
@@ -157,7 +177,7 @@ export function plan(before, after, opts = {}) {
   }
   const meetings = []
   for (const e of fresh('events')) {
-    if (isMeeting(e)) { noPhoto(e); meetings.push(e); touched.add(e.pid); continue } // saved on its own, so its note stays a meeting note
+    if (isMeeting(e)) { meetings.push(e); touched.add(e.pid); continue } // saved on its own, so its note stays a meeting note
     if (explained.has(e.id)) continue
     if (TRANSITIONS.has(e.kind)) throw unsupported()
     group(e.pid).events.push(e)
@@ -179,6 +199,7 @@ export function plan(before, after, opts = {}) {
       if (first.event) { body.event = { kind: toWire('event', first.event.kind), happenedAt: noon(first.event.date) }; put(body.event, 'summary', first.event.summary); put(body.event, 'requestId', first.event.rid); makes.event = first.event.id }
       steps.push({ method: 'POST', path: ['/capture'], body, makes })
     }
+    if (isNew) pictures.push(...cardSteps(g.person))
     for (const t of g.tasks) steps.push({ method: 'POST', path: ['/capture'], body: { sourceKind: source, personId: pid, task: taskBody(t) }, makes: { task: t.id } })
     for (const f of [...g.notes, ...g.facts]) {
       const body = { personId: pid, kind: toWire('fact', f.kind ?? 'Private note'), body: f.body, sourceKind: f.source || 'Conversation' }
@@ -207,6 +228,7 @@ export function plan(before, after, opts = {}) {
     for (const [k, w] of f) if ((p[k] ?? '') !== (o[k] ?? '')) body[w] = p[k] ?? ''
     if (p.state !== o.state) body.state = toWire('state', p.state)
     if (Object.keys(body).length) { steps.push({ method: 'PATCH', path: ['/people/', p.id], version: o.v, body }); touched.add(p.id) }
+    const kept = cardSteps(p); if (kept.length) { pictures.push(...kept); touched.add(p.id) }
   }
   for (const f of after.facts ?? []) {
     const o = B.facts.get(f.id); if (!o) continue
@@ -236,7 +258,11 @@ export function plan(before, after, opts = {}) {
   for (const e of after.events ?? []) {
     const o = B.events.get(e.id); if (!o) continue
     if (!isMeeting(o)) { strict(o, e, [], ['id', 'v']); continue }
-    noPhoto(e); strict(o, e, ['date', 'event', 'venue', 'note'], ['id', 'v', 'summary']) // the service writes the summary from the event and the place
+    strict(o, e, ['date', 'event', 'venue', 'note'], ['id', 'v', 'summary', 'photo', 'photoConsent', 'photoSample']) // the service writes the summary from the event and the place
+    if (e.photo && e.photo !== o.photo) {
+      if (o.photoId) throw unsupported() // one selfie a meeting: the first is removed before another is added
+      pictures.push({ method: 'POST', path: ['/meetings/', e.id, '/photo'], body: selfieOf(e) }); touched.add(e.pid)
+    } else if ((e.photoSample ?? false) !== (o.photoSample ?? false)) throw unsupported()
     const body = {}
     if (e.date !== o.date) body.metOn = e.date
     for (const k of ['event', 'venue', 'note']) if ((e[k] ?? '') !== (o[k] ?? '')) body[k] = e[k] ?? ''
@@ -249,6 +275,6 @@ export function plan(before, after, opts = {}) {
   if ((ua.name ?? '') !== (ub.name ?? '')) u.displayName = ua.name
   if (!!ua.remind !== !!ub.remind) u.reminders = !!ua.remind
   if (Object.keys(u).length) steps.push({ method: 'PATCH', path: ['/account'], version: ub.v, body: u })
-  steps.push(...created)
+  steps.push(...created, ...pictures)
   return { steps, touched: [...touched], account: Object.keys(u).length > 0, runs: [...runs], projects }
 }
