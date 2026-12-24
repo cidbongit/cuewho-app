@@ -80,7 +80,7 @@ export async function handle(req: Request, deps: Deps, routes: Route[]): Promise
         version = Number(m[1])
       }
       const raw = await req.text()
-      if (new TextEncoder().encode(raw).length > MAX_BODY) return fail(new ApiError(413, 'E00', 'That is too much text for one save.'))
+      if (new TextEncoder().encode(raw).length > (route.maxBody ?? MAX_BODY)) return fail(new ApiError(413, 'E00', 'That is too much text for one save.'))
       try { body = JSON.parse(raw || '{}') } catch { return fail(new ApiError(400, 'E00', 'The request could not be read.')) }
       if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(new ApiError(400, 'E00', 'The request could not be read.'))
     }

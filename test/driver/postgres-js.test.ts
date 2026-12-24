@@ -32,7 +32,7 @@ beforeAll(async () => {
   for (let i = 0; ; i++) { try { await owner`select 1`; break } catch (e) { if (i > 50) throw e; await new Promise(r => setTimeout(r, 200)) } }
   for (const f of readdirSync('supabase/migrations').sort()) await owner.file(join('supabase/migrations', f))
   await owner.unsafe(`alter role cue_service password 'local-test-only'`)
-  await owner.unsafe(`insert into cue.accounts(id,subject_key,display_name,notice_version,accepted_at,status) values('${A}','${A}','Founder A','founder-test-2026-12',now(),'active')`)
+  await owner.unsafe(`insert into cue.accounts(id,subject_key,display_name,notice_version,accepted_at,status) values('${A}','${A}','Founder A','founder-test-2027-01',now(),'active')`)
   seed = await seedPractice({ query: (text, params) => owner.unsafe(text, params as never[]) as never }, A)
   await owner.end()
   pg = postgres({ host: '127.0.0.1', port: PORT, user: 'cue_service', password: 'local-test-only', database: 'postgres', prepare: false, max: 2, onnotice: () => {} })

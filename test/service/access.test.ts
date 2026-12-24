@@ -4,23 +4,25 @@
 //   2. where it takes an id (in the path or the body), member B using member A's id gets exactly the answer B gets
 //      for an id that does not exist;
 //   3. nothing of A's changes, and B's lists hold none of A's rows.
+import { baseline } from '../fixtures/pictures.ts'
 import { test, expect, beforeAll, afterAll } from 'vitest'
 import { kit, A, B } from './kit.ts'
 import { seedPractice, bodyFor } from './seed.ts'
 import { routes } from '../../supabase/functions/_shared/routes/index.ts'
 
-type Ids = { person: string; fact: string; link: string; task: string; event: string; project: string; request: string; ticket: string }
+type Ids = { person: string; fact: string; link: string; task: string; event: string; project: string; request: string; ticket: string; photo: string }
 type Probe = { path?: string; body?: unknown; version?: number }
 let k: any, a: any, b: any, mine: Ids, own: Ids
-const RANDOM: Ids = { person: '0', fact: '1', link: '2', task: '3', event: '4', project: '5', request: '6', ticket: '7' } as any
+const RANDOM: Ids = { person: '0', fact: '1', link: '2', task: '3', event: '4', project: '5', request: '6', ticket: '7', photo: '8' } as any
 for (const key of Object.keys(RANDOM) as (keyof Ids)[]) RANDOM[key] = `00000000-0000-4000-8000-0000dead000${RANDOM[key]}`
 const TODAY = '2026-12-23'
+const PICTURE = Buffer.from(baseline).toString('base64')
 
 // What B sends. `ids` is either A's real ids or ids that do not exist; `own` is always B's own rows, so everything
 // else about the request is valid and only the borrowed id can be the reason for a refusal.
 const CASES: Record<string, { plain?: () => Probe; probes?: (ids: Ids) => Probe[] }> = {
   'account.read': { plain: () => ({}) },
-  'account.create': { plain: () => ({ body: { displayName: 'B', adult: true, noticeVersion: 'founder-test-2026-12' } }) },
+  'account.create': { plain: () => ({ body: { displayName: 'B', adult: true, noticeVersion: 'founder-test-2027-01' } }) },
   'account.edit': { plain: () => ({ version: 1, body: { reminders: false } }) },
   'people.list': { plain: () => ({}) }, 'facts.list': { plain: () => ({}) }, 'links.list': { plain: () => ({}) }, 'tasks.list': { plain: () => ({}) },
   'events.list': { plain: () => ({}) }, 'projects.list': { plain: () => ({}) }, 'requests.list': { plain: () => ({}) },
@@ -57,19 +59,25 @@ const CASES: Record<string, { plain?: () => Probe; probes?: (ids: Ids) => Probe[
     .concat(['order', 'omit'].map(key => ({ path: '/requests/' + own.request, version: -1, body: { [key]: [i.person] } })))
     .concat(['saved', 'prepared', 'ratings', 'drafts'].map(key => ({ path: '/requests/' + own.request, version: -1, body: { [key]: { [i.person]: key === 'drafts' ? { whatsapp: { body: 'hi' } } : key === 'ratings' ? 'relevant' : true } } }))) },
   'export.read': { probes: i => [{ path: '/export/' + i.ticket }] },
-  'erase.record': { probes: i => [...(['person', 'fact', 'link', 'task', 'project', 'request'] as const).map(kind => ({ body: { kind, id: i[kind] } })), { body: { kind: 'meeting', id: i.event } }] },
+  'erase.record': { probes: i => [...(['person', 'fact', 'link', 'task', 'project', 'request'] as const).map(kind => ({ body: { kind, id: i[kind] } })), { body: { kind: 'meeting', id: i.event } }, { body: { kind: 'photo', id: i.photo } }] },
   'meetings.create': { probes: i => [{ body: { personId: i.person, metOn: TODAY, note: 'planted' } }] },
+  'account.notice': { plain: () => ({ body: { noticeVersion: 'founder-test-2027-01' } }) },
+  'photos.selfie': { probes: i => [{ path: `/meetings/${i.event}/photo`, body: { jpeg: PICTURE, consent: true } }] },
+  'photos.card': { probes: i => [{ path: `/people/${i.person}/cards`, body: { side: 2, jpeg: PICTURE, keep: true } }] },
+  'photos.read': { probes: i => [{ path: '/photos/' + i.photo }] },
   'meetings.edit': { probes: i => [1, 2].map(version => ({ path: '/meetings/' + i.event, version, body: { note: 'planted' } })) },
 }
 
-const TABLES = ['accounts', 'people', 'facts', 'links', 'tasks', 'events', 'projects', 'requests', 'needs', 'recommendations', 'citations', 'drafts', 'feedback', 'meetings']
+const TABLES = ['accounts', 'people', 'facts', 'links', 'tasks', 'events', 'projects', 'requests', 'needs', 'recommendations', 'citations', 'drafts', 'feedback', 'meetings', 'photos']
 const digest = async (acc: string) => Object.fromEntries(await Promise.all(TABLES.map(async t =>
   [t, (await k.owner.query(`select count(*)::int n, coalesce(md5(string_agg(md5(r::text), '' order by r.id)), '') h from cue.${t} r where ${t === 'accounts' ? 'id' : 'owner_id'} = $1`, [acc]))[0]])))
 const first = async (acc: string, table: string) => (await k.owner.query(`select id from cue.${table} where owner_id = $1 order by created_at, id limit 1`, [acc]))[0].id as string
 const idsOf = async (acc: string, who: 'A' | 'B', seed: any): Promise<Ids> => {
   const request = (await k.call(who, 'POST', '/requests', { body: bodyFor(seed.core, 'Who can advise on mentoring, EV charging and safeguarding?') })).json.data.id
   const ticket = (await k.call(who, 'POST', '/export')).json.data.ticket
-  return { person: await first(acc, 'people'), fact: await first(acc, 'facts'), link: await first(acc, 'links'), task: await first(acc, 'tasks'), event: (await k.owner.query(`select id from cue.events where owner_id = $1 order by (kind = 'met') desc, created_at, id limit 1`, [acc]))[0].id as string, project: await first(acc, 'projects'), request, ticket }
+  // a card picture on this member's first person, side 1 (the probes use the selfie and side 2, so they stay valid)
+  const photo = (await k.call(who, 'POST', `/people/${await first(acc, 'people')}/cards`, { body: { side: 1, jpeg: PICTURE, keep: true } })).json.data.id as string
+  return { photo, person: await first(acc, 'people'), fact: await first(acc, 'facts'), link: await first(acc, 'links'), task: await first(acc, 'tasks'), event: (await k.owner.query(`select id from cue.events where owner_id = $1 order by (kind = 'met') desc, created_at, id limit 1`, [acc]))[0].id as string, project: await first(acc, 'projects'), request, ticket }
 }
 const send = async (as: string | null, r: (typeof routes)[number], p: Probe) => {
   let version = p.version

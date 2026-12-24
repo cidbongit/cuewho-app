@@ -8,6 +8,7 @@ import { isoDate, text } from '../rules/fields.ts'
 import { insertEvent } from './events.ts'
 import { activePerson } from './people.ts'
 import { id, sent } from './util.ts'
+import { SELFIE_BODY, storePhoto } from './photos.ts'
 
 export const MEETING_LIMITS = { event: 160, venue: 140, note: 800 }
 /** Noon in Lagos keeps a recorded day on that day wherever it is read. */
@@ -19,14 +20,19 @@ const words = (b: Record<string, unknown>) => ({
   note: text(b.note, 'Your meeting note', MEETING_LIMITS.note) })
 
 export const meetingRoutes: Route[] = [
-  { method: 'POST', path: '/meetings', name: 'meetings.create', run: async (ctx, _p, raw) => {
+  { method: 'POST', path: '/meetings', name: 'meetings.create', maxBody: SELFIE_BODY, run: async (ctx, _p, raw) => {
     const b = raw as Record<string, unknown>
     const day = metOn(ctx, b.metOn), w = words(b)
     const personId = await activePerson(ctx, b.personId)
     const line = await insertEvent(ctx, { personId, kind: 'met', happenedAt: noon(day), summary: summaryOf(w.event, w.venue) })
     await ctx.sql.query(`insert into meetings(id, owner_id, event, venue, note, created_at, updated_at) values($1::uuid, $2::uuid, $3, $4, $5, $6::timestamptz, $6::timestamptz)`,
       [line.id, ctx.accountId, w.event || null, w.venue || null, w.note || null, ctx.now.toISOString()])
-    return { status: 201, data: { id: line.id, version: line.version } }
+    if (!sent(b, 'photo')) return { status: 201, data: { id: line.id, version: line.version } }
+    // The meeting and its selfie are one save: if the photo is refused, the error undoes the meeting too.
+    const photo = b.photo as Record<string, unknown>
+    if (!photo || typeof photo !== 'object' || Array.isArray(photo)) throw field('Check the photo.')
+    const photoId = await storePhoto(ctx, { kind: 'selfie', meetingId: line.id, jpeg: photo.jpeg, agreed: photo.consent })
+    return { status: 201, data: { id: line.id, version: line.version, photoId } }
   } },
   { method: 'PATCH', path: '/meetings/:id', name: 'meetings.edit', edit: true, run: async (ctx, params, raw, version) => {
     const b = raw as Record<string, unknown>, mid = id(params.id)
@@ -55,3 +61,13 @@ export const meetingRoutes: Route[] = [
     return { status: 200, data: line[0] }
   } },
 ]
+
+/** A `met` line of the member's, with its meeting row. A line from before release 2A gets one holding what was written. */
+export async function ensureMeeting(ctx: Ctx, mid: string): Promise<void> {
+  const rows = await ctx.sql.query<{ summary: string; has: boolean }>(
+    `select coalesce(e.summary,'') as summary, m.id is not null as has from events e left join meetings m on m.id = e.id where e.id = $1::uuid and e.kind = 'met'`, [mid])
+  if (!rows.length) throw notFound()
+  if (rows[0].has) return
+  const event = rows[0].summary === 'Met in person' ? null : rows[0].summary.slice(0, MEETING_LIMITS.event) || null
+  await ctx.sql.query(`insert into meetings(id, owner_id, event, created_at, updated_at) values($1::uuid, $2::uuid, $3, $4::timestamptz, $4::timestamptz)`, [mid, ctx.accountId, event, ctx.now.toISOString()])
+}
