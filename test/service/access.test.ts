@@ -68,7 +68,7 @@ const CASES: Record<string, { plain?: () => Probe; probes?: (ids: Ids) => Probe[
   'meetings.edit': { probes: i => [1, 2].map(version => ({ path: '/meetings/' + i.event, version, body: { note: 'planted' } })) },
 }
 
-const TABLES = ['accounts', 'people', 'facts', 'links', 'tasks', 'events', 'projects', 'requests', 'needs', 'recommendations', 'citations', 'drafts', 'feedback', 'meetings', 'photos', 'contact_points']
+const TABLES = ['accounts', 'people', 'facts', 'links', 'tasks', 'events', 'projects', 'requests', 'needs', 'recommendations', 'citations', 'drafts', 'feedback', 'meetings', 'photos', 'contact_points', 'merges']
 const digest = async (acc: string) => Object.fromEntries(await Promise.all(TABLES.map(async t =>
   [t, (await k.owner.query(`select count(*)::int n, coalesce(md5(string_agg(md5(r::text), '' order by r.id)), '') h from cue.${t} r where ${t === 'accounts' ? 'id' : 'owner_id'} = $1`, [acc]))[0]])))
 const first = async (acc: string, table: string) => (await k.owner.query(`select id from cue.${table} where owner_id = $1 order by created_at, id limit 1`, [acc]))[0].id as string
