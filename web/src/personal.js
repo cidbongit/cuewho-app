@@ -1214,20 +1214,21 @@ function personEdit(id='',next,prefill={}){
 }
 // The contact as a business card in CueWho's colours. Each detail has its own line and icon and is live: the phone
 // opens the dialler, the email opens mail, the website opens in a new tab. A website is a link only when it is an
-// ordinary web address. An address longer than one line is shortened to one, with a plus at its end; tapping it
-// opens all of it, with a link to maps. The card stays compact until the member asks for more.
+// ordinary web address. The card stays compact: every line keeps to one line until the member opens it.
 function webAddress(s){
  let v=String(s||'').trim()
  if(/^https?:\/\/[^\s"'<>]+$/i.test(v))return v
  return /^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)+([/?#][^\s"'<>]*)?$/i.test(v)?'https://'+v:''
 }
 function contactCard(p,edit){
- const out=' target="_blank" rel="noopener noreferrer"'
- const line=(icon,text,href,label)=>!text?'':href?`<a class="cw-bline" href="${esc(href)}"${/^https:|^http:/.test(href)?out:''} aria-label="${esc(label+' '+text)}">${ic(icon,15)}<span>${esc(text)}</span></a>`:`<span class="cw-bline">${ic(icon,15)}<span>${esc(text)}</span></span>`
+ const out=' target="_blank" rel="noopener noreferrer"',cut=text=>`<span class="cw-bclamp">${esc(text)}</span>`
+ // One line of the card. Anything longer than the line is cut to it, and a plus at the end opens it.
+ const fold=(el,cls,inner,attrs='')=>`<div class="cw-brow"><${el} class="${cls}"${attrs}>${inner}</${el}><button type="button" class="cw-bmore" aria-expanded="false" aria-label="Show all of it" hidden>+</button></div>`
+ const line=(icon,text,href,label)=>!text?'':href?fold('a','cw-bline',ic(icon,15)+cut(text),` href="${esc(href)}"${/^https:|^http:/.test(href)?out:''} aria-label="${esc(label+' '+text)}"`):fold('span','cw-bline',ic(icon,15)+cut(text))
  let where=p.address||p.city||'',web=webAddress(p.website)
  let lines=line('Phone',p.phone,/^\+?\d{6,15}$/.test(p.phone||'')?'tel:'+p.phone:'','Call')+line('Mail',p.email,/^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(p.email||'')?'mailto:'+p.email:'','Email')+line('Link2',p.website,web,'Open website')+
-  (where?`<div class="cw-bwhere"><button type="button" class="cw-bline cw-baddr" aria-expanded="false" title="Show the whole address" data-map="${esc('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(where))}">${ic('MapPin',15)}<span class="cw-bclamp">${esc(where)}</span><span class="cw-bmore" aria-hidden="true">+</span></button></div>`:'')
- return `<section class="cw-bcard" aria-label="${esc(p.name)}">${edit?iconBtn('Edit person',edit,'Pencil','icon cw-bedit'):''}<div class="cw-bin"><div class="cw-btop">${avatar(p)}<div><p class="cw-bname">${esc(p.name)}</p>${p.role?`<p class="cw-brole">${esc(p.role)}</p>`:''}</div></div><div>${p.org?`<p class="cw-borg">${esc(p.org)}</p>`:''}${lines?`<div class="cw-blines">${lines}</div>`:''}</div></div></section>`
+  (where?`<div class="cw-bwhere">${fold('button','cw-bline cw-baddr',ic('MapPin',15)+cut(where),` type="button" aria-expanded="false" title="Show the whole address" data-map="${esc('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(where))}"`)}</div>`:'')
+ return `<section class="cw-bcard" aria-label="${esc(p.name)}">${edit?iconBtn('Edit person',edit,'Pencil','icon cw-bedit'):''}<div class="cw-bin"><div class="cw-btop">${avatar(p)}<div>${fold('p','cw-bname',cut(p.name))}${p.role?fold('p','cw-brole',cut(p.role)):''}</div></div><div>${p.org?fold('p','cw-borg',cut(p.org)):''}${lines?`<div class="cw-blines">${lines}</div>`:''}</div></div></section>`
 }
 function profile(id){
  let p=person(id);if(!p)return toast('Contact unavailable.')
@@ -2528,22 +2529,25 @@ async function enterLive(){
  liveId=db.user.id||'';lastActivity=Date.now();expiryWarning=false
  ;[area,current]=reload?recall():['discover',''];remember();paint();window.scrollTo(0,0)
 }
-// An address that does not fit on its one line is marked, so the plus shows only where there is more to see.
-function sizeAddresses(){
- for(let b of $$('.cw-baddr:not([data-sized])')){
-  let c=$('.cw-bclamp',b);if(!c||!c.clientHeight)continue
-  b.dataset.sized='1';b.classList.toggle('long',c.scrollHeight>c.clientHeight+1)
+// On a contact card every line keeps to one line. One that does not fit is marked, so the plus shows only where
+// there is more to see; the plus opens that line and the minus closes it. The address also opens on a tap of the
+// address itself, and an opened address offers maps.
+function sizeFolds(){
+ for(let r of $$('.cw-brow:not([data-sized])')){
+  let c=$('.cw-bclamp',r);if(!c||!c.clientHeight)continue
+  let long=c.scrollHeight>c.clientHeight+1
+  r.dataset.sized='1';r.classList.toggle('long',long);$('.cw-bmore',r).hidden=!long
  }
 }
-new MutationObserver(()=>{fillShots();sizeAddresses();requestAnimationFrame(sizeAddresses)}).observe(document.body,{childList:true,subtree:true})
-// The address on a contact card: a tap opens all of it and offers maps; another tap shortens it again.
+new MutationObserver(()=>{fillShots();sizeFolds();requestAnimationFrame(sizeFolds)}).observe(document.body,{childList:true,subtree:true})
 document.addEventListener('click',e=>{
- let b=e.target instanceof Element?e.target.closest('.cw-baddr'):null;if(!b)return
- let open=b.getAttribute('aria-expanded')!=='true',box=b.parentElement
- b.setAttribute('aria-expanded',String(open));b.title=open?'Shorten the address':'Show the whole address'
- let more=$('.cw-bmore',b);if(more)more.textContent=open?'–':'+'
- $('.cw-bmap',box)?.remove()
- if(open)box.insertAdjacentHTML('beforeend',`<a class="cw-bmap" href="${esc(b.dataset.map)}" target="_blank" rel="noopener noreferrer">${ic('ExternalLink',14)}<span>Open in maps</span></a>`)
+ let hit=e.target instanceof Element?e.target.closest('.cw-bmore,.cw-baddr'):null,r=hit?.closest('.cw-brow');if(!r)return
+ let open=!r.classList.contains('open'),more=$('.cw-bmore',r),addr=$('.cw-baddr',r)
+ r.classList.toggle('open',open);more.textContent=open?'–':'+';more.setAttribute('aria-expanded',String(open));more.setAttribute('aria-label',open?'Show less':'Show all of it')
+ if(!addr)return
+ addr.setAttribute('aria-expanded',String(open));addr.title=open?'Shorten the address':'Show the whole address'
+ $('.cw-bmap',r.parentElement)?.remove()
+ if(open)r.parentElement.insertAdjacentHTML('beforeend',`<a class="cw-bmap" href="${esc(addr.dataset.map)}" target="_blank" rel="noopener noreferrer">${ic('ExternalLink',14)}<span>Open in maps</span></a>`)
 })
 document.addEventListener('click',e=>{let b=e.target.closest('[data-go]');if(b&&!b.disabled){e.preventDefault();dispatch(b.dataset.go,b)}})
 document.addEventListener('change',e=>{if(e.target.dataset.change)dispatch(e.target.dataset.change,e.target)})

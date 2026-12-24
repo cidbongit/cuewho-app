@@ -13,53 +13,82 @@ const network = async (page: Page) => page.locator('#app nav').getByRole('button
 test.use({ viewport: { width: 390, height: 844 } }) // a phone, where these screens are used
 test.beforeEach(async ({ request, page }) => { await request.get('/__reset'); page.on('filechooser', () => {}) })
 
+const one = (el: Element) => el.clientHeight < parseFloat(getComputedStyle(el).lineHeight) * 1.5
+const all = (el: Element) => el.scrollHeight <= el.clientHeight + 1
+
 test('a contact is shown as a card: name, role, organisation, and each detail as a live line, with the chips beneath', async ({ page, request }) => {
   await add(request, { displayName: 'Ngozi Adeyemi', roleTitle: 'Chairman & Chief Executive Officer', organisation: 'Harbour Lights Warehouse and Transfer Hub, Limited', phoneE164: '+2348030000142',
     email: 'ngozi@harbourlights.example', website: 'www.harbourlights.example', workAddress: LONG, city: 'Lagos', tie: 1 })
   await open(page); await network(page); await main(page).getByRole('button', { name: /Ngozi Adeyemi/ }).click()
-  const card = panel(page).locator('.cw-bcard')
+  const card = panel(page).locator('.cw-bcard'), row = (cls: string) => card.locator(`.cw-brow:has(.${cls})`)
   await expect(card).toContainText('Ngozi Adeyemi'); await expect(card).toContainText('Chairman & Chief Executive Officer'); await expect(card).toContainText('Harbour Lights Warehouse and Transfer Hub, Limited')
   await expect(card.locator('a[href="tel:+2348030000142"]')).toContainText('+2348030000142')
   await expect(card.locator('a[href="mailto:ngozi@harbourlights.example"]')).toContainText('ngozi@harbourlights.example')
   const web = card.locator('a[href="https://www.harbourlights.example"]')
   await expect(web).toHaveAttribute('target', '_blank'); await expect(web).toHaveAttribute('rel', /noopener/)
-  // the website and the address each have their own line with an icon
-  await expect(web.locator('svg')).toHaveCount(1)
+  await expect(web.locator('svg')).toHaveCount(1) // the website has its own line and icon
+  // Anything longer than one line is cut to one line with a plus at its end, so the card stays small.
+  // Here the role, the organisation and the address are long; the name, phone, email and website fit.
+  for (const cls of ['cw-brole', 'cw-borg', 'cw-baddr']) {
+    await expect(row(cls)).toHaveClass(/long/); await expect(row(cls).locator('.cw-bmore')).toBeVisible(); await expect(row(cls).locator('.cw-bmore')).toHaveText('+')
+    await expect(row(cls).locator('.cw-bmore')).toHaveAttribute('aria-expanded', 'false'); expect(await row(cls).locator('.cw-bclamp').evaluate(one)).toBe(true)
+  }
+  for (const cls of ['cw-bname']) { await expect(row(cls)).not.toHaveClass(/long/); await expect(row(cls).locator('.cw-bmore')).toBeHidden() }
+  for (const href of ['tel:', 'mailto:', 'https:']) await expect(card.locator(`.cw-brow:has(a[href^="${href}"]) .cw-bmore`)).toBeHidden()
+  const small = await card.evaluate(el => el.getBoundingClientRect().height)
+  // the plus opens that one line and the minus closes it; the card goes back to its size
+  for (const cls of ['cw-brole', 'cw-borg']) {
+    await row(cls).locator('.cw-bmore').click()
+    await expect(row(cls).locator('.cw-bmore')).toHaveAttribute('aria-expanded', 'true'); await expect(row(cls).locator('.cw-bmore')).toHaveText('–')
+    expect(await row(cls).locator('.cw-bclamp').evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.clientHeight > parseFloat(getComputedStyle(el).lineHeight) * 1.5)).toBe(true)
+    await row(cls).locator('.cw-bmore').click(); await expect(row(cls).locator('.cw-bmore')).toHaveAttribute('aria-expanded', 'false'); expect(await row(cls).locator('.cw-bclamp').evaluate(one)).toBe(true)
+  }
+  expect(await card.evaluate(el => el.getBoundingClientRect().height)).toBe(small)
+  // the address: its own line and icon; a tap on it or on its plus opens the whole address, with a way to open it in maps
   const addr = card.locator('.cw-baddr')
   await expect(addr.locator('svg')).toHaveCount(1); await expect(addr).toContainText('Mezzanine Floor 1, Marina Tower')
-  // a long address is shortened to one line with a plus at its end; tapping it opens the whole address, with a way to open it in maps
-  await expect(addr).toHaveAttribute('aria-expanded', 'false'); await expect(addr).toHaveClass(/long/)
-  await expect(addr.locator('.cw-bmore')).toBeVisible(); await expect(addr.locator('.cw-bmore')).toHaveText('+')
-  expect(await addr.locator('.cw-bclamp').evaluate(el => el.clientHeight < parseFloat(getComputedStyle(el).lineHeight) * 1.5)).toBe(true) // one line
-  expect(await addr.locator('.cw-bclamp').evaluate(el => el.scrollHeight > el.clientHeight + 1)).toBe(true)
-  await expect(card.locator('.cw-bmap')).toHaveCount(0)
+  await expect(addr).toHaveAttribute('aria-expanded', 'false'); await expect(card.locator('.cw-bmap')).toHaveCount(0)
   await addr.click()
-  await expect(addr).toHaveAttribute('aria-expanded', 'true'); await expect(addr.locator('.cw-bmore')).toHaveText('–')
-  expect(await addr.locator('.cw-bclamp').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
-  await expect(addr).toContainText(LONG)
+  await expect(addr).toHaveAttribute('aria-expanded', 'true'); await expect(row('cw-baddr').locator('.cw-bmore')).toHaveText('–')
+  expect(await addr.locator('.cw-bclamp').evaluate(all)).toBe(true); await expect(addr).toContainText(LONG)
   const map = card.locator('a.cw-bmap')
   await expect(map).toHaveText(/Open in maps/); await expect(map).toHaveAttribute('target', '_blank'); await expect(map).toHaveAttribute('rel', /noopener/)
   expect(decodeURIComponent((await map.getAttribute('href'))!)).toBe('https://www.google.com/maps/search/?api=1&query=' + LONG)
-  await addr.click(); await expect(addr).toHaveAttribute('aria-expanded', 'false'); await expect(addr.locator('.cw-bmore')).toHaveText('+')
-  // nothing else is cut off: the card grows with its content
+  await row('cw-baddr').locator('.cw-bmore').click(); await expect(addr).toHaveAttribute('aria-expanded', 'false'); await expect(card.locator('.cw-bmap')).toHaveCount(0)
+  // nothing spills out of the card
   expect(await card.locator('.cw-bin').evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true)
   const chips = panel(page).locator('.cw-bchips')
   await expect(chips).toContainText('Active'); await expect(chips).toContainText('Met directly'); await expect(chips).toContainText('last exchange')
   await card.getByRole('button', { name: 'Edit person' }).click(); await expect(panel(page).locator('input[name=name]')).toHaveValue('Ngozi Adeyemi')
 })
 
+test('a long name, email or website is cut to one line too, and stays a live link', async ({ page, request }) => {
+  await add(request, { displayName: 'Major General Babatunde Oluwaseun Adebayo-Williams (Rtd)', email: 'babatunde.adebayo-williams@northgate-holdings-international.example', website: 'www.northgate-holdings-international.example/people/babatunde-adebayo-williams' })
+  await open(page); await network(page); await main(page).getByRole('button', { name: /Babatunde/ }).click()
+  const card = panel(page).locator('.cw-bcard')
+  for (const sel of ['.cw-bname', 'a[href^="mailto:"]', 'a[href^="https:"]']) {
+    const r = card.locator(`.cw-brow:has(${sel})`)
+    await expect(r).toHaveClass(/long/); expect(await r.locator('.cw-bclamp').evaluate(one)).toBe(true)
+    await r.locator('.cw-bmore').click(); expect(await r.locator('.cw-bclamp').evaluate(all)).toBe(true); await expect(r.locator('.cw-bmore')).toHaveText('–')
+  }
+  await expect(card.locator('a[href="mailto:babatunde.adebayo-williams@northgate-holdings-international.example"]')).toHaveCount(1)
+  expect(await card.locator('.cw-bin').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+})
+
 test('a card with little on it shows no empty lines, and a website that is not a web address is never a link', async ({ page, request }) => {
   await add(request, { displayName: 'Tunde Bakare' })
-  await add(request, { displayName: 'Short Address', workAddress: '12 Marina Road, Lagos' })
+  await add(request, { displayName: 'Short Address', organisation: 'Bakare Stores', workAddress: '12 Marina Road, Lagos' })
   expect((await add(request, { displayName: 'Odd Website', website: 'ftp://files.example/list' })).id).toBeTruthy() // the service already refuses javascript: and the like
   await open(page); await network(page); await main(page).getByRole('button', { name: /Tunde Bakare/ }).click()
   const card = panel(page).locator('.cw-bcard')
   await expect(card).toContainText('Tunde Bakare'); await expect(card.locator('a')).toHaveCount(0); await expect(card.locator('.cw-bline')).toHaveCount(0)
+  await expect(card.locator('.cw-bmore:visible')).toHaveCount(0)
   await page.keyboard.press('Escape'); await main(page).getByRole('button', { name: /Odd Website/ }).click()
   await expect(panel(page).locator('.cw-bcard')).toContainText('ftp://files.example/list'); await expect(panel(page).locator('.cw-bcard a')).toHaveCount(0)
-  // an address that fits on one line carries no plus; a tap still offers maps
+  // what fits on one line carries no plus; a tap on a short address still offers maps
   await page.keyboard.press('Escape'); await main(page).getByRole('button', { name: /Short Address/ }).click()
-  const short = panel(page).locator('.cw-baddr'); await expect(short).toContainText('12 Marina Road, Lagos'); await expect(short).not.toHaveClass(/long/); await expect(short.locator('.cw-bmore')).toBeHidden()
+  const short = panel(page).locator('.cw-baddr'); await expect(short).toContainText('12 Marina Road, Lagos')
+  await expect(panel(page).locator('.cw-borg')).toHaveText('Bakare Stores'); await expect(panel(page).locator('.cw-bcard .cw-bmore:visible')).toHaveCount(0)
   await short.click(); await expect(panel(page).locator('a.cw-bmap')).toHaveText(/Open in maps/)
 })
 
