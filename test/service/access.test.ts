@@ -4,25 +4,25 @@
 //   2. where it takes an id (in the path or the body), member B using member A's id gets exactly the answer B gets
 //      for an id that does not exist;
 //   3. nothing of A's changes, and B's lists hold none of A's rows.
-import { baseline } from '../fixtures/pictures.ts'
+import { baseline, face } from '../fixtures/pictures.ts'
 import { test, expect, beforeAll, afterAll } from 'vitest'
 import { kit, A, B } from './kit.ts'
 import { seedPractice, bodyFor } from './seed.ts'
 import { routes } from '../../supabase/functions/_shared/routes/index.ts'
 
-type Ids = { person: string; fact: string; link: string; task: string; event: string; project: string; request: string; ticket: string; photo: string }
+type Ids = { person: string; fact: string; link: string; task: string; event: string; project: string; request: string; ticket: string; photo: string; merge: string }
 type Probe = { path?: string; body?: unknown; version?: number }
 let k: any, a: any, b: any, mine: Ids, own: Ids
-const RANDOM: Ids = { person: '0', fact: '1', link: '2', task: '3', event: '4', project: '5', request: '6', ticket: '7', photo: '8' } as any
+const RANDOM: Ids = { person: '0', fact: '1', link: '2', task: '3', event: '4', project: '5', request: '6', ticket: '7', photo: '8', merge: '9' } as any
 for (const key of Object.keys(RANDOM) as (keyof Ids)[]) RANDOM[key] = `00000000-0000-4000-8000-0000dead000${RANDOM[key]}`
 const TODAY = '2026-12-23'
-const PICTURE = Buffer.from(baseline).toString('base64')
+const PICTURE = Buffer.from(baseline).toString('base64'), FACE = Buffer.from(face).toString('base64')
 
 // What B sends. `ids` is either A's real ids or ids that do not exist; `own` is always B's own rows, so everything
 // else about the request is valid and only the borrowed id can be the reason for a refusal.
 const CASES: Record<string, { plain?: () => Probe; probes?: (ids: Ids) => Probe[] }> = {
   'account.read': { plain: () => ({}) },
-  'account.create': { plain: () => ({ body: { displayName: 'B', adult: true, noticeVersion: 'founder-test-2027-01' } }) },
+  'account.create': { plain: () => ({ body: { displayName: 'B', adult: true, noticeVersion: 'founder-test-2027-02' } }) },
   'account.edit': { plain: () => ({ version: 1, body: { reminders: false } }) },
   'people.list': { plain: () => ({}) }, 'facts.list': { plain: () => ({}) }, 'links.list': { plain: () => ({}) }, 'tasks.list': { plain: () => ({}) },
   'events.list': { plain: () => ({}) }, 'projects.list': { plain: () => ({}) }, 'requests.list': { plain: () => ({}) },
@@ -61,10 +61,15 @@ const CASES: Record<string, { plain?: () => Probe; probes?: (ids: Ids) => Probe[
   'export.read': { probes: i => [{ path: '/export/' + i.ticket }] },
   'erase.record': { probes: i => [...(['person', 'fact', 'link', 'task', 'project', 'request'] as const).map(kind => ({ body: { kind, id: i[kind] } })), { body: { kind: 'meeting', id: i.event } }, { body: { kind: 'photo', id: i.photo } }] },
   'meetings.create': { probes: i => [{ body: { personId: i.person, metOn: TODAY, note: 'planted' } }] },
-  'account.notice': { plain: () => ({ body: { noticeVersion: 'founder-test-2027-01' } }) },
+  'account.notice': { plain: () => ({ body: { noticeVersion: 'founder-test-2027-02' } }) },
   'photos.selfie': { probes: i => [{ path: `/meetings/${i.event}/photo`, body: { jpeg: PICTURE, consent: true } }] },
   'photos.card': { probes: i => [{ path: `/people/${i.person}/cards`, body: { side: 2, jpeg: PICTURE, keep: true } }] },
   'photos.read': { probes: i => [{ path: '/photos/' + i.photo }] },
+  'photos.contact': { probes: i => [{ path: `/people/${i.person}/photo`, body: { jpeg: FACE, consent: true } }] },
+  // A's person as the one to keep, and A's person as the one to merge into B's own (version -2: B's own person, as it stands).
+  'people.merge': { probes: i => ([1, 2, 7].map(version => ({ path: `/people/${i.person}/merge`, version, body: { otherId: own.person, otherVersion: 1, phones: [], emails: [] } })) as Probe[])
+    .concat([{ path: `/people/${own.person}/merge`, version: -2, body: { otherId: i.person, otherVersion: 1, phones: [], emails: [] } }]) },
+  'merges.undo': { probes: i => [{ path: `/merges/${i.merge}/undo` }] },
   'meetings.edit': { probes: i => [1, 2].map(version => ({ path: '/meetings/' + i.event, version, body: { note: 'planted' } })) },
 }
 
@@ -77,11 +82,15 @@ const idsOf = async (acc: string, who: 'A' | 'B', seed: any): Promise<Ids> => {
   const ticket = (await k.call(who, 'POST', '/export')).json.data.ticket
   // a card picture on this member's first person, side 1 (the probes use the selfie and side 2, so they stay valid)
   const photo = (await k.call(who, 'POST', `/people/${await first(acc, 'people')}/cards`, { body: { side: 1, jpeg: PICTURE, keep: true } })).json.data.id as string
-  return { photo, person: await first(acc, 'people'), fact: await first(acc, 'facts'), link: await first(acc, 'links'), task: await first(acc, 'tasks'), event: (await k.owner.query(`select id from cue.events where owner_id = $1 order by (kind = 'met') desc, created_at, id limit 1`, [acc]))[0].id as string, project: await first(acc, 'projects'), request, ticket }
+  // two people of this member's put together, so there is a merge to try to undo
+  const pair = await Promise.all(['Merge Kept', 'Merge Other'].map(async displayName => (await k.call(who, 'POST', '/people', { body: { displayName, noticeRef: 'n' } })).json.data.id as string))
+  const merge = (await k.call(who, 'POST', `/people/${pair[0]}/merge`, { version: 1, body: { otherId: pair[1], otherVersion: 1, phones: [], emails: [] } })).json.data.mergeId as string
+  return { merge, photo, person: await first(acc, 'people'), fact: await first(acc, 'facts'), link: await first(acc, 'links'), task: await first(acc, 'tasks'), event: (await k.owner.query(`select id from cue.events where owner_id = $1 order by (kind = 'met') desc, created_at, id limit 1`, [acc]))[0].id as string, project: await first(acc, 'projects'), request, ticket }
 }
 const send = async (as: string | null, r: (typeof routes)[number], p: Probe) => {
   let version = p.version
   if (version === -1) version = (await k.call('B', 'GET', '/requests/' + own.request)).json.data.version // B's own shortlist, at its current version
+  if (version === -2) version = (await k.call('B', 'GET', '/people/' + own.person)).json.data.person.version // B's own person, as it stands
   return k.call(as, r.method, p.path ?? r.path, { body: p.body, version })
 }
 

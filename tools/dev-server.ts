@@ -26,7 +26,7 @@ async function reset() {
   t = await freshDb(); revoked.clear(); stale.clear(); failNext = false
   for (const [id, name] of [[A, 'Felix'], [B, 'Christiana']])
     await t.owner.query(`insert into cue.accounts(id,subject_key,display_name,notice_version,accepted_at,status,photos)
-      values($1::uuid,$1::text,$2,'founder-test-2027-01',now(),'active',true)`, [id, name])
+      values($1::uuid,$1::text,$2,'founder-test-2027-02',now(),'active',true)`, [id, name])
   deps = { db: t.db, now: () => new Date(), uuid: () => crypto.randomUUID(), log: () => {}, origins: [ORIGIN],
     // Test tokens look like "test:<uuid>:<session>". Only this server accepts them.
     verify: async bearer => { const [tag, id, session] = bearer.split(':'); return tag === 'test' && UUID.test(id) && !revoked.has(id + ':' + (session ?? '')) && !revoked.has(id + ':*') ? { subject: id, signedInAt: stale.has(id) ? new Date(Date.now() - 3_600_000).toISOString() : new Date().toISOString() } : null } }

@@ -48,8 +48,8 @@ let r=await call(8791,'GET','/health'); check('health is 200',r.status===200&&r.
 r=await call(8791,'GET','/account',{tok:'nope'}); check('a bad token is 401 E13',r.status===401&&r.json?.error?.code==='E13',`${r.status} ${r.json?.error?.code}`)
 check('the sign-in check sent the publishable key',seenKey==='sb_publishable_test',seenKey)
 r=await call(8791,'GET','/account',{tok:TOK_A}); check('a signed-in member with no account is 404 E01',r.status===404&&r.json?.error?.code==='E01',`${r.status} ${r.json?.error?.code}`)
-r=await call(8791,'POST','/account',{tok:TOK_A,body:{displayName:'Founder A',adult:true,noticeVersion:'founder-test-2027-01'}}); check('account A is created',r.status===201,String(r.status)+' '+JSON.stringify(r.json?.error??''))
-r=await call(8791,'POST','/account',{tok:TOK_B,body:{displayName:'Founder B',adult:true,noticeVersion:'founder-test-2027-01'}}); check('account B is created',r.status===201,String(r.status))
+r=await call(8791,'POST','/account',{tok:TOK_A,body:{displayName:'Founder A',adult:true,noticeVersion:'founder-test-2027-02'}}); check('account A is created',r.status===201,String(r.status)+' '+JSON.stringify(r.json?.error??''))
+r=await call(8791,'POST','/account',{tok:TOK_B,body:{displayName:'Founder B',adult:true,noticeVersion:'founder-test-2027-02'}}); check('account B is created',r.status===201,String(r.status))
 const key=randomUUID(), cap={sourceKind:'typed',person:{displayName:'Kemi Ade',noticeRef:'Met in person',tie:2},task:{direction:'mine',action:'promise',summary:'Send samples',tags:['zobo'],dueOn:'2026-12-28'},fact:{body:'Buys for two supermarkets',tags:['retail']},event:{kind:'met',happenedAt:new Date(Date.now()-3600e3).toISOString(),summary:'Tasting'}}
 const made=await call(8791,'POST','/capture',{tok:TOK_A,body:cap,key}); check('a capture saves (jsonb through the production driver under Deno)',made.status===201,String(made.status)+' '+JSON.stringify(made.json?.error??''))
 const again=await call(8791,'POST','/capture',{tok:TOK_A,body:cap,key}); check('the same capture sent twice returns the stored receipt',again.status===201&&canon(again.json?.data)===canon(made.json?.data),String(again.status))
@@ -87,6 +87,26 @@ r=await call(8791,'GET','/people/'+cardPid,{tok:TOK_A}); check('a person from a 
   r=await call(8791,'GET','/photos/'+photoId,{tok:TOK_B}); check("B asking for A's photo gets 404 E14",r.status===404&&r.json?.error?.code==='E14',`${r.status} ${r.json?.error?.code}`)
   r=await call(8791,'POST','/meetings/'+mt.json?.data?.id+'/photo',{tok:TOK_A,body:{jpeg:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64'),consent:true}}); check('an SVG is refused',r.status===422,String(r.status))
   r=await call(8791,'POST','/erase',{tok:TOK_A,body:{kind:'photo',id:photoId}}); check('A deletes the photo and gets a receipt',r.status===200&&/^[0-9A-F]{4}-[0-9A-F]{4}$/.test(r.json?.data?.code??''),String(r.status)) }
+// Release 2D.2: a contact photo, a merge and its undo, through the production driver under Deno (two lists and an object sent to a database function, and a record read back)
+{ const face=readFileSync(new URL('../fixtures/pictures.ts',import.meta.url),'utf8').match(/export const face = b\("([^"]+)"\)/)[1]
+  const mk=async body=>(await call(8791,'POST','/people',{tok:TOK_A,body:{noticeRef:'n',keepSeparate:true,...body}})).json?.data?.id
+  const keep=await mk({displayName:'Merge Kept',organisation:'Old Co',phoneE164:'+2348030000081'}), other=await mk({displayName:'Merge Other',organisation:'New Co',phones:[{value:'+2348030000082',main:true,whatsapp:true}],emails:[{value:'other@example.test'}]})
+  r=await call(8791,'POST','/people/'+keep+'/photo',{tok:TOK_A,body:{jpeg:face,consent:true}}); const kFace=r.json?.data?.id; check('a contact photo saves',r.status===201&&!!kFace,String(r.status)+' '+JSON.stringify(r.json?.error??''))
+  r=await call(8791,'POST','/people/'+other+'/photo',{tok:TOK_A,body:{jpeg:face,consent:true}}); const oFace=r.json?.data?.id
+  await call(8791,'POST','/facts',{tok:TOK_A,body:{personId:other,kind:'note',body:'came across',sourceKind:'Conversation'}})
+  const kv=(await call(8791,'GET','/people/'+keep,{tok:TOK_A})).json?.data?.person?.version, ov=(await call(8791,'GET','/people/'+other,{tok:TOK_A})).json?.data?.person?.version
+  const mKey=randomUUID(), mBody={otherId:other,otherVersion:ov,organisation:'New Co',phones:[{value:'+2348030000081',main:true},{value:'+2348030000082',whatsapp:true,label:'office'}],emails:[{value:'other@example.test',main:true}]}
+  const m=await call(8791,'POST','/people/'+keep+'/merge',{tok:TOK_A,version:kv,key:mKey,body:mBody}); check('two contacts merge',m.status===200&&!!m.json?.data?.mergeId&&/^[0-9A-F]{4}-[0-9A-F]{4}$/.test(m.json?.data?.code??''),String(m.status)+' '+JSON.stringify(m.json?.error??''))
+  const m2=await call(8791,'POST','/people/'+keep+'/merge',{tok:TOK_A,version:kv,key:mKey,body:mBody}); check('the same merge sent twice returns the stored answer',canon(m2.json?.data)===canon(m.json?.data),String(m2.status))
+  let got=(await call(8791,'GET','/people/'+keep,{tok:TOK_A})).json?.data
+  check('the kept contact has the chosen details, both numbers, the note, its photo, and says it can be undone',got?.person?.organisation==='New Co'&&got.person.phones?.length===2&&got.person.email==='other@example.test'&&got.facts?.length===1&&got.person.photoId===kFace&&got.person.merges?.length===1&&got.person.merges[0].name==='Merge Other',JSON.stringify(got?.person?.merges))
+  r=await call(8791,'GET','/people/'+other,{tok:TOK_A}); check('the other contact is gone',r.status===404,String(r.status))
+  r=await call(8791,'GET','/photos/'+oFace,{tok:TOK_A}); check('its photo, set aside, is not served',r.status===404,String(r.status))
+  r=await call(8791,'POST','/merges/'+m.json?.data?.mergeId+'/undo',{tok:TOK_B}); check("B cannot undo A's merge (404 E14)",r.status===404&&r.json?.error?.code==='E14',`${r.status} ${r.json?.error?.code}`)
+  r=await call(8791,'POST','/merges/'+m.json?.data?.mergeId+'/undo',{tok:TOK_A}); check('A undoes the merge',r.status===200&&r.json?.data?.restoredId===other,String(r.status)+' '+JSON.stringify(r.json?.error??''))
+  got=(await call(8791,'GET','/people/'+other,{tok:TOK_A})).json?.data; const k2=(await call(8791,'GET','/people/'+keep,{tok:TOK_A})).json?.data
+  check('the other contact is back with its note, number, mark and photo; the kept contact is as it was',got?.person?.displayName==='Merge Other'&&got.facts?.length===1&&got.person.phones?.[0]?.whatsapp===true&&got.person.photoId===oFace&&k2?.person?.organisation==='Old Co'&&k2.person.phones?.length===1&&k2.person.email===''&&k2.person.merges?.length===0&&k2.facts?.length===0,JSON.stringify([got?.person?.phones,k2?.person?.phones,k2?.person?.organisation]))
+  const acct=(await call(8791,'GET','/account',{tok:TOK_A})).json?.data; check('the account says how long a merge can be undone, and is on the current notice',acct?.undoDays===30&&acct?.noticeCurrent===true,JSON.stringify(acct)) }
 r=await call(8791,'OPTIONS','/people',{origin:'https://test.cuewho.com'}); check('the test site origin is allowed',r.headers.get('access-control-allow-origin')==='https://test.cuewho.com',String(r.headers.get('access-control-allow-origin')))
 r=await call(8791,'OPTIONS','/people',{origin:'https://evil.example'}); check('another origin is not',r.headers.get('access-control-allow-origin')===null)
 // Release 1B: one question and one shortlist change, through the real entry under Deno.

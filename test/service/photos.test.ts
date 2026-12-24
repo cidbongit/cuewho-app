@@ -19,8 +19,8 @@ const stored = async (id: string) => Buffer.from((await k.owner.query('select jp
 beforeAll(async () => { k = await kit(); ada = await add('A', 'Ada Obi') }, 60_000)
 afterAll(() => k.close())
 beforeEach(async () => { // a clean slate for the hourly and daily photo limits, and both accounts as the kit made them
-  await k.owner.query(`delete from cue.operations where command in ('photos.selfie','photos.card') or (command = 'meetings.create' and result->'data' ? 'photoId')`)
-  await k.owner.query(`update cue.accounts set photos = true, notice_version = 'founder-test-2027-01'`)
+  await k.owner.query(`delete from cue.operations where command like 'photos.%' or (command = 'meetings.create' and result->'data' ? 'photoId')`)
+  await k.owner.query(`update cue.accounts set photos = true, notice_version = 'founder-test-2027-02'`)
 })
 
 test('a selfie is saved on a meeting, read back by its owner, and stored without anything but the picture', async () => {
@@ -35,7 +35,7 @@ test('a selfie is saved on a meeting, read back by its owner, and stored without
   for (const marker of ['EXIFMARKER', 'CameraMaker', 'ICCMARKER', 'XMPMARKER', 'COMMENTMARKER', 'Exif', 'GPS']) expect(text).not.toContain(marker)
   expect([...bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]); expect([...bytes.subarray(-2)]).toEqual([0xff, 0xd9])
   const row = (await k.owner.query('select kind, bytes, width, height, notice_version, meeting_id, person_id, side from cue.photos where id = $1', [r.json.data.id]))[0]
-  expect(row).toEqual({ kind: 'selfie', bytes: bytes.length, width: 320, height: 240, notice_version: 'founder-test-2027-01', meeting_id: m.id, person_id: null, side: null })
+  expect(row).toEqual({ kind: 'selfie', bytes: bytes.length, width: 320, height: 240, notice_version: 'founder-test-2027-02', meeting_id: m.id, person_id: null, side: null })
   // no log line carries anything but the four fields
   expect(k.logs.every((l: any) => Object.keys(l).sort().join() === 'ms,route,status,traceId')).toBe(true)
 })
@@ -122,15 +122,15 @@ test('with photos switched off the account can do everything else; photo routes 
 })
 
 test('an account still on the earlier notice works as before, but must accept the current notice before any photo', async () => {
-  await k.owner.query(`update cue.accounts set notice_version = 'founder-test-2026-12' where id = $1`, [B])
-  expect((await k.call('B', 'GET', '/account')).json.data).toMatchObject({ noticeVersion: 'founder-test-2026-12', noticeCurrent: false, photos: true })
+  await k.owner.query(`update cue.accounts set notice_version = 'founder-test-2027-01' where id = $1`, [B])
+  expect((await k.call('B', 'GET', '/account')).json.data).toMatchObject({ noticeVersion: 'founder-test-2027-01', noticeCurrent: false, photos: true })
   const p = await add('B', 'Bisi Old Notice'), m = (await meet('B', p)).json.data
   expect(code(await selfie('B', m.id, pic.baseline))).toEqual([409, 'E19'])
-  expect(code(await k.call('B', 'POST', '/account/notice', { body: { noticeVersion: 'founder-test-2026-12' } }))).toEqual([422, 'E00'])
-  const ok = await k.call('B', 'POST', '/account/notice', { body: { noticeVersion: 'founder-test-2027-01' } })
-  expect(ok.status).toBe(200); expect(ok.json.data).toMatchObject({ noticeVersion: 'founder-test-2027-01', noticeCurrent: true })
+  expect(code(await k.call('B', 'POST', '/account/notice', { body: { noticeVersion: 'founder-test-2027-01' } }))).toEqual([422, 'E00'])
+  const ok = await k.call('B', 'POST', '/account/notice', { body: { noticeVersion: 'founder-test-2027-02' } })
+  expect(ok.status).toBe(200); expect(ok.json.data).toMatchObject({ noticeVersion: 'founder-test-2027-02', noticeCurrent: true })
   expect((await selfie('B', m.id, pic.baseline)).status).toBe(201)
-  expect(code(await k.call('A', 'POST', '/account', { body: { displayName: 'X', adult: true, noticeVersion: 'founder-test-2026-12' } }))).toEqual([422, 'E00']) // a new account must accept the current one
+  expect(code(await k.call('A', 'POST', '/account', { body: { displayName: 'X', adult: true, noticeVersion: 'founder-test-2027-01' } }))).toEqual([422, 'E00']) // a new account must accept the current one
 })
 
 test('ten photos an hour and forty a day; a repeated request counts once; an hour later the count is clear', async () => {
@@ -174,7 +174,7 @@ test('a met line from before release 2A can take a selfie, and keeps showing wha
 test('the export says how many photos are held and contains none of them', async () => {
   const made = await k.call('A', 'POST', '/export', {})
   const out = await k.call('A', 'GET', '/export/' + made.json.data.ticket)
-  expect(out.json.data.photos).toEqual({ selfies: await count('photos', `owner_id = $1 and kind = 'selfie'`, [A]), cards: await count('photos', `owner_id = $1 and kind = 'card'`, [A]) })
+  expect(out.json.data.photos).toEqual({ selfies: await count('photos', `owner_id = $1 and kind = 'selfie'`, [A]), cards: await count('photos', `owner_id = $1 and kind = 'card'`, [A]), contacts: 0, setAside: 0 })
   expect(out.json.data.photos.selfies).toBeGreaterThan(0)
   expect(JSON.stringify(out.json)).not.toContain('/9j/')
 })

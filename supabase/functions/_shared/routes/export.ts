@@ -7,11 +7,11 @@ import { isUuid } from '../http.ts'
 import { EVENT, FACT, LINK, PERSON, TASK } from './people.ts'
 import { PROJECT } from './projects.ts'
 import { REQUEST, readRequests } from './requests.ts'
-import { fresh } from './util.ts'
+import { TS, fresh } from './util.ts'
 
 const PER_HOUR = 3, TICKET_MS = 120_000
 const README = 'Your CueWho records. people: who you know. details: what you noted about them, including private notes. routes: who can introduce whom. '
-  + 'photos: how many meeting selfies and card pictures CueWho holds for you; the pictures themselves are not in this file. followUps: promises you owe or are owed. history: what happened and when; a line with a meeting carries its event, place and private note. projects and questions: what you asked, the shortlists, your drafts and your review answers. '
+  + 'photos: how many meeting selfies, card pictures and contact photos CueWho holds for you; the pictures themselves are not in this file. merges: contacts you put together in the last 30 days, which you can still undo, each with the other contact as it was. followUps: promises you owe or are owed. history: what happened and when; a line with a meeting carries its event, place and private note. projects and questions: what you asked, the shortlists, your drafts and your review answers. '
   + 'A question whose status is stale is out of date: something it rested on has changed. Its drafts are included here although the screens no longer show them. '
   + 'Times are UTC; days are days in Lagos. This file was built when you asked for it and CueWho keeps no copy of it.'
 
@@ -36,7 +36,13 @@ export const exportRoutes: Route[] = [
     return { status: 200, data: {
       format: 'cuewho-export-1', exportedAt: ctx.now.toISOString(), readme: README, account,
       // Photos are counted, never included.
-      photos: (await ctx.sql.query<{ selfies: number; cards: number }>(`select count(*) filter (where kind = 'selfie')::int as selfies, count(*) filter (where kind = 'card')::int as cards from photos`))[0],
+      photos: (await ctx.sql.query<{ selfies: number; cards: number }>(`select count(*) filter (where kind = 'selfie')::int as selfies, count(*) filter (where kind = 'card' and merge_id is null)::int as cards,
+         count(*) filter (where kind = 'contact' and merge_id is null)::int as contacts, count(*) filter (where merge_id is not null)::int as "setAside" from photos`))[0],
+      merges: await ctx.sql.query(`select id, keep_id as "keptId", ${TS('merged_at')} as "mergedAt", ${TS('expires_at')} as "undoUntil",
+        (select jsonb_build_object('displayName', g.display_name, 'organisation', coalesce(g.organisation,''), 'roleTitle', coalesce(g.role_title,''), 'city', coalesce(g.city,''),
+           'email', coalesce(g.email,''), 'phoneE164', coalesce(g.phone_e164,''), 'metAt', coalesce(g.met_at,''), 'website', coalesce(g.website,''), 'workAddress', coalesce(g.work_address,''),
+           'numbersAndEmails', record->'gonePoints') from jsonb_populate_record(null::people, record->'gone') g) as other
+        from merges where expires_at > current_timestamp order by merged_at, id`),
       people: await all(PERSON, 'people'), details: await all(FACT, 'facts'), routes: await all(LINK, 'links'),
       followUps: await all(TASK, 'tasks'), history: await all(EVENT, 'events'), projects: await all(PROJECT, 'projects'),
       questions: await readRequests(ctx, await all(REQUEST, 'requests'), undefined, { everyDraft: true }),
