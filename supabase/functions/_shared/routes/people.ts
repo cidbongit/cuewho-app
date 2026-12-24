@@ -84,7 +84,7 @@ async function contactPoints(ctx: Ctx, personId: string | null, body: Record<str
   return [...now('phone', 'phones', 'phoneE164', 'phone_e164', phonesOf), ...now('email', 'emails', 'email', 'email', emailsOf)]
 }
 const storePoints = (ctx: Ctx, personId: string, points: Point[] | null) => points
-  ? ctx.sql.query('select cue.set_contact_points($1::uuid, $2::jsonb)', [personId, JSON.stringify(points)]) : null
+  ? ctx.sql.query('select cue.set_contact_points($1::uuid, $2::text::jsonb)', [personId, JSON.stringify(points)]) : null
 
 /** Validated columns for a person, from only the keys that were sent. */
 export function personColumns(body: Record<string, unknown>, creating: boolean): Sets {
