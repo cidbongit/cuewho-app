@@ -1,6 +1,6 @@
 # Release 2D: contact details
 
-24 December 2026. For Felix's approval. Nothing here is built.
+24 December 2026. Approved by Felix on 24 December at 15:58 ("approved"), as written.
 
 Four things Felix asked for on 24 December while testing patch 2A.1 and release 2B. All four need the database and the
 service, which is why they were kept out of the site-only patch 2B.1.
