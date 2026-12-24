@@ -67,6 +67,14 @@ r=await call(8791,'PATCH','/meetings/'+met.json?.data?.id,{tok:TOK_A,version:met
 r=await call(8791,'POST','/erase',{tok:TOK_A,body:{kind:'meeting',id:met.json?.data?.id}}); check('A deletes the meeting and gets a receipt',r.status===200&&/^[0-9A-F]{4}-[0-9A-F]{4}$/.test(r.json?.data?.code??''),String(r.status)+' '+JSON.stringify(r.json?.error??''))
 r=await call(8791,'POST','/people',{tok:TOK_A,body:{displayName:'Card Person',noticeRef:'n',website:'example.org',workAddress:'12 Marina Road',source:'card'}}); const cardPid=r.json?.data?.id
 r=await call(8791,'GET','/people/'+cardPid,{tok:TOK_A}); check('a person from a card keeps the website, work address and source',r.json?.data?.person?.source==='card'&&r.json?.data?.person?.website==='example.org'&&r.json?.data?.person?.workAddress==='12 Marina Road',JSON.stringify(r.json?.data?.person??r.json?.error))
+// Release 2D.1: several numbers through the production driver under Deno (a list sent to a database function)
+{ let r2=await call(8791,'POST','/people',{tok:TOK_A,body:{displayName:'Numbers Person',noticeRef:'n',phones:[{value:'+2348030000091',label:'office'},{value:'+2348030000092',main:true,whatsapp:true}],emails:[{value:'Numbers@Example.test'}]}})
+  check('a person with two numbers and an email saves',r2.status===201,String(r2.status)+' '+JSON.stringify(r2.json?.error??''))
+  const got=(await call(8791,'GET','/people/'+r2.json?.data?.id,{tok:TOK_A})).json?.data?.person
+  check('the main number leads and carries its WhatsApp mark; the email is kept in small letters',got?.phones?.length===2&&got.phones[0].value==='+2348030000092'&&got.phones[0].whatsapp===true&&got.phones[0].main===true&&got.phones[1].label==='office'&&got.phoneE164==='+2348030000092'&&got.emails?.[0]?.value==='numbers@example.test',JSON.stringify(got?.phones))
+  r2=await call(8791,'PATCH','/people/'+got.id,{tok:TOK_A,version:got.version,body:{phoneE164:''}}); const after=(await call(8791,'GET','/people/'+got.id,{tok:TOK_A})).json?.data?.person
+  check('clearing the main number promotes the other',r2.status===200&&after?.phones?.length===1&&after.phones[0].main===true&&after.phoneE164==='+2348030000091',`${r2.status} ${JSON.stringify(after?.phones)}`)
+  const acct=(await call(8791,'GET','/account',{tok:TOK_A})).json?.data; check('the account carries a card colour',acct?.cardColour==='violet',String(acct?.cardColour)) }
 // Release 2B: a photo through the production driver under Deno (bytes into and out of the database as base64)
 { const picture=readFileSync(new URL('../fixtures/pictures.ts',import.meta.url),'utf8').match(/export const dressed = b\("([^"]+)"\)/)[1]
   const mt=await call(8791,'POST','/meetings',{tok:TOK_A,body:{personId:pid,metOn:today,event:'Photo Forum'}})

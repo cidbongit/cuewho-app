@@ -11,6 +11,8 @@ export const PERSON = `id, version::int as version, display_name as "displayName
   coalesce(relationship,'') as relationship, tie::int as tie, coalesce(met_at,'') as "metAt", notice_ref as "noticeRef", state,
   coalesce(website,'') as website, coalesce(work_address,'') as "workAddress", source,
   coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'side', c.side) order by c.side) from photos c where c.person_id = people.id and c.kind = 'card'), '[]'::jsonb) as cards,
+  coalesce((select jsonb_agg(jsonb_build_object('value', n.value, 'label', n.label, 'whatsapp', n.whatsapp, 'main', n.is_main) order by n.is_main desc, n.position) from contact_points n where n.person_id = people.id and n.kind = 'phone'), '[]'::jsonb) as phones,
+  coalesce((select jsonb_agg(jsonb_build_object('value', n.value, 'main', n.is_main) order by n.is_main desc, n.position) from contact_points n where n.person_id = people.id and n.kind = 'email'), '[]'::jsonb) as emails,
   ${TS('created_at')} as "createdAt", ${TS('updated_at')} as "updatedAt"`
 export const FACT = `id, version::int as version, person_id as "personId", kind, body, source_kind as "sourceKind", coalesce(source_ref,'') as "sourceRef",
   provenance, ${DAY('observed_on')} as "observedOn", tags, searchable, disputed, ${TS('created_at')} as "createdAt"`
@@ -28,6 +30,61 @@ const STATES = ['active', 'archived', 'blocked'] as const
 /** How a person first came in. Set when they are created and never changed. */
 export const SOURCES = ['typed', 'card', 'phone', 'file'] as const
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/, PHONE = /^\+[1-9]\d{6,14}$/
+
+// Several numbers and emails (release 2D.1). A person has up to six numbers and four emails. Each number has a kind
+// and may be marked as on WhatsApp; one of each is the main one, and the main ones are also kept on the person row,
+// where everything already reads them. The older way of sending one number (phoneE164) or one email still works.
+export const NUMBER_KINDS = ['mobile', 'office', 'home', 'other'] as const
+type Point = { kind: 'phone' | 'email'; value: string; label: string | null; whatsapp: boolean; main: boolean }
+function pointList(v: unknown, what: string, max: number, one: (r: Record<string, unknown>) => Point): Point[] {
+  if (!Array.isArray(v) || v.some(r => !r || typeof r !== 'object' || Array.isArray(r))) throw field(`Check the ${what}.`)
+  if (v.length > max) throw field(`A person can have up to ${max} ${what}.`)
+  const rows = v.map(r => { if (r.main != null && typeof r.main !== 'boolean') throw field(`Check the ${what}.`); return one(r) })
+  if (new Set(rows.map(r => r.value)).size !== rows.length) throw field(`One of the ${what} is listed twice.`)
+  if (rows.filter(r => r.main).length > 1) throw field(`Choose one main one among the ${what}.`)
+  if (rows.length && !rows.some(r => r.main)) rows[0].main = true
+  return [...rows.filter(r => r.main), ...rows.filter(r => !r.main)]
+}
+const phonesOf = (v: unknown) => pointList(v, 'phone numbers', 6, r => {
+  const value = typeof r.value === 'string' ? r.value.trim() : ''
+  if (!PHONE.test(value)) throw field('Write each phone number with its country code, like +2348030000000.')
+  if (r.whatsapp != null && typeof r.whatsapp !== 'boolean') throw field('Check the phone numbers.')
+  return { kind: 'phone', value, label: r.label == null ? 'mobile' : oneOf(r.label, 'kind of number', NUMBER_KINDS), whatsapp: r.whatsapp === true, main: r.main === true }
+})
+const emailsOf = (v: unknown) => pointList(v, 'email addresses', 4, r => {
+  const value = typeof r.value === 'string' ? r.value.trim().toLowerCase() : ''
+  if (!EMAIL.test(value) || value.length > LIMITS.short) throw field('Check the email address.')
+  return { kind: 'email', value, label: null, whatsapp: false, main: r.main === true }
+})
+/** One value sent the older way: it becomes the main one. A value already held is promoted; an empty one removes the main and promotes the next. */
+function withMain(held: Point[], kind: 'phone' | 'email', value: string): Point[] {
+  const rest = held.filter(p => !p.main).map(p => ({ ...p }))
+  if (!value) { if (rest.length) rest[0].main = true; return rest }
+  const have = held.find(p => p.value === value)
+  if (have) return [{ ...have, main: true }, ...held.filter(p => p !== have).map(p => ({ ...p, main: false }))]
+  return [{ kind, value, label: kind === 'phone' ? 'mobile' : null, whatsapp: false, main: true }, ...rest]
+}
+/**
+ * Works out a person's numbers and emails from what was sent, and puts the main ones into the columns to be saved.
+ * Returns the full set to store, or null when the request said nothing about numbers or emails.
+ */
+async function contactPoints(ctx: Ctx, personId: string | null, body: Record<string, unknown>, cols: Sets): Promise<Point[] | null> {
+  const touched = (['phones', 'emails', 'phoneE164', 'email'] as const).some(key => sent(body, key))
+  if (!touched) return null
+  const held = personId ? await ctx.sql.query<Point>(
+    `select kind, value, label, whatsapp, is_main as main from contact_points where person_id = $1::uuid order by is_main desc, position`, [personId]) : []
+  const now = (kind: 'phone' | 'email', list: string, single: string, col: string, read: (v: unknown) => Point[]) => {
+    const mine = held.filter(p => p.kind === kind)
+    if (sent(body, list)) { const rows = read(body[list]); cols[col] = ['', rows[0]?.value ?? null]; return rows }
+    if (sent(body, single)) { // personColumns has already checked the value
+      const rows = withMain(mine, kind, (cols[col]?.[1] as string | null) ?? ''); cols[col] = ['', rows[0]?.value ?? null]; return rows
+    }
+    return mine
+  }
+  return [...now('phone', 'phones', 'phoneE164', 'phone_e164', phonesOf), ...now('email', 'emails', 'email', 'email', emailsOf)]
+}
+const storePoints = (ctx: Ctx, personId: string, points: Point[] | null) => points
+  ? ctx.sql.query('select cue.set_contact_points($1::uuid, $2::jsonb)', [personId, JSON.stringify(points)]) : null
 
 /** Validated columns for a person, from only the keys that were sent. */
 export function personColumns(body: Record<string, unknown>, creating: boolean): Sets {
@@ -62,7 +119,7 @@ export async function sameNamed(ctx: Ctx, displayName: string) {
 }
 /** Insert a person, refusing a same-name duplicate unless the member has said to keep both. */
 export async function createPerson(ctx: Ctx, body: Record<string, unknown>): Promise<{ id: string; version: number }> {
-  const cols = personColumns(body, true)
+  const cols = personColumns(body, true), points = await contactPoints(ctx, null, body, cols)
   if (body.keepSeparate !== true) {
     const matches = await sameNamed(ctx, cols.display_name[1] as string)
     if (matches.length) throw new ApiError(422, 'E04', 'A person with this name is already in your network.', false, { matches })
@@ -73,6 +130,7 @@ export async function createPerson(ctx: Ctx, body: Record<string, unknown>): Pro
      values($1::uuid, $2::uuid, ${names.map((n, i) => `$${i + 4}${cols[n][0]}`).join(', ')}, $3::timestamptz, $3::timestamptz)
      returning id, version::int as version`,
     [ctx.uuid(), ctx.accountId, ctx.now.toISOString(), ...names.map(n => cols[n][1])])
+  await storePoints(ctx, rows[0].id, points)
   return rows[0]
 }
 /** A person the caller may write against: theirs, and neither archived nor blocked. */
@@ -101,8 +159,12 @@ export const peopleRoutes: Route[] = [
   } },
   { method: 'POST', path: '/people', name: 'people.create', run: async (ctx, _p, raw) => ({ status: 201, data: await createPerson(ctx, raw as Record<string, unknown>) }) },
   { method: 'PATCH', path: '/people/:id', name: 'people.edit', edit: true, run: async (ctx, params, raw, version) => {
-    const body = raw as Record<string, unknown>, cols = personColumns(body, false)
+    const body = raw as Record<string, unknown>, cols = personColumns(body, false), pid = id(params.id)
     if (sent(body, 'state')) cols.state = ['', oneOf(body.state, 'status', STATES)]
-    return { status: 200, data: await edit(ctx.sql, 'people', id(params.id), version!, cols) }
+    const points = await contactPoints(ctx, pid, body, cols)
+    // The person row is changed first, with the version check. The numbers follow only if that went through.
+    const data = await edit(ctx.sql, 'people', pid, version!, cols)
+    await storePoints(ctx, pid, points)
+    return { status: 200, data }
   } },
 ]

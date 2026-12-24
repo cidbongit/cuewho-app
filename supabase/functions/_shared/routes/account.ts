@@ -1,12 +1,13 @@
 // The member's own account. The id is the verified sign-in identity; nothing here accepts an id from the client.
 import type { Route } from '../types.ts'
 import { ApiError, field } from '../errors.ts'
-import { LIMITS, text } from '../rules/fields.ts'
+import { LIMITS, oneOf, text } from '../rules/fields.ts'
 import { edit, sent, type Sets } from './util.ts'
 
 // founder-test-2027-01 (release 2B) adds photos: a selfie on a meeting, and a card picture when the member chooses.
+export const CARD_COLOURS = ['violet', 'indigo', 'ink', 'green', 'coral'] as const
 export const NOTICE_VERSION = 'founder-test-2027-01'
-const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", photos, reminders, status, version::int as version`
+const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", photos, card_colour as "cardColour", reminders, status, version::int as version`
 
 export const accountRoutes: Route[] = [
   { method: 'GET', path: '/account', name: 'account.read', open: true, run: async ctx => {
@@ -40,6 +41,7 @@ export const accountRoutes: Route[] = [
     const body = raw as Record<string, unknown>, sets: Sets = {}
     if (sent(body, 'displayName')) sets.display_name = ['', text(body.displayName, 'Your name', LIMITS.displayName, true)]
     if (sent(body, 'reminders')) { if (typeof body.reminders !== 'boolean') throw field('Check reminders.'); sets.reminders = ['::boolean', body.reminders] }
+    if (sent(body, 'cardColour')) sets.card_colour = ['', oneOf(body.cardColour, 'card colour', CARD_COLOURS)] // one colour for all the member's contact cards
     return { status: 200, data: await edit(ctx.sql, 'accounts', ctx.accountId, version!, sets) }
   } },
 ]
