@@ -62,4 +62,10 @@ site upload.
   fingerprint on live then matched the local one item for item: functions `a3fb7f18…`; columns, constraints,
   indexes, policies, triggers, row rules and table grants unchanged from migration 10; 25 tables, 24 policies, 11
   migrations. There were no merge records on live at that moment, so no earlier record needed care.
-- **Service.** Waiting for the deploy-service workflow.
+- **Service.** Felix ran the deploy-service workflow and reported green at 00:14. Version 10 is active, deployed at
+  00:14:23 Lagos. All 33 deployed files are identical to `main` by sha256, and the deployed merge route no longer
+  calls the two card helpers. From the test site's origin, without signing in: health answers 200; reading people,
+  a merge and an undo each answer 401 E13.
+- **Site.** Unchanged: the 2E.3 build (`app.1c006420eac644b5.js`, `styles.c8886cde7a92886c.css`).
+- **Not done on live.** No merge or undo was carried out with a signed-in account. The repaired behaviour is proven
+  on the local database and service only; live was checked for being the same code.
