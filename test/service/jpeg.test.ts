@@ -98,3 +98,22 @@ test('a small file that claims to be enormous is refused at once, and the larges
   let t = performance.now(); expect(refuses(pic.hugeClaim)).toBe('422 E00'); expect(performance.now() - t).toBeLessThan(500)
   t = performance.now(); cleanJpeg(pic.selfieBig); expect(performance.now() - t).toBeLessThan(3000)
 })
+test('thousands of damaged copies of real pictures are each either refused cleanly or rewritten into a settled file; none breaks the reader', () => {
+  let seed = 20261225; const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n }
+  const sources = [pic.baseline, pic.grey, pic.full, pic.restarts, pic.optimised, pic.odd]
+  let kept = 0, refused = 0
+  for (let i = 0; i < 4000; i++) {
+    const copy = Uint8Array.from(sources[i % sources.length])
+    for (let n = 1 + rnd(4); n > 0; n--) {
+      const at = rnd(copy.length)
+      if (rnd(3) === 0) copy[at] = rnd(256); else if (rnd(2)) copy[at] ^= 1 << rnd(8); else copy.copyWithin(at, rnd(copy.length), copy.length)
+    }
+    const cut = rnd(10) === 0 ? copy.subarray(0, rnd(copy.length)) : copy
+    let r
+    try { r = cleanJpeg(cut) } catch (e: any) { expect([i, e.status, e.code]).toEqual([i, 422, 'E00']); refused++; continue }
+    kept++
+    expect([i, r.jpeg.length < 2_000_000, same(cleanJpeg(r.jpeg).jpeg, r.jpeg)]).toEqual([i, true, true])
+    expect([...r.jpeg.subarray(0, 4), ...r.jpeg.subarray(-2)]).toEqual([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9])
+  }
+  expect(kept).toBeGreaterThan(100); expect(refused).toBeGreaterThan(1000)
+})

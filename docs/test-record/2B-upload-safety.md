@@ -3,6 +3,13 @@
 24 December 2026. Release 2B is the first CueWho release that accepts a file. This report goes through every place a
 file can come in, against the eleven upload safety checks, and says what was tested and how.
 
+> **Correction, 25 December 2026 (repair 2).** The independent review of Stage 2 showed that checks 1, 4 and 8
+> below did not hold for one kind of file: one laid out like a JPEG, with a web page written into a table and no
+> picture. The service copied picture parts without reading the picture, so that file was stored. Words placed
+> among the picture data were stored too. From repair 2 every photo is decoded and written out afresh, and such
+> files are refused. The corrected table and the new bypass attempts are in `repair-2.md`. The text below is left
+> as it was written.
+
 ## Where a file can come in
 
 | # | Upload point | What it is | Does anything leave the phone? |
