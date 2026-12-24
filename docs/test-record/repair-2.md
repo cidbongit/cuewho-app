@@ -111,4 +111,6 @@ rule holds for someone who bypasses the app.
 
 ## Deployment
 
-Not deployed. One step when approved: the service. No migration and no site upload.
+Approved by Felix at 00:45 on 25 December 2026 ("merge"). One step: the service. No migration and no site upload.
+
+- **Service.** Merged into `main`. Waiting for the deploy-service workflow.
