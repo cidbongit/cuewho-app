@@ -55,4 +55,11 @@ to fail on the code as it stood, except where said under "Honest notes".
 
 ## Deployment
 
-Not deployed. Order when approved: migration 11 to the live database, then the service. No site upload.
+Approved by Felix at 00:10 on 25 December 2026 ("go"). Order: migration 11 to the live database, then the service. No
+site upload.
+
+- **Database.** Migration 11 (`merge_repairs`) applied to the live project at 00:13 Lagos, 25 December. The schema
+  fingerprint on live then matched the local one item for item: functions `a3fb7f18…`; columns, constraints,
+  indexes, policies, triggers, row rules and table grants unchanged from migration 10; 25 tables, 24 policies, 11
+  migrations. There were no merge records on live at that moment, so no earlier record needed care.
+- **Service.** Waiting for the deploy-service workflow.
