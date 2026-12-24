@@ -18,7 +18,7 @@ async function startCapture(page: Page, name: string, summary: string) {
   await panel(page).locator('select[name=pid]').selectOption('new'); await panel(page).locator('input[name=name]').fill(name); await panel(page).locator('input[name=basis]').check()
   await panel(page).locator('textarea[name=summary]').fill(summary); await panel(page).locator('select[name=side]').selectOption('I owe them')
 }
-test.beforeEach(async ({ request }) => { await request.get('/__reset') })
+test.beforeEach(async ({ request }) => { await request.get('/__reset'); await request.get('/__photos?who=A&off=1') }) // photos off, the default for an account
 
 test('a different member signing in on the "sign in again" panel never sees or inherits the first member’s screen', async ({ page, request }) => {
   await page.goto('/'); await page.getByRole('button', { name: 'Sign in' }).click(); await codeSignIn(page, FELIX, 'Felix')
@@ -56,7 +56,7 @@ test('signed-in screens carry no demo wording, simulated controls or held-back f
   await expect(panel(page)).toContainText('London'); await expect(panel(page)).toContainText('Only you can see')
   await expect(panel(page)).not.toContainText('Felix') // the notice names no individual
   // release 2A: the notice says what card scanning does, and that a meeting can be edited and deleted
-  await expect(panel(page)).toContainText('the picture is read on your own device and is not sent to CueWho or kept'); await expect(panel(page)).toContainText('a follow-up, a meeting, a project or a question')
+  await expect(panel(page)).toContainText('the picture is read on your own device. It is not sent to CueWho unless you tick'); await expect(panel(page)).toContainText('a follow-up, a meeting, a photo, a project or a question') // the notice of release 2B
   await expect(panel(page)).toContainText('How you met (the event, the place, the date and your note) can be edited')
   // release 1C, after its review: the notice says only what the build does
   await expect(panel(page)).toContainText('by your phone, keyboard or browser, not by CueWho'); await expect(panel(page)).toContainText('set on your device')

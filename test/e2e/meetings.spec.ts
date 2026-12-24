@@ -7,7 +7,8 @@ const panel = (page: Page) => page.locator('#panel')
 const lines = async (request: APIRequestContext, pid: string) => (await (await request.get('/api/v1/people/' + pid, { headers: H })).json()).data.events as any[]
 const person = async (page: Page, name: string) => { await page.locator('#app nav').getByRole('button', { name: /^My network/ }).first().click(); await page.locator('#main').getByRole('button', { name: new RegExp(name) }).first().click(); await expect(panel(page)).toContainText(name) }
 
-test.beforeEach(async ({ request }) => { await request.get('/__reset') })
+// Photos are switched off for this account, as they are for every account by default: nothing may offer one.
+test.beforeEach(async ({ request }) => { await request.get('/__reset'); await request.get('/__photos?who=A&off=1') })
 
 test('how you met is added, edited, added again and deleted with a receipt; nothing offers a photo', async ({ page, request }) => {
   const made = await (await request.post('/api/v1/people', { headers: { ...H, 'idempotency-key': crypto.randomUUID(), 'content-type': 'application/json' }, data: { displayName: 'Kunle Bakare', noticeRef: 'n' } })).json()

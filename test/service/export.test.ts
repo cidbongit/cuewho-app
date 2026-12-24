@@ -26,7 +26,7 @@ test('the copy holds everything the member has saved, in the shapes the screens 
   const t = await ticket(); expect(t).toMatch(/^[0-9a-f-]{36}$/)
   const r = await redeem('A', t as string); expect(r.status).toBe(200)
   const d = r.json.data
-  expect(Object.keys(d).sort()).toEqual(['account', 'details', 'exportedAt', 'followUps', 'format', 'history', 'people', 'projects', 'questions', 'readme', 'routes'])
+  expect(Object.keys(d).sort()).toEqual(['account', 'details', 'exportedAt', 'followUps', 'format', 'history', 'people', 'photos', 'projects', 'questions', 'readme', 'routes'])
   expect([d.format, d.exportedAt, d.account.displayName]).toEqual(['cuewho-export-1', k.now().toISOString(), 'Founder A'])
   expect(Object.keys(d.account).sort()).toEqual(['displayName', 'reminders', 'timezone'])
   for (const [key, table] of [['people', 'people'], ['details', 'facts'], ['routes', 'links'], ['followUps', 'tasks'], ['history', 'events'], ['projects', 'projects'], ['questions', 'requests']])

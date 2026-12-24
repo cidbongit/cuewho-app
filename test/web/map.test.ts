@@ -47,3 +47,14 @@ test('a meeting reads its event, place and note from the service, with the line\
   expect(toMirror('event', { ...line, summary: 'Met in person', meeting: null })).toMatchObject({ memory: true, event: '', venue: '' })
   expect((toMirror('event', { ...line, kind: 'spoke', meeting: null }) as any).memory).toBeUndefined()
 })
+
+// Release 2B
+test('a meeting carries the id of its selfie, and a person the ids of their kept card pictures; never the pictures', () => {
+  const line = { id: 'e1', version: 2, personId: 'p1', kind: 'met', happenedAt: '2026-12-20T11:00:00Z', summary: 'Forum', meeting: { event: 'Forum', venue: '', note: '' } }
+  expect(toMirror('event', { ...line, photoId: 'f1' })).toMatchObject({ photoId: 'f1' })
+  expect(toMirror('event', { ...line, photoId: null })).toMatchObject({ photoId: '' })
+  expect((toMirror('event', { ...line, kind: 'spoke' }) as any).photoId).toBeUndefined()
+  const row = { id: 'p1', version: 1, displayName: 'Ada', state: 'active', createdAt: '2026-12-20T11:00:00Z', tie: 1 }
+  expect((toMirror('person', { ...row, cards: [{ id: 'c1', side: 1 }] }) as any).cards).toEqual([{ id: 'c1', side: 1 }])
+  expect((toMirror('person', row) as any).cards).toEqual([])
+})

@@ -27,11 +27,13 @@ export function createServiceStore(api) {
   // one part and retries, only that part is new. The screen's made-up ids differ on every attempt, so they are
   // replaced by their order before a step is compared with the last attempt.
   let keys = new Map(), keysAt = 0
+  // A picture is long. It is compared by its length and a short fingerprint, so the one-time keys stay small.
+  const brief = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return '~' + s.length + ':' + (h >>> 0).toString(16) }
   function keysFor(steps) {
     if (Date.now() - keysAt > 600_000) keys = new Map()
     keysAt = Date.now()
     const locals = steps.flatMap(s => Object.values(s.makes ?? {}))
-    const neutral = v => typeof v === 'string' ? (locals.includes(v) ? '#' + locals.indexOf(v) : v) : Array.isArray(v) ? v.map(neutral) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, neutral(x)])) : v
+    const neutral = v => typeof v === 'string' ? (locals.includes(v) ? '#' + locals.indexOf(v) : v.length > 512 ? brief(v) : v) : Array.isArray(v) ? v.map(neutral) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, neutral(x)])) : v
     const seen = new Map()
     return steps.map(s => {
       let sig = JSON.stringify(neutral({ m: s.method, p: s.path, b: s.body, v: s.version ?? null }))
@@ -50,7 +52,7 @@ export function createServiceStore(api) {
       cursor = page.next
     }
   }
-  const userOf = (a, was = {}) => ({ areas: [], goal: '', metrics: false, ...was, id: a.id, name: a.displayName, zone: a.timezone, remind: a.reminders, v: a.version })
+  const userOf = (a, was = {}) => ({ areas: [], goal: '', metrics: false, ...was, id: a.id, name: a.displayName, zone: a.timezone, remind: a.reminders, v: a.version, photos: !!a.photos, noticeCurrent: !!a.noticeCurrent })
   /** Put a service row into db[list], keeping the same object if the screens already hold it. */
   function merge(list, row) {
     const have = list.find(x => x.id === row.id)
@@ -74,6 +76,7 @@ export function createServiceStore(api) {
     db.runs = (await all('/requests')).map(r => toMirror('run', r)).map(r => { const have = held.get(r.id); if (!have) return r; if (r.stale) have.undo = null; return settle(have, r, ['undo']) }).sort(newestFirst)
   }
 
+  const shots = new Map()
   return {
     /** The member's account, or null before the notice is accepted. */
     async account() { try { return await api.request('GET', '/account') } catch (e) { if (e.code === 'E01') return null; throw e } },
@@ -96,6 +99,7 @@ export function createServiceStore(api) {
         }
         if (s.method === 'PATCH' && data?.id) versions.set(data.id, data.version)
         if (s.erase && data?.code) receipts.push(data.code)
+        if (s.erase) shots.clear() // a deleted photo is not kept in memory either
       }
       keys = new Map()
       return { ids, touched: p.touched.map(id => ids.get(id) ?? id), account: p.account, runs: (p.runs ?? []).map(id => ids.get(id) ?? id), projects: !!p.projects, receipts, reload: !!p.reload }
@@ -132,6 +136,14 @@ export function createServiceStore(api) {
       }
       if (result.runs?.length) db.runs.sort(newestFirst)
     },
+    /** A selfie or a kept card picture, as a picture address the page can show. Held for this sitting only, never in browser storage. */
+    async photo(id) {
+      if (!shots.has(id)) shots.set(id, 'data:image/jpeg;base64,' + (await api.request('GET', '/photos/' + id)).jpeg)
+      return shots.get(id)
+    },
+    forgetPhotos() { shots.clear() },
+    /** Accept a newer privacy notice. */
+    acceptNotice(noticeVersion) { return api.request('POST', '/account/notice', { body: { noticeVersion }, key: crypto.randomUUID() }) },
     /** Everything the member has saved, built by the service for this one call. Needs a sign-in from the last ten minutes. */
     async exportAll() {
       const { ticket } = await api.request('POST', '/export', { key: crypto.randomUUID() })

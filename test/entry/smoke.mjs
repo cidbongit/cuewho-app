@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 // Runs the real Deno entry file (or the deployable bundle: CUE_ENTRY=.deploy/api/index.ts) against a local PostgreSQL with password
 // logins, a stand-in Vault and a stand-in sign-in service. Needs Deno (DENO_BIN) and a local PostgreSQL; run as root in CI-like boxes.
 import { execFileSync, spawn } from 'node:child_process'
@@ -47,8 +48,8 @@ let r=await call(8791,'GET','/health'); check('health is 200',r.status===200&&r.
 r=await call(8791,'GET','/account',{tok:'nope'}); check('a bad token is 401 E13',r.status===401&&r.json?.error?.code==='E13',`${r.status} ${r.json?.error?.code}`)
 check('the sign-in check sent the publishable key',seenKey==='sb_publishable_test',seenKey)
 r=await call(8791,'GET','/account',{tok:TOK_A}); check('a signed-in member with no account is 404 E01',r.status===404&&r.json?.error?.code==='E01',`${r.status} ${r.json?.error?.code}`)
-r=await call(8791,'POST','/account',{tok:TOK_A,body:{displayName:'Founder A',adult:true,noticeVersion:'founder-test-2026-12'}}); check('account A is created',r.status===201,String(r.status)+' '+JSON.stringify(r.json?.error??''))
-r=await call(8791,'POST','/account',{tok:TOK_B,body:{displayName:'Founder B',adult:true,noticeVersion:'founder-test-2026-12'}}); check('account B is created',r.status===201,String(r.status))
+r=await call(8791,'POST','/account',{tok:TOK_A,body:{displayName:'Founder A',adult:true,noticeVersion:'founder-test-2027-01'}}); check('account A is created',r.status===201,String(r.status)+' '+JSON.stringify(r.json?.error??''))
+r=await call(8791,'POST','/account',{tok:TOK_B,body:{displayName:'Founder B',adult:true,noticeVersion:'founder-test-2027-01'}}); check('account B is created',r.status===201,String(r.status))
 const key=randomUUID(), cap={sourceKind:'typed',person:{displayName:'Kemi Ade',noticeRef:'Met in person',tie:2},task:{direction:'mine',action:'promise',summary:'Send samples',tags:['zobo'],dueOn:'2026-12-28'},fact:{body:'Buys for two supermarkets',tags:['retail']},event:{kind:'met',happenedAt:new Date(Date.now()-3600e3).toISOString(),summary:'Tasting'}}
 const made=await call(8791,'POST','/capture',{tok:TOK_A,body:cap,key}); check('a capture saves (jsonb through the production driver under Deno)',made.status===201,String(made.status)+' '+JSON.stringify(made.json?.error??''))
 const again=await call(8791,'POST','/capture',{tok:TOK_A,body:cap,key}); check('the same capture sent twice returns the stored receipt',again.status===201&&canon(again.json?.data)===canon(made.json?.data),String(again.status))
@@ -66,6 +67,18 @@ r=await call(8791,'PATCH','/meetings/'+met.json?.data?.id,{tok:TOK_A,version:met
 r=await call(8791,'POST','/erase',{tok:TOK_A,body:{kind:'meeting',id:met.json?.data?.id}}); check('A deletes the meeting and gets a receipt',r.status===200&&/^[0-9A-F]{4}-[0-9A-F]{4}$/.test(r.json?.data?.code??''),String(r.status)+' '+JSON.stringify(r.json?.error??''))
 r=await call(8791,'POST','/people',{tok:TOK_A,body:{displayName:'Card Person',noticeRef:'n',website:'example.org',workAddress:'12 Marina Road',source:'card'}}); const cardPid=r.json?.data?.id
 r=await call(8791,'GET','/people/'+cardPid,{tok:TOK_A}); check('a person from a card keeps the website, work address and source',r.json?.data?.person?.source==='card'&&r.json?.data?.person?.website==='example.org'&&r.json?.data?.person?.workAddress==='12 Marina Road',JSON.stringify(r.json?.data?.person??r.json?.error))
+// Release 2B: a photo through the production driver under Deno (bytes into and out of the database as base64)
+{ const picture=readFileSync(new URL('../fixtures/pictures.ts',import.meta.url),'utf8').match(/export const dressed = b\("([^"]+)"\)/)[1]
+  const mt=await call(8791,'POST','/meetings',{tok:TOK_A,body:{personId:pid,metOn:today,event:'Photo Forum'}})
+  r=await call(8791,'POST','/meetings/'+mt.json?.data?.id+'/photo',{tok:TOK_A,body:{jpeg:picture,consent:true}}); check('photos are off for a new account (E18)',r.status===403&&r.json?.error?.code==='E18',`${r.status} ${r.json?.error?.code}`)
+  await owner`update cue.accounts set photos = true where id = ${A}`
+  r=await call(8791,'POST','/meetings/'+mt.json?.data?.id+'/photo',{tok:TOK_A,body:{jpeg:picture,consent:true}}); const photoId=r.json?.data?.id; check('with photos on, a selfie saves',r.status===201&&!!photoId,String(r.status)+' '+JSON.stringify(r.json?.error??''))
+  r=await call(8791,'GET','/photos/'+photoId,{tok:TOK_A}); const back=Buffer.from(r.json?.data?.jpeg??'','base64')
+  check('and comes back as a JPEG without the location, camera details or comment it arrived with',r.status===200&&back[0]===0xff&&back[1]===0xd8&&back.at(-1)===0xd9&&!/EXIFMARKER|COMMENTMARKER|XMPMARKER|ICCMARKER/.test(back.toString('latin1'))&&back.length>2000&&back.length<Buffer.from(picture,'base64').length,`${r.status} ${back.length}`)
+  const kept=await owner`select bytes, octet_length(jpeg) as len, width, height from cue.photos where id = ${photoId}`; check('the stored bytes are exactly what is served',kept[0]?.len===back.length&&kept[0]?.bytes===back.length&&kept[0]?.width===320&&kept[0]?.height===240,JSON.stringify(kept[0]))
+  r=await call(8791,'GET','/photos/'+photoId,{tok:TOK_B}); check("B asking for A's photo gets 404 E14",r.status===404&&r.json?.error?.code==='E14',`${r.status} ${r.json?.error?.code}`)
+  r=await call(8791,'POST','/meetings/'+mt.json?.data?.id+'/photo',{tok:TOK_A,body:{jpeg:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64'),consent:true}}); check('an SVG is refused',r.status===422,String(r.status))
+  r=await call(8791,'POST','/erase',{tok:TOK_A,body:{kind:'photo',id:photoId}}); check('A deletes the photo and gets a receipt',r.status===200&&/^[0-9A-F]{4}-[0-9A-F]{4}$/.test(r.json?.data?.code??''),String(r.status)) }
 r=await call(8791,'OPTIONS','/people',{origin:'https://test.cuewho.com'}); check('the test site origin is allowed',r.headers.get('access-control-allow-origin')==='https://test.cuewho.com',String(r.headers.get('access-control-allow-origin')))
 r=await call(8791,'OPTIONS','/people',{origin:'https://evil.example'}); check('another origin is not',r.headers.get('access-control-allow-origin')===null)
 // Release 1B: one question and one shortlist change, through the real entry under Deno.

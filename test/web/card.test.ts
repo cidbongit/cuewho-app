@@ -60,3 +60,23 @@ test('a card with only contact details offers no name at all', () => {
   const r = read(['Tel: 0803 000 0109', 'info@northgate.example', 'www.northgate.example', 'Lagos, Nigeria'])
   expect(r.values.name).toBe(''); expect(r.nameChoices).toEqual([]); expect(r.noName).toBe(true)
 })
+// Found while building release 2B: a street named after a city gave the wrong city.
+test('a city inside a street name is not the city: the city is the one the address ends on', () => {
+  expect(read(['Engr. Musa A. Bello', 'Managing Director', 'Plot 12, Aminu Kano Crescent, Abuja']).values).toMatchObject({ city: 'Abuja', address: 'Plot 12, Aminu Kano Crescent, Abuja' })
+  expect(read(['Ada Obi', 'Director', '14 Lagos Street, Ebute Metta, Lagos']).values.city).toBe('Lagos')
+  expect(read(['Ada Obi', 'Director', '3 Kano Road, Kaduna']).values.city).toBe('Kaduna')
+  expect(read(['Ada Obi', 'Director', '22 Aminu Kano Crescent, Wuse 2']).values.city).toBe('') // no city printed: none is guessed
+  expect(read(['Ada Obi', 'Director', '12 Marina Road, Lagos']).values.city).toBe('Lagos')
+})
+// From a founder's live test on 24 December: a hard-to-read card produced scraps, and the scraps were offered as names.
+test('scraps of misread print are never offered as a name, and are trimmed off the organisation and the address', () => {
+  const r = read(['Rr ae Se', 'e. j reet', 'NORTHGATE PARTNERS LIMITED tl', '0803 000 0111', 'Opp. Central Hotel Gate, ( =, Wuse Zone 4, Abuja'])
+  expect(r.values.name).toBe(''); expect(r.noName).toBe(true); expect(r.nameChoices).toEqual([])
+  expect(r.values.org).toBe('NORTHGATE PARTNERS LIMITED')
+  expect(r.values.address).toBe('Opp. Central Hotel Gate, Wuse Zone 4, Abuja'); expect(r.values.city).toBe('Abuja')
+})
+test('a plausible line is still offered when there is no evidence to choose it, and brackets with words in them stay', () => {
+  const r = read(['Zubairu Dantata', 'Northgate Stores', '0803 000 0112'])
+  expect(r.nameChoices).toContain('Zubairu Dantata')
+  expect(read(['Ada Obi', 'Director', 'No. 1 Marina Street (Annex), Maitama - Abuja']).values.address).toBe('No. 1 Marina Street (Annex), Maitama - Abuja')
+})

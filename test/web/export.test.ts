@@ -175,3 +175,10 @@ test('the workbook has a Meetings sheet, and People shows the website, work addr
   expect(sheets.find(s => s.name === 'About')!.rows.find(r => r[0] === 'Sheets')![1]).toContain('Meetings')
   expect(toXlsxAll(d).length).toBeGreaterThan(1000)
 })
+// Release 2B
+test('when photos are held, the About sheet says how many and that they are not in the file', () => {
+  const rows = sheetsOf({ ...all, photos: { selfies: 2, cards: 1 } }).find(s => s.name === 'About')!.rows
+  expect(rows).toContainEqual(['Photos', '2 meeting selfies and 1 card picture are held in CueWho. They are not in this file.'])
+  expect(sheetsOf({ ...all, photos: { selfies: 0, cards: 0 } }).find(s => s.name === 'About')!.rows.map(r => r[0])).not.toContain('Photos')
+  expect(sheetsOf({ ...all, photos: { selfies: 1, cards: 0 } }).find(s => s.name === 'About')!.rows).toContainEqual(['Photos', '1 meeting selfie is held in CueWho. It is not in this file.'])
+})

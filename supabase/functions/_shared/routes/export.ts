@@ -11,7 +11,7 @@ import { fresh } from './util.ts'
 
 const PER_HOUR = 3, TICKET_MS = 120_000
 const README = 'Your CueWho records. people: who you know. details: what you noted about them, including private notes. routes: who can introduce whom. '
-  + 'followUps: promises you owe or are owed. history: what happened and when; a line with a meeting carries its event, place and private note. projects and questions: what you asked, the shortlists, your drafts and your review answers. '
+  + 'photos: how many meeting selfies and card pictures CueWho holds for you; the pictures themselves are not in this file. followUps: promises you owe or are owed. history: what happened and when; a line with a meeting carries its event, place and private note. projects and questions: what you asked, the shortlists, your drafts and your review answers. '
   + 'A question whose status is stale is out of date: something it rested on has changed. Its drafts are included here although the screens no longer show them. '
   + 'Times are UTC; days are days in Lagos. This file was built when you asked for it and CueWho keeps no copy of it.'
 
@@ -35,6 +35,8 @@ export const exportRoutes: Route[] = [
     const account = (await ctx.sql.query('select display_name as "displayName", timezone, reminders from accounts where id = $1::uuid', [ctx.accountId]))[0]
     return { status: 200, data: {
       format: 'cuewho-export-1', exportedAt: ctx.now.toISOString(), readme: README, account,
+      // Photos are counted, never included.
+      photos: (await ctx.sql.query<{ selfies: number; cards: number }>(`select count(*) filter (where kind = 'selfie')::int as selfies, count(*) filter (where kind = 'card')::int as cards from photos`))[0],
       people: await all(PERSON, 'people'), details: await all(FACT, 'facts'), routes: await all(LINK, 'links'),
       followUps: await all(TASK, 'tasks'), history: await all(EVENT, 'events'), projects: await all(PROJECT, 'projects'),
       questions: await readRequests(ctx, await all(REQUEST, 'requests'), undefined, { everyDraft: true }),

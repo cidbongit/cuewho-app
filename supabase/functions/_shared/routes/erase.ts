@@ -5,7 +5,7 @@ import { field, notFound } from '../errors.ts'
 import { oneOf } from '../rules/fields.ts'
 import { fresh, id } from './util.ts'
 
-export const ERASE_KINDS = ['person', 'fact', 'link', 'task', 'project', 'request', 'meeting'] as const
+export const ERASE_KINDS = ['person', 'fact', 'link', 'task', 'project', 'request', 'meeting', 'photo'] as const
 /** The short form of a receipt a member can read out: the first eight characters, as XXXX-XXXX. */
 export const receiptCode = (receipt: string) => receipt.slice(0, 4).toUpperCase() + '-' + receipt.slice(4, 8).toUpperCase()
 

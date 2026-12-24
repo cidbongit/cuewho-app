@@ -79,6 +79,10 @@ export function sheetsOf(data) {
   ]
   const about = { name: 'About', widths: [18, 100], rows: [['Your CueWho records', ''], ['Exported', data.exportedAt ? lagos(data.exportedAt) + ' (Lagos time)' : ''], ['Member', text(data.account?.displayName)],
     ['About this file', text(data.readme)], ['Sheets', sheets.map(s => s.name).join(', ')], ['Times', 'Lagos time. Dates are days in Lagos.']] }
+  // Photos stay in CueWho. The file says how many there are so the copy is honest about what it leaves out.
+  const held = [[Number(data.photos?.selfies) || 0, 'meeting selfie'], [Number(data.photos?.cards) || 0, 'card picture']].filter(([n]) => n > 0)
+  const total = held.reduce((n, [k]) => n + k, 0)
+  if (total) about.rows.push(['Photos', held.map(([n, what]) => `${n} ${what}${n === 1 ? '' : 's'}`).join(' and ') + (total === 1 ? ' is held in CueWho. It is not in this file.' : ' are held in CueWho. They are not in this file.')])
   return [about, ...sheets]
 }
 

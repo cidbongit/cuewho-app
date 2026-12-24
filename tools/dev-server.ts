@@ -25,8 +25,8 @@ async function reset() {
   if (t) await t.close()
   t = await freshDb(); revoked.clear(); stale.clear(); failNext = false
   for (const [id, name] of [[A, 'Felix'], [B, 'Christiana']])
-    await t.owner.query(`insert into cue.accounts(id,subject_key,display_name,notice_version,accepted_at,status)
-      values($1::uuid,$1::text,$2,'founder-test-2026-12',now(),'active')`, [id, name])
+    await t.owner.query(`insert into cue.accounts(id,subject_key,display_name,notice_version,accepted_at,status,photos)
+      values($1::uuid,$1::text,$2,'founder-test-2027-01',now(),'active',true)`, [id, name])
   deps = { db: t.db, now: () => new Date(), uuid: () => crypto.randomUUID(), log: () => {}, origins: [ORIGIN],
     // Test tokens look like "test:<uuid>:<session>". Only this server accepts them.
     verify: async bearer => { const [tag, id, session] = bearer.split(':'); return tag === 'test' && UUID.test(id) && !revoked.has(id + ':' + (session ?? '')) && !revoked.has(id + ':*') ? { subject: id, signedInAt: stale.has(id) ? new Date(Date.now() - 3_600_000).toISOString() : new Date().toISOString() } : null } }
@@ -45,6 +45,9 @@ createServer(async (req, res) => {
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
       await seedPractice(t.owner, who, today); return res.writeHead(204).end()
     }
+    // Release 2B: switch photos off or on for a founder, or put them back on the earlier notice.
+    if (url.pathname === '/__photos') { await t.owner.query('update cue.accounts set photos = $2 where id = $1', [url.searchParams.get('who') === 'B' ? B : A, !url.searchParams.get('off')]); return res.writeHead(204).end() }
+    if (url.pathname === '/__old-notice') { await t.owner.query(`update cue.accounts set notice_version = 'founder-test-2026-12' where id = $1`, [url.searchParams.get('who') === 'B' ? B : A]); return res.writeHead(204).end() }
     if (url.pathname === '/__revoke') { revoked.add(url.searchParams.get('who') ?? ''); return res.writeHead(204).end() }
     if (url.pathname === '/__reset-revoked') { revoked.clear(); return res.writeHead(204).end() }
     if (url.pathname.startsWith('/__auth/')) {

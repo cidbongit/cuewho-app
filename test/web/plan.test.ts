@@ -216,12 +216,63 @@ test('a removed meeting is a deletion; any other removed history line is still r
   expect(() => plan(b, gone, {})).toThrow(/not available/)
 })
 
-test('a photo on a meeting is refused in this release, new or added later', () => {
-  const a = base(); a.events.push(met({ id: 'n2', v: undefined, photo: 'data:image/jpeg;base64,AAAA' }))
-  expect(() => plan(base(), a, {})).toThrow(/not available/)
+// Release 2B: the selfie and the card picture
+const SHOT = 'data:image/jpeg;base64,/9j/AAAA'
+test('a new meeting with a selfie is one request carrying the picture and the consent', () => {
+  const a = base(); a.events.push(met({ id: 'n2', v: undefined, photo: SHOT, photoConsent: true }))
+  expect(steps(base(), a)).toMatchObject([{ m: 'POST', p: '/meetings', b: { personId: 'P', metOn: '2026-12-20', photo: { jpeg: '/9j/AAAA', consent: true } }, makes: { self: 'n2' } }])
+})
+test('a selfie is never sent without the consent tick, as a sample, or in anything but a JPEG', () => {
+  for (const extra of [{ photo: SHOT }, { photo: SHOT, photoConsent: 'yes' }, { photo: SHOT, photoConsent: true, photoSample: true }, { photo: 'data:image/png;base64,AAAA', photoConsent: true }, { photo: 'data:image/svg+xml;base64,AAAA', photoConsent: true }]) {
+    const a = base(); a.events.push(met({ id: 'n2', v: undefined, ...extra }))
+    expect(() => plan(base(), a, {})).toThrow()
+  }
+})
+test('a selfie added to a meeting already saved is its own request, after any edit to the meeting', () => {
   const b = base(); b.events.push(met())
-  const later = clone(b); later.events[0].photo = 'data:image/jpeg;base64,AAAA'
-  expect(() => plan(b, later, {})).toThrow(/not available/)
+  const a = clone(b); Object.assign(a.events[0], { venue: 'Abuja', photo: SHOT, photoConsent: true })
+  expect(steps(b, a)).toEqual([
+    { m: 'PATCH', p: '/meetings/E', v: 3, b: { venue: 'Abuja' }, makes: undefined },
+    { m: 'POST', p: '/meetings/E/photo', v: undefined, b: { jpeg: '/9j/AAAA', consent: true }, makes: undefined }])
+  expect(plan(b, a, {}).touched).toEqual(['P'])
+})
+test('a meeting that holds a selfie cannot be given another until the first is removed', () => {
+  const b = base(); b.events.push(met({ photoId: 'F1' }))
+  const a = clone(b); Object.assign(a.events[0], { photo: SHOT, photoConsent: true })
+  expect(() => plan(b, a, {})).toThrow(/not available/)
+  const same = clone(b); same.events[0].venue = 'Abuja' // editing the meeting leaves its selfie alone
+  expect(steps(b, same)).toEqual([{ m: 'PATCH', p: '/meetings/E', v: 3, b: { venue: 'Abuja' }, makes: undefined }])
+})
+test('removing a selfie deletes that photo only; the meeting stays', () => {
+  const b = base(); b.events.push(met({ photoId: 'F1' }))
+  const a = clone(b); delete a.events[0].photoId
+  const p = plan(b, a, {})
+  expect(p.steps).toEqual([{ method: 'POST', path: ['/erase'], body: { kind: 'photo', id: 'F1' }, erase: true }]); expect(p.reload).toBe(true)
+  const gone = clone(b); gone.events = [] // deleting the meeting takes its selfie with it: one request
+  expect(plan(b, gone, {}).steps).toEqual([{ method: 'POST', path: ['/erase'], body: { kind: 'meeting', id: 'E' }, erase: true }])
+})
+test('card pictures the member chose to keep follow the person, one request a side, against the made id', () => {
+  const a = base(); a.people.push({ id: 'n1', name: 'Ife Card', tie: 0, state: 'Active', entrySource: 'Business card', cardShots: [{ side: 1, jpeg: SHOT }, { side: 2, jpeg: SHOT }], keepCard: true } as any)
+  const s = steps(base(), a)
+  expect(s.map((x: any) => [x.m, x.p, x.b.side ?? null, x.b.keep ?? null])).toEqual([['POST', '/people', null, null], ['POST', '/people/n1/cards', 1, true], ['POST', '/people/n1/cards', 2, true]])
+  expect(s[1].b).toEqual({ side: 1, jpeg: '/9j/AAAA', keep: true }); expect(JSON.stringify(s[0].b)).not.toContain('/9j/')
+  // an existing person, confirmed from a card
+  const e = base(); Object.assign(e.people[0], { cardShots: [{ side: 1, jpeg: SHOT }], keepCard: true })
+  expect(steps(base(), e)).toEqual([{ m: 'POST', p: '/people/P/cards', v: undefined, b: { side: 1, jpeg: '/9j/AAAA', keep: true }, makes: undefined }])
+})
+test('card pictures are never sent unless the keep tick is set, and never more than two sides', () => {
+  const off = base(); Object.assign(off.people[0], { cardShots: [{ side: 1, jpeg: SHOT }] })
+  expect(() => plan(base(), off, {})).toThrow()
+  const three = base(); Object.assign(three.people[0], { keepCard: true, cardShots: [{ side: 1, jpeg: SHOT }, { side: 2, jpeg: SHOT }, { side: 3, jpeg: SHOT }] })
+  expect(() => plan(base(), three, {})).toThrow()
+  const png = base(); Object.assign(png.people[0], { keepCard: true, cardShots: [{ side: 1, jpeg: 'data:image/png;base64,AAAA' }] })
+  expect(() => plan(base(), png, {})).toThrow()
+})
+test('removing a kept card picture deletes that photo only', () => {
+  const b = base(); (b.people[0] as any).cards = [{ id: 'C1', side: 1 }, { id: 'C2', side: 2 }]
+  const a = clone(b); a.people[0].cards = [{ id: 'C1', side: 1 }]
+  const p = plan(b, a, {})
+  expect(p.steps).toEqual([{ method: 'POST', path: ['/erase'], body: { kind: 'photo', id: 'C2' }, erase: true }]); expect(p.reload).toBe(true)
 })
 
 test('a website or work address added to someone already saved is an edit', () => {

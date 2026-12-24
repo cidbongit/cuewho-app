@@ -6,6 +6,30 @@ import { lagosDay } from './rules/day.ts'
 
 const PREFIX = '/api/v1'
 const MAX_BODY = 16 * 1024
+
+/**
+ * Reads a request body as text, stopping as soon as it passes the limit, so a body larger than the route allows is
+ * never held whole. A body that declares a larger size is refused before any of it is read.
+ */
+export async function readCapped(req: Request, limit: number, message: string): Promise<string> {
+  const tooLarge = () => new ApiError(413, 'E00', message)
+  const declared = Number(req.headers.get('content-length') ?? '')
+  if (Number.isFinite(declared) && declared > limit) throw tooLarge()
+  if (!req.body) return ''
+  const reader = req.body.getReader(), parts: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > limit) { await reader.cancel().catch(() => {}); throw tooLarge() }
+    parts.push(value)
+  }
+  const all = new Uint8Array(size)
+  let at = 0
+  for (const part of parts) { all.set(part, at); at += part.length }
+  return new TextDecoder().decode(all)
+}
 const WRITES_PER_MINUTE = 120
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -79,8 +103,9 @@ export async function handle(req: Request, deps: Deps, routes: Route[]): Promise
         if (!m) return fail(new ApiError(428, 'E15', 'This change is missing the record version.'))
         version = Number(m[1])
       }
-      const raw = await req.text()
-      if (new TextEncoder().encode(raw).length > MAX_BODY) return fail(new ApiError(413, 'E00', 'That is too much text for one save.'))
+      let raw: string
+      try { raw = await readCapped(req, route.maxBody ?? MAX_BODY, route.maxBody ? 'That photo is too large.' : 'That is too much text for one save.') }
+      catch (e) { if (e instanceof ApiError) return fail(e); throw e }
       try { body = JSON.parse(raw || '{}') } catch { return fail(new ApiError(400, 'E00', 'The request could not be read.')) }
       if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(new ApiError(400, 'E00', 'The request could not be read.'))
     }

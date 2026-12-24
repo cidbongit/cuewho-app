@@ -9,7 +9,8 @@ const list = async (request: APIRequestContext, path: string) => (await (await r
 const field = (page: Page, name: string) => panel(page).locator(`#cwDraft [name=${name}]`)
 const CARD = ['Ngozi Adeyemi', 'Head of Partnerships', 'Harbour Lights Media', '+234 803 555 0142', 'ngozi@harbourlights.example', 'www.harbourlights.example', 'Stories that travel further'].join('\n')
 
-test.beforeEach(async ({ request }) => { await request.get('/__reset') })
+// Photos are switched off for this account, as for every account by default: the scan offers no selfie and keeps no picture.
+test.beforeEach(async ({ request }) => { await request.get('/__reset'); await request.get('/__photos?who=A&off=1') })
 
 test('in practice, the sample card is read by the reader shipped with the site', async ({ page }) => {
   const asked: string[] = []

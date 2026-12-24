@@ -14,6 +14,7 @@ export type Route = {
   name: string            // used in logs and receipts; never contains user text
   edit?: boolean          // needs If-Match
   open?: boolean          // account row not required
+  maxBody?: number        // bytes; only the photo routes raise it above the pipeline's 16 KB
   bare?: boolean          // the pipeline keeps no receipt (the account row it would hang on is being removed)
   run(ctx: Ctx, params: Record<string, string>, body: unknown, version: number | null): Promise<{ status: number; data: unknown }>
 }

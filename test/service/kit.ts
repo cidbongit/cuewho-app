@@ -23,8 +23,8 @@ export async function kit(opts: { accounts?: boolean; routes?: Route[] } = {}) {
   }
   const routes = opts.routes ?? allRoutes
   if (opts.accounts !== false) for (const [id, name] of [[A, 'Founder A'], [B, 'Founder B']])
-    await t.owner.query(`insert into cue.accounts(id,subject_key,display_name,notice_version,accepted_at,status)
-      values($1::uuid,$1::text,$2,'founder-test-2026-12',now(),'active')`, [id, name])
+    await t.owner.query(`insert into cue.accounts(id,subject_key,display_name,notice_version,accepted_at,status,photos)
+      values($1::uuid,$1::text,$2,'founder-test-2027-01',now(),'active',true)`, [id, name])
   const call: Call = async (as, method, path, o = {}) => {
     const headers: Record<string, string> = {}
     if (as) headers.authorization = 'Bearer ' + (as === 'A' ? 'tok-A' : as === 'B' ? 'tok-B' : as)

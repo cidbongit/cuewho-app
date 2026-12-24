@@ -862,7 +862,7 @@ function reviewSpoken(text,pid,card,proj){
   check('vMet','Save as an in-person meeting',card?base.met:d.met)+
   '<div id="vMeeting">'+grid(input('vEvent','Event',base.event||d.event,'maxlength="160"'),input('vVenue','Location',base.venue||d.venue,'maxlength="140"'))+'</div>'+
   textArea('vContext','Private context',base.conversation||d.privateText||[d.event,d.venue].filter(Boolean).join(' · '),'maxlength="800" placeholder="Optional detail for you only"')+
-  (card?para('You will return to the card for a final check and optional selfie.','meta'):basisSelect())+
+  (card?para(photosOn()?'You will return to the card for a final check and optional selfie.':'You will return to the card for a final check.','meta'):basisSelect())+
   actionsRow(btn(card?.editing?'Cancel':'Edit note',pop),cta(card?'Apply to draft':'Confirm & save',save,'Check'))+'</div>'
  },{nested:true,guard:()=>JSON.stringify(vals())!==initial,after(){
   if(!card)val('voicePerson').onchange=sync
@@ -1221,12 +1221,34 @@ function profile(id){
  modal('S08','Contact',()=>{
  let fs=db.facts.filter(f=>f.pid===id),ls=db.links.filter(l=>l.via===id||l.target===id),ts=db.tasks.filter(t=>t.pid===id&&t.status==='Open'),ev=db.events.filter(e=>e.pid===id)
  return between(phead(p),iconBtn('Edit person',()=>personEdit(id),'Pencil'))+row(tag(p.state,active(p)?'good':'warm'),tag(ties[p.tie]),tag(ago(last(id))+' · last exchange'),FROM[p.entrySource]?tag(FROM[p.entrySource],'','ScanLine'):'')+para([p.place,p.email,p.phone,p.website,p.address].filter(Boolean).join(' · ')||'No meeting details yet.')+(active(p)?row(cta('Quick capture',()=>capture(id),'Plus'),btn('Type a note',()=>voiceNote(id),'FileText'),btn('We talked today',()=>ask('Record an exchange?','Use this only for a conversation that took place today.','Record conversation',()=>{if(db.events.some(e=>e.pid===id&&e.kind==='Spoke'&&e.date===day()&&e.summary==='Conversation recorded'))return problem('Already recorded today.');record(id,'Spoke','Conversation recorded');commit('Conversation recorded');refreshPage('Last exchange updated')}),'MessageCircle'),linkBtn('Ask about',()=>beginBrief(fs.find(usable)?.tags[0]?'Who could help with '+fs.find(usable).tags[0]+'?':'','','',id),'Search')):hint('Review privately. No new calls or introductions.'))+
- meetingList(p)+block('Evidence and notes',row(btn('Add detail',()=>factEdit(id),'Plus')),fs.map(factBox).join('')||para('Save a specific experience, skill or offer to make this person discoverable.'))+
+ cardPictures(p)+meetingList(p)+block('Evidence and notes',row(btn('Add detail',()=>factEdit(id),'Plus')),fs.map(factBox).join('')||para('Save a specific experience, skill or offer to make this person discoverable.'))+
  block('Relationships',linkBtn('Add relationship',()=>linkEdit(id),'Plus'),ls.map(l=>menuRow(linkPhrase(l),fmt(l.date,true)+' · '+l.source,'Link2',()=>linkEdit(id,l.id))).join('')||para('No explicit links.'))+
  block('Open commitments',ts.map(t=>taskRow(t,true)).join('')||para('No open commitments.'))+
  block('History',linkBtn('Log outcome',()=>outcome(id),'ClipboardCheck'),historyEvents(ev))+
  block('Contact controls',row(active(p)?btn('Archive',()=>state('Archived'),'Archive'):btn('Restore',()=>state('Active'),'ArchiveRestore'),p.state!=='Do not contact'?btn('Do not contact',()=>state('Do not contact'),'Ban'):'',btn('Delete',()=>erase('person',id),'Trash2','btn danger')))
  })
+}
+// Pictures of a person's card that the member chose to keep. They are shown as kept: CueWho has not read them.
+function cardPictures(p){
+ let cards=p.cards||[],name=c=>c.side===2?'back':'front'
+ if(!cards.length)return ''
+ return `<section class="block cw-cards">${between('<h3>Business card</h3>',tag('Private','','LockKeyhole'))}<div class="cw-cardrow">${cards.map(c=>wrap(shotTag(c.id,'Open the picture of the '+name(c)+' of the card')+`<span>${ic('Maximize2',16)}${c.side===2?'Back':'Front'}</span>`,()=>modal('S08','Business card',()=>shotTag(c.id,'The '+name(c)+' of the card kept for '+p.name,'cw-large')+para('Kept as it was photographed. CueWho has not read or checked what is on it.','meta')+row(btn('Done',pop),linkBtn('Remove picture',()=>removeCard(p.id,c.id),'Trash2')),{wide:true}),'cw-view cw-cardview')).join('')}</div></section>`
+}
+function removeCard(pid,cid){
+ ask('Remove this picture?','The picture of the card will be deleted. The person and their details will stay. This cannot be undone. A backup copy can exist for up to seven days, then it is gone too.','Remove picture',()=>{
+  pop()
+  savePrivateChange('Card picture removed',()=>{
+   let p=person(pid)
+   if(!p||!(p.cards||[]).some(c=>c.id===cid))throw Error('missing')
+   p.cards=p.cards.filter(c=>c.id!==cid)
+   return pid
+  },id=>{
+   profile(id)
+   let receipt=live&&guard?.phase==='replay'&&guard.receipts?.[0]
+   if(receipt)return modal('S30','Deleted',()=>hint('Receipt '+receipt+' · Card picture deleted. A backup copy can exist for up to seven days, then it is gone too.','good','Check')+btn('Done',pop))
+   toast('Card picture removed')
+  })
+ },true)
 }
 function pickFact(){modal('S09','Choose a person',()=>btn('Add person',()=>personEdit('',id=>factEdit(id)),'UserPlus')+db.people.filter(active).map(p=>wrap(avatar(p)+title(p.name,p.role)+ic('Plus'),()=>factEdit(p.id))).join(''))}
 function factBox(f){
@@ -1396,6 +1418,7 @@ function switchPractice(next){
  go()
 }
 function lock(msg=''){
+ hooks.store?.forgetPhotos?.()
  say('');$('#toast').textContent='';$('#toast').classList.remove('show')
  closeAll();tabKey(null);account=null;session=null;practice=false;live=false;liveId='';db=empty({name:''});freshScope();expiredReason=msg;area='gate';forgetPage();paint();window.scrollTo(0,0)
 }
@@ -1478,15 +1501,25 @@ async function enter(){
  let a
  try{a=await hooks.store.account()}catch(e){return lock(e?.code==='E13'?'Sign in to continue.':e?.message||'Could not reach CueWho. Try again.')}
  if(!a)return firstTime()
+ if(a.noticeCurrent===false)return noticeChanged()
  await enterLive()
+}
+// The notice has changed since this member accepted it. They read and accept the new one before going in.
+function noticeChanged(){
+ closeAll();area='gate';paint()
+ modal('S04','The privacy notice has changed',()=>para('CueWho can now keep photos, when you choose to: a selfie with someone you met, and a small picture of a business card. The notice says how they are kept, who can see them and how to remove them.')+para('Nothing you have already saved has changed.','meta')+linkBtn('Read the privacy notice',()=>notice(true),'ShieldCheck')+check('accept','I have read and accept the updated privacy notice.',false,'required')+actionsRow(btn('Not now',async()=>{await hooks.auth.signOut(false);lock('')}),cta('Accept and continue',async()=>{
+  if(!valid())return
+  try{await hooks.store.acceptNotice(NOTICE)}catch(e){return problem(e.message)}
+  await enterLive()
+ },'Check')))
 }
 function firstTime(){
  closeAll();area='gate';paint()
  let key=crypto.randomUUID()
- modal('S04','Before you start',()=>para('CueWho keeps your notes about people you know, so you can find who to call. Only you can see them.')+input('name','Your name','','maxlength="120" required autocomplete="name"')+linkBtn('Read the privacy notice',notice,'ShieldCheck')+check('adult','I am 18 or over, and I accept the privacy notice.',false,'required')+actionsRow(btn('Not now',async()=>{await hooks.auth.signOut(false);lock('')}),cta('Accept and continue',async()=>{
+ modal('S04','Before you start',()=>para('CueWho keeps your notes about people you know, so you can find who to call. Only you can see them.')+input('name','Your name','','maxlength="120" required autocomplete="name"')+linkBtn('Read the privacy notice',()=>notice(true),'ShieldCheck')+check('adult','I am 18 or over, and I accept the privacy notice.',false,'required')+actionsRow(btn('Not now',async()=>{await hooks.auth.signOut(false);lock('')}),cta('Accept and continue',async()=>{
   if(!valid())return
   let v=vals();if(!writing(v.name))return
-  try{await hooks.store.createAccount({displayName:v.name,adult:true,noticeVersion:'founder-test-2026-12'},key)}catch(e){return problem(e.message)}
+  try{await hooks.store.createAccount({displayName:v.name,adult:true,noticeVersion:NOTICE},key)}catch(e){return problem(e.message)}
   await enterLive()
  },'Check')))
 }
@@ -1533,8 +1566,8 @@ function settingsPage(){
  visit('S27')
  return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut'))+block('Your data',para('Take a copy of everything you have saved, as Excel files you can read or as a data file.','meta'),row(btn('Export your records',()=>exportLive(),'Download')),para('Deleting your account removes everything you have saved in CueWho and your sign-in.','meta'),row(btn('Delete account',()=>erase('account'),'Trash2','btn danger'))):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
 }
-function notice(){
- if(live)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice founder-test-2026-12',para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept. If you dictate a note, the speech is turned into words by your phone, keyboard or browser, not by CueWho. How that is done is set on your device. CueWho receives the words, not the audio.'),para('If you scan a business card, the picture is read on your own device and is not sent to CueWho or kept. Only the details you confirm are saved.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct a person, a detail or a route, and archive or block a person. The wording of a follow-up and a line of history cannot be edited once saved: close the follow-up and add a new one, or add a new line. How you met (the event, the place, the date and your note) can be edited. You can delete a person, a detail, a route, a follow-up, a meeting, a project or a question. Any other line of history goes when its person is deleted. You can delete your whole account from Settings.'),para('What you delete is removed from CueWho straight away. A backup copy can exist for up to seven days, then it is gone too. Sign-in is run for CueWho by Supabase, and its own log of sign-in events (the email address used and the time) can remain after you delete your account.'))+block('Taking a copy',para('From Settings you can download everything you have saved, including drafts on questions that have gone out of date, or your people and notes as a spreadsheet file. The file is made when you ask for it, and CueWho keeps no copy of it.'))+actionsRow(btn('Done',pop)))
+function notice(signedIn=live){
+ if(signedIn===true)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice '+NOTICE,para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept. If you dictate a note, the speech is turned into words by your phone, keyboard or browser, not by CueWho. How that is done is set on your device. CueWho receives the words, not the audio.'),para('If you scan a business card, the picture is read on your own device. It is not sent to CueWho unless you tick “Keep a picture of this card”. If you do, a small copy is kept with that person. It holds whatever is printed or written on the card, and CueWho does not read it or check it.'),para('CueWho does not read your phone’s address book or any file of your connections in bulk. Where CueWho lets you bring in a person from your phone or from a file, you choose one person at a time, the reading happens on your device, and only what you confirm is saved.'))+block('Photos',para('If photos are switched on for your account, you can keep a selfie with someone you met. Save one only when everyone in it is an adult and has agreed to you keeping it. CueWho asks you to confirm this each time.'),para('A photo is kept as a plain picture until you remove it. CueWho removes the location and camera details a phone adds to a photo, never uses a photo to recognise or match anyone, and shows it to no one but you. Photos are kept in the same database as your notes.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. Do not keep a photo of a child, or of anyone who has not agreed. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct a person, a detail or a route, and archive or block a person. The wording of a follow-up and a line of history cannot be edited once saved: close the follow-up and add a new one, or add a new line. How you met (the event, the place, the date and your note) can be edited. You can delete a person, a detail, a route, a follow-up, a meeting, a photo, a project or a question. Deleting a meeting deletes its selfie, and deleting a person deletes their photos. Any other line of history goes when its person is deleted. You can delete your whole account from Settings.'),para('What you delete is removed from CueWho straight away. A backup copy can exist for up to seven days, then it is gone too. Sign-in is run for CueWho by Supabase, and its own log of sign-in events (the email address used and the time) can remain after you delete your account.'))+block('Taking a copy',para('From Settings you can download everything you have saved, including drafts on questions that have gone out of date, or your people and notes as a spreadsheet file. The download says how many photos CueWho holds for you, but does not contain them. The file is made when you ask for it, and CueWho keeps no copy of it.'))+actionsRow(btn('Done',pop)))
  modal('S28','Privacy and support',()=>block('Private prototype · Notice 1.1',para('Use invented details only. Practice is held in this tab until reload or exit. A separate test account stores fictional content in this browser until you erase it. Anyone with access to the browser may be able to read it.'),para('Scan a fictional card or use a staged photo with consent. Recognition happens on this device. CueWho discards the card image and raw text. Meeting photos stay with the contact and are excluded from exports, matching and message drafts. The phone may keep its own copy. Remove a photo from the meeting or delete the contact to remove its photos here.'),para('Voice capture starts only when you choose it. On-device mode needs local recognition. A separate browser service may send audio to its provider if you opt in. Keyboard dictation follows your device settings. CueWho keeps no audio or raw transcript. Confirmed fields follow your selected mode.'),para('No real invitations, messages, analytics or support requests are sent. This demo never reads an address book or inbox. Copies and downloaded files remain outside CueWho.'))+block('In the proposed service',para('An adult member controls their own network. Access requests, corrections and deletion need identity checks. Support would see redacted diagnostics. No real records are accepted here.'))+block('Raise a concern',select('kind','Request type',['Correction','Removal','Information request','Product support'])+input('ref','Test reference (optional)','','maxlength="50" placeholder="Fictional reference only"')+btn('Preview request',()=>{let v=vals();if(risky(v.ref))return problem('Use a fictional reference only.');modal('S28','Support preview',()=>para(v.kind+' · '+(v.ref||'No reference'),'ink')+hint('Simulation only. No message was sent and no account lookup was made. The service would verify the requester privately.')+btn('Done',pop))},'Eye')))
 }
 function privacy(){
@@ -1799,12 +1832,13 @@ async function decodeLocalImage(file,max){
  }finally{URL.revokeObjectURL(u)}
 }
 function compressMeetingImage(c){
- let data
+ let data,k
  for(let [s,q] of [[1024,.80],[900,.73],[768,.7],[610,.66],[480,.58]]){
-  data=fitPixels(c,s).toDataURL('image/jpeg',q)
+  k=fitPixels(c,s);data=k.toDataURL('image/jpeg',q)
   if(data.length<=190000)break
  }
  if(!/^data:image\/jpeg;base64,/.test(data)||data.length>220000)throw Error('Choose a smaller photo.')
+ if(Math.min(k.width,k.height)<200)throw Error('That photo is too small. Choose one at least 200 pixels on its shorter side.')
  return data
 }
 function photoInputs(prefix,front=false){
@@ -1843,31 +1877,53 @@ function openLens(prefix,front,done){
   }catch{fail()}
  }})
 }
+// Photos. Signed in, with photos switched on for the account and the current notice accepted, a meeting can hold a
+// selfie and a person the pictures of their card. The service holds each picture; the screens hold its id and ask
+// for the picture when it is on screen. Practice has no photos.
+const NOTICE='founder-test-2027-01'
+const photosOn=()=>live&&BUILD.selfie&&!!db.user?.photos&&!!db.user?.noticeCurrent
+const shotOf=e=>e.photo||e.photoId||''
+const shotTag=(shot,alt,cls='')=>`<img${cls?` class="${cls}"`:''} ${/^data:image\/jpeg;base64,/.test(shot)?'src':'data-shot'}="${esc(shot)}" alt="${esc(alt)}">`
+function fillShots(){
+ for(let img of $$('img[data-shot]')){
+  let id=img.dataset.shot;img.removeAttribute('data-shot')
+  hooks.store.photo(id).then(src=>{img.src=src},()=>{img.alt='This picture could not be loaded.'})
+ }
+}
+// A small copy of a card, for keeping with the person: at most 800 pixels on its longer side and 120 KB.
+function cardCopy(src,turns,cut){
+ let data,k
+ for(let [size,q] of [[800,.8],[800,.68],[720,.62],[640,.56],[560,.5]]){k=fitPixels(src,size,turns,cut);data=k.toDataURL('image/jpeg',q);if(data.length<=150000)break}
+ if(!/^data:image\/jpeg;base64,/.test(data)||data.length>160000||Math.min(k.width,k.height)<120)throw Error('This card picture cannot be kept. Untick “Keep a picture of this card” to save the details.')
+ return data
+}
 function photoEditor(entry={}){
- let photo=entry.photo||'',sample=!!entry.photoSample,was=photo,number=0,working=false,root
+ let photo=entry.photo||'',saved=entry.photoId||'',sample=!!entry.photoSample,was=photo,number=0,working=false,root
  function body(){
   if(working)return `<div role="status" class="cw-busy">${ic('Loader2')}Preparing photo…</div>`
+  // A selfie the service already holds: shown, and removed on its own before another can take its place.
+  if(saved&&!photo)return `<figure class="cw-shot">${shotTag(saved,'Meeting selfie')}</figure>`+para('To change this photo, remove it first.','meta')+row(linkBtn('Remove selfie',()=>removeMemory(entry.pid,entry.id,true),'Trash2'))
   let controls=row(btn(photo?'Retake':'Take selfie',()=>openLens('self',true,c=>apply(c)),'Camera'),btn('Choose photo',()=>pickPhoto('self','File'),'Image'))
-  if(photo)return `<figure class="cw-shot"><img src="${esc(photo)}" alt="Meeting selfie preview">${sample?'<figcaption>Fictional sample</figcaption>':''}</figure>`+controls+row(linkBtn('Remove photo',()=>{photo='';sample=false;update();say('Photo removed from draft')},'Trash2'))+(!sample&&photo!==was?check('consentPhoto','Everyone in the photo agreed to have it saved with this meeting.',false,'required'):'')
-  return controls+linkBtn('Try sample selfie',()=>{photo=art.meeting;sample=true;update();say('Fictional sample selfie attached')},'FlaskConical')
+  if(photo)return `<figure class="cw-shot"><img src="${esc(photo)}" alt="Meeting selfie preview">${sample?'<figcaption>Fictional sample</figcaption>':''}</figure>`+controls+row(linkBtn('Remove photo',()=>{photo='';sample=false;update();say('Photo removed from draft')},'Trash2'))+(!sample&&photo!==was?check('consentPhoto',live?'Everyone in this photo is an adult and agreed to me keeping it.':'Everyone in the photo agreed to have it saved with this meeting.',false,'required'):'')
+  return controls+(live?'':linkBtn('Try sample selfie',()=>{photo=art.meeting;sample=true;update();say('Fictional sample selfie attached')},'FlaskConical'))
  }
  function syncConsent(){let consent=val('consentPhoto',root);if(consent)consent.disabled=!!root.closest('[hidden]')}
  function update(){root.innerHTML=body()}
  function apply(c){
   try{photo=compressMeetingImage(c);sample=false;working=false;update();syncConsent();say('Selfie attached to the draft')}
-  catch{working=false;update();problem('Unable to prepare this image. Try a smaller JPG or PNG.')}
+  catch(e){working=false;update();problem(/too small/.test(e?.message||'')?e.message:'Unable to prepare this image. Try a smaller JPG or PNG.')}
  }
  return {
-  html:()=>!BUILD.selfie?'':`<section class="cw-photo">${between('<h3>Meeting selfie</h3>',tag('Optional','lav'))}${para('Ask first. Only use a staged photo with consenting adults or the sample.','meta')}${photoInputs('self',true)}<div id="cwPhoto" class="cw-stack">${body()}</div></section>`,
+  html:()=>!photosOn()?'':`<section class="cw-photo">${between('<h3>Meeting selfie</h3>',tag('Optional','lav'))}${para('Ask first. The photo is kept with this meeting until you remove it, and only you can see it. It is never used to recognise anyone.','meta')}${saved&&!photo?'':photoInputs('self',true)}<div id="cwPhoto" class="cw-stack">${body()}</div></section>`,
   bind(){root=$('#cwPhoto');if(!root)return
-   for(let kind of ['File','Take'])$('#self'+kind).onchange=async e=>{
+   for(let kind of ['File','Take'])if($('#self'+kind))$('#self'+kind).onchange=async e=>{
     let file=e.target.files?.[0];e.target.value='';if(!file)return
     let n=++number;working=true;update()
     try{let c=await decodeLocalImage(file,1024);if(n===number&&root)apply(c)}
     catch(err){if(n===number&&root){working=false;update();if(root.isConnected)problem(err.message)}}
    }
   },
-  value:()=>photo?{photo,photoSample:sample}:{},changed:()=>photo!==was,ready:()=>!working||problem('Wait for the photo to finish.'),
+  value:()=>photo?{photo,photoSample:sample,...(!sample&&photo!==was&&val('consentPhoto',root)?.checked?{photoConsent:true}:{})}:{},changed:()=>photo!==was,ready:()=>!working||problem('Wait for the photo to finish.'),
   clear(){number++;photo='';sample=false;working=false;root=null}
  }
 }
@@ -1981,29 +2037,29 @@ function keepMeeting(pid,v,photo,mid=''){
  if(v.met===false)return
  let e=mid?db.events.find(t=>t.pid===pid&&t.id===mid):record(pid,'Met','')
  if(!e)throw Error('missing')
- delete e.photo;delete e.photoSample
+ delete e.photo;delete e.photoSample;delete e.photoConsent
  Object.assign(e,{memory:true,date:v.metOn,event:v.event,venue:v.venue,note:v.conversation,summary:[v.event,v.venue].filter(Boolean).join(' · ')||'Met in person',...photo})
 }
 function meetingList(p){
  let moments=meetingsFor(p.id),prior=db.events.some(e=>e.pid===p.id&&e.kind==='Met'&&!e.memory&&e.date<=moments[0]?.date)
  let action=()=>meetingEdit(p.id),can=BUILD.meetings&&active(p)
- if(!moments.length)return can?wrap(tile(BUILD.selfie?'Camera':'CalendarDays','lav')+title(BUILD.selfie?'Add meeting selfie':'Add how you met',BUILD.selfie?'Save a photo, the event and a private note.':'Save the event, the place and a private note.')+ic('ChevronRight'),action,'rowbtn menu cw-add'):''
- return `<section class="block cw-meetings">${between('<h3>How you met</h3>',can?linkBtn('Add meeting',action,'Plus'):'')}${moments.map((e,i)=>`<article class="cw-memory">${between(tag((i?'Met again':prior?'Meeting':'First meeting')+' · '+fmt(e.date,true),'lav','CalendarDays'),can?iconBtn('Edit meeting',()=>meetingEdit(p.id,e.id),'Pencil'):'')}${BUILD.selfie&&e.photo?wrap(`<img src="${esc(e.photo)}" alt="Open meeting selfie"><span>${ic('Maximize2',16)}${e.photoSample?'Sample selfie':'View selfie'}</span>`,()=>modal('S08','Meeting selfie',()=>`<img class="cw-large" src="${esc(e.photo)}" alt="Meeting selfie with ${esc(p.name)}">`+title(p.name,[e.event,e.venue,fmt(e.date,true)].filter(Boolean).join(' · '))+row(btn('Done',pop),linkBtn('Remove selfie',()=>removeMemory(p.id,e.id,true),'Trash2')),{wide:true}),'cw-view') :''}${title(e.event||'Met in person',e.venue)}${e.note?para(e.note,'cw-note'):''}${between(tag('Private','','LockKeyhole'),!BUILD.selfie||!can?'':e.photo?linkBtn('Remove selfie',()=>removeMemory(p.id,e.id,true),'Trash2'):linkBtn('Add selfie',()=>meetingEdit(p.id,e.id,true),'Camera'))}</article>`).join('')}</section>`
+ if(!moments.length)return can?wrap(tile('CalendarDays','lav')+title('Add how you met',photosOn()?'Save the event, the place, a private note and a selfie.':'Save the event, the place and a private note.')+ic('ChevronRight'),action,'rowbtn menu cw-add'):''
+ return `<section class="block cw-meetings">${between('<h3>How you met</h3>',can?linkBtn('Add meeting',action,'Plus'):'')}${moments.map((e,i)=>`<article class="cw-memory">${between(tag((i?'Met again':prior?'Meeting':'First meeting')+' · '+fmt(e.date,true),'lav','CalendarDays'),can?iconBtn('Edit meeting',()=>meetingEdit(p.id,e.id),'Pencil'):'')}${shotOf(e)?wrap(`${shotTag(shotOf(e),'Open meeting selfie')}<span>${ic('Maximize2',16)}${e.photoSample?'Sample selfie':'View selfie'}</span>`,()=>modal('S08','Meeting selfie',()=>shotTag(shotOf(e),'Meeting selfie with '+p.name,'cw-large')+title(p.name,[e.event,e.venue,fmt(e.date,true)].filter(Boolean).join(' · '))+row(btn('Done',pop),linkBtn('Remove selfie',()=>removeMemory(p.id,e.id,true),'Trash2')),{wide:true}),'cw-view') :''}${title(e.event||'Met in person',e.venue)}${e.note?para(e.note,'cw-note'):''}${between(tag('Private','','LockKeyhole'),!can?'':shotOf(e)?linkBtn('Remove selfie',()=>removeMemory(p.id,e.id,true),'Trash2'):photosOn()?linkBtn('Add selfie',()=>meetingEdit(p.id,e.id,true),'Camera'):'')}</article>`).join('')}</section>`
 }
 function removeMemory(id,mid,onlyPhoto){
- ask(onlyPhoto?'Remove selfie?':'Delete meeting?',onlyPhoto?'The date, place and your note will stay with this contact.':live?'The date, the place and your meeting note will be deleted. The contact and separate follow-ups will stay. This cannot be undone. A backup copy can exist for up to seven days, then it is gone too.':'The photo, date and meeting note will be removed. The contact and separate promises will stay.',onlyPhoto?'Remove selfie':'Delete meeting',()=>{
+ ask(onlyPhoto?'Remove selfie?':'Delete meeting?',onlyPhoto?(live?'The photo will be deleted. The date, the place and your note will stay with this contact. This cannot be undone. A backup copy can exist for up to seven days, then it is gone too.':'The date, place and your note will stay with this contact.'):live?'The date, the place and your meeting note will be deleted. The contact and separate follow-ups will stay. This cannot be undone. A backup copy can exist for up to seven days, then it is gone too.':'The photo, date and meeting note will be removed. The contact and separate promises will stay.',onlyPhoto?'Remove selfie':'Delete meeting',()=>{
   pop()
   savePrivateChange(onlyPhoto?'Selfie removed':'Meeting removed',()=>{
    let e=db.events.find(t=>t.id===mid&&t.pid===id&&t.memory)
    if(!e)throw Error('missing')
-   if(onlyPhoto){delete e.photo;delete e.photoSample}
+   if(onlyPhoto){delete e.photo;delete e.photoSample;delete e.photoId}
    else db.events=db.events.filter(t=>t.id!==mid)
    return id
   },pid=>{
    profile(pid)
    // Signed in, the receipt is the service's own; it is known when the action runs for real after the save.
-   let receipt=live&&!onlyPhoto&&guard?.phase==='replay'&&guard.receipts?.[0]
-   if(receipt)return modal('S30','Deleted',()=>hint('Receipt '+receipt+' · Meeting deleted. A backup copy can exist for up to seven days, then it is gone too.','good','Check')+btn('Done',pop))
+   let receipt=live&&guard?.phase==='replay'&&guard.receipts?.[0]
+   if(receipt)return modal('S30','Deleted',()=>hint('Receipt '+receipt+(onlyPhoto?' · Selfie deleted. The meeting is still here.':' · Meeting deleted.')+' A backup copy can exist for up to seven days, then it is gone too.','good','Check')+btn('Done',pop))
    toast(onlyPhoto?'Selfie removed':'Meeting deleted')
   })
  },true)
@@ -2127,7 +2183,7 @@ function suppressEdgeArt(canvas){
 
 function scanCard(action=''){
  let sharpness=0,layout=false,edited=new Set(),prior={},lastCount=null
- let source=null,angle=0,trim=0,lastText='',heldText='',sides=1,awaiting=false,lastParsed={},reader=null,turn=0,busyPhoto=false,scanned=false,changed=false,preview=null,photo=photoEditor(),frame,initial,started=false
+ let source=null,angle=0,trim=0,lastText='',heldText='',sides=1,awaiting=false,lastParsed={},reader=null,turn=0,busyPhoto=false,scanned=false,changed=false,preview=null,photo=photoEditor(),frame,initial,started=false,held=null
  let root,msg,holder,buttons,raw,draft,choicesBox,subtitle,review=null
  function annotate(){
   if(busyPhoto)return
@@ -2153,12 +2209,12 @@ function scanCard(action=''){
 
  let activeFrame=()=>stack.includes(frame)
  function cleanup(){
-  turn++;reader?.cancel();reader=null;source=preview=null;photo.clear();lastText='';lastParsed={}
+  turn++;reader?.cancel();reader=null;source=preview=held=null;photo.clear();lastText='';lastParsed={}
   if(root){root.innerHTML='';root=holder=buttons=raw=draft=choicesBox=msg=null}
  }
  function intro(){
   return `<section id="cwRead" class="cw-stack">${photoInputs('card')}<div id="cwSource"></div><div id="cwControls"></div><div id="cwMessage" role="status"></div><div id="cwRaw" hidden></div></section>`+
-   `<section class="cw-stack" id="cwDraft" hidden>${between('<h3>Contact details</h3>',tag('Draft','lav','Pencil'))}${input('name','Full name','','required maxlength="120" autocomplete="off" placeholder="Check the name on the card"')}<div id="cwNameHelp" class="cw-stack"></div>${grid(input('role','Role','','maxlength="160" autocomplete="off"'),input('org','Organisation','','maxlength="160" autocomplete="off"'))}${input('phone','Phone with country code','','type="tel" maxlength="32" autocomplete="off" placeholder="+234 …"')}${input('email','Email','','type="email" maxlength="254" autocomplete="off"')}<div id="cwAlt" class="cw-stack" hidden></div>${grid(input('city','City','','maxlength="80" autocomplete="off"'),input('website','Website','','inputmode="url" maxlength="240" autocomplete="off"'))}${input('address','Business address','','maxlength="240" autocomplete="off"')}<section id="cwVoice" class="vPanel"></section>${meetingFields(photo,{},true)}
+   `<section class="cw-stack" id="cwDraft" hidden>${between('<h3>Contact details</h3>',tag('Draft','lav','Pencil'))}${input('name','Full name','','required maxlength="120" autocomplete="off" placeholder="Check the name on the card"')}<div id="cwNameHelp" class="cw-stack"></div>${grid(input('role','Role','','maxlength="160" autocomplete="off"'),input('org','Organisation','','maxlength="160" autocomplete="off"'))}${input('phone','Phone with country code','','type="tel" maxlength="32" autocomplete="off" placeholder="+234 …"')}${input('email','Email','','type="email" maxlength="254" autocomplete="off"')}<div id="cwAlt" class="cw-stack" hidden></div>${grid(input('city','City','','maxlength="80" autocomplete="off"'),input('website','Website','','inputmode="url" maxlength="240" autocomplete="off"'))}${input('address','Business address','','maxlength="240" autocomplete="off"')}${photosOn()?`<div id="cwKeep" class="cw-stack" hidden>${check('keepCard','Keep a picture of this card',false)}${para('The picture is kept as it is. CueWho cannot check what is printed or written on it.','meta')}</div>`:''}<section id="cwVoice" class="vPanel"></section>${meetingFields(photo,{},true)}
    <section class="cw-follow">${check('follow','Set a follow-up',false)}<div hidden id="cwPromise" class="cw-stack">${select('promiseSide','Who follows up?',[['Mine','I owe them'],['Theirs','Waiting for them']],'Mine','disabled')}${input('promise','Commitment','','placeholder="Send the studio brief" maxlength="450" required disabled')}${grid(dateInput('dueOn','Due date',day(1),'disabled'),select('forProject','Project',projectOpts(),'','disabled'))}</div></section>
    ${basisSelect()}${localInfo()}${actionsRow(btn('Cancel',back),cta('Confirm & save',confirmDraft,'UserRoundCheck','id="cwSave"'))}</section>`
  }
@@ -2194,7 +2250,7 @@ function scanCard(action=''){
    return
   }
   if(!source){
-   holder.innerHTML=`<div class="cw-start">${miniCard()}<h3>Scan a business card</h3>${para(live?'Hold the phone level and fill the frame. CueWho reads the card on this device and discards the picture when you leave this screen. Nothing is sent until you confirm the details.':'Hold the phone level and fill the frame. CueWho will read the card here on your device.')}</div>`
+   holder.innerHTML=`<div class="cw-start">${miniCard()}<h3>Scan a business card</h3>${para(live?(photosOn()?'Hold the phone level and fill the frame. CueWho reads the card on this device. The picture is discarded when you leave this screen, unless you choose to keep a copy with the person. Nothing is sent until you confirm the details.':'Hold the phone level and fill the frame. CueWho reads the card on this device and discards the picture when you leave this screen. Nothing is sent until you confirm the details.'):'Hold the phone level and fill the frame. CueWho will read the card here on your device.')}</div>`
    buttons.innerHTML=`<div class="cw-camera-actions">${cta('Open camera',camera,'Camera')}${btn('Choose photo',()=>pickPhoto('card','File'),'Image')}</div>`+row(live?'':linkBtn('Try sample card',sample,'FlaskConical'),live?'':linkBtn('Try blurred card',sampleBlur,'Contrast'),linkBtn('Paste text',()=>paste(),'Clipboard'),draft.hidden?linkBtn('Enter manually',manual,'Pencil'):'',scanned?linkBtn('Add the other side',otherSide,'Plus'):'')+(live?'':para('Use a fictional card for this demo. CueWho discards the card image when you leave the draft.','meta'))
   }else{
    buttons.innerHTML=`<div class="cw-choices">${linkBtn('Retake',camera,'Camera')}${linkBtn('Choose photo',()=>pickPhoto('card','File'),'Image')}${linkBtn('Rotate',()=>{angle=(angle+1)%4;read(layout)},'RotateCw')}${linkBtn('Trim & sharpen',adjust,'Crop')}${scanned?linkBtn('Add the other side',otherSide,'Plus'):''}</div>${trim||sharpness?para('Trim '+Math.round(trim*100)+'% · Sharpen '+sharpness+'%','meta'):''}`
@@ -2248,10 +2304,20 @@ function scanCard(action=''){
  function otherSide(){
   if(busyPhoto)return
   for(let k of Object.keys(cardFields)){let f=val(k,draft);if(f.value.trim()){edited.add(k);f.removeAttribute('data-filled');f.removeAttribute('data-recheck')}}
+  held=source?{src:source,angle,trim}:held
   heldText=lastText;lastParsed={};prior={};lastCount=null;sides++;awaiting=true
   msg.innerHTML='';controls()
  }
+ // The pictures to keep with the person, when the member ticked the box: this side, and the side read before it.
+ function keptPictures(){
+  let box=$('#cwKeep',draft)
+  if(!photosOn()||!box||box.hidden||!val('keepCard',draft).checked)return []
+  let sides=[held,source&&{src:source,angle,trim}].filter(Boolean)
+  if(sides.length===2&&sides[0].src===sides[1].src)sides.pop()
+  return sides.map((x,i)=>({side:i+1,jpeg:cardCopy(x.src,x.angle,x.trim)}))
+ }
  function showPreview(){
+  let box=$('#cwKeep',draft);if(box)box.hidden=false
   holder.innerHTML=wrap(`<img src="${preview.toDataURL('image/jpeg',.88)}" alt="Card preview"><span>${ic('Maximize2',16)} Enlarge</span>`,()=>modal('S23','Card preview',()=>`<img src="${preview.toDataURL('image/jpeg',.93)}" alt="Business card" class="cw-large">`+btn('Back to draft',pop,'ChevronLeft'),{wide:true}),'cw-view cw-cardview')
  }
  function waiting(value,s='Reading the card…'){
@@ -2335,7 +2401,7 @@ function scanCard(action=''){
    target.scrollIntoView({block:'start'})
    if(to==='photo')$('button',target)?.focus({preventScroll:true});else val('event',draft).focus({preventScroll:true})
   }
-  raw.innerHTML=`<div class="cw-skip">${linkBtn(live?'Add a note':'Add voice note',annotate,live?'FileText':'Mic2')}${linkBtn('Add meeting details',()=>jump('event'),'CalendarDays')}${BUILD.selfie?linkBtn('Add selfie',()=>jump('photo'),'Camera'):''}</div><details class="cw-printed"><summary>Text read from the card</summary><pre>${esc(text)}</pre>${linkBtn('Edit recognised text',paste,'Pencil')}${para('CueWho keeps only the confirmed fields. The card image and scanned text are discarded.','meta')}</details>`
+  raw.innerHTML=`<div class="cw-skip">${linkBtn(live?'Add a note':'Add voice note',annotate,live?'FileText':'Mic2')}${linkBtn('Add meeting details',()=>jump('event'),'CalendarDays')}${photosOn()?linkBtn('Add selfie',()=>jump('photo'),'Camera'):''}</div><details class="cw-printed"><summary>Text read from the card</summary><pre>${esc(text)}</pre>${linkBtn('Edit recognised text',paste,'Pencil')}${para(photosOn()?'CueWho keeps only the confirmed fields. The scanned text is discarded, and so is the card picture unless you tick “Keep a picture of this card”.':'CueWho keeps only the confirmed fields. The card image and scanned text are discarded.','meta')}</details>`
   let alt=''
   for(let [k,items] of [['phone',result.phones],['email',result.emails]])if(items.length>1)alt+=title('Choose '+(k==='phone'?'a phone number':'an email'))+row(...items.slice(0,5).map(s=>btn(s,()=>{let f=val(k);f.value=s;f.removeAttribute('data-filled');f.focus()},'Check','chip')))
   choicesBox.hidden=!alt;choicesBox.innerHTML=alt
@@ -2351,13 +2417,16 @@ function scanCard(action=''){
   v.phone=cardPhone(v.phone)
   if(v.phone&&!/^\+[1-9]\d{6,14}$/.test(v.phone))return problem('Use a country code such as +234, or a local Nigerian mobile number.',val('phone'))
   if(v.website&&/^(?:javascript|data|file):/i.test(v.website))return problem('Enter a business website or leave the field empty.',val('website'))
-  let info=Object.fromEntries(Object.keys(cardFields).map(k=>[k,v[k]])),matches=duplicates(info)
+  let info=Object.fromEntries(Object.keys(cardFields).map(k=>[k,v[k]])),matches=duplicates(info),shots
+  try{shots=keptPictures()}catch(e){return problem(e.message)}
   function finish(existing='',patch={}){
    if(existing&&!active(person(existing)))return problem('Choose an active contact.')
-   if(existing&&!Object.keys(patch).length&&!v.met&&!v.follow)return problem('There are no new details to add to this person.')
+   if(existing&&shots.length&&person(existing).cards?.length)return problem('This person already has a card picture. Remove it from their page first, or untick “Keep a picture of this card”.')
+   if(existing&&!Object.keys(patch).length&&!v.met&&!v.follow&&!shots.length)return problem('There are no new details to add to this person.')
    savePrivateChange('Contact capture confirmed',()=>{
     let p=existing?person(existing):addPerson(info.name,{...info,tie:v.met?1:0,basis:'Fictional adult · notice 1.0',entrySource:scanned?'Business card':'Manual'})
     if(existing&&Object.keys(patch).length){invalidate(k=>k.pid===p.id||k.target===p.id);Object.assign(p,patch)}
+    if(shots.length){p.cardShots=shots;p.keepCard=true}
     keepMeeting(p.id,v,photo.value())
     if(review){
      if(!review.met&&!v.met&&review.context)addFact(p.id,review.context,{kind:'Private note',date:review.date,source:'Reviewed note'})
@@ -2440,6 +2509,7 @@ async function enterLive(){
  liveId=db.user.id||'';lastActivity=Date.now();expiryWarning=false
  ;[area,current]=reload?recall():['discover',''];remember();paint();window.scrollTo(0,0)
 }
+new MutationObserver(fillShots).observe(document.body,{childList:true,subtree:true})
 document.addEventListener('click',e=>{let b=e.target.closest('[data-go]');if(b&&!b.disabled){e.preventDefault();dispatch(b.dataset.go,b)}})
 document.addEventListener('change',e=>{if(e.target.dataset.change)dispatch(e.target.dataset.change,e.target)})
 document.addEventListener('input',()=>{if(session)lastActivity=Date.now()})

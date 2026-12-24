@@ -4,8 +4,9 @@ import { ApiError, field } from '../errors.ts'
 import { LIMITS, text } from '../rules/fields.ts'
 import { edit, sent, type Sets } from './util.ts'
 
-export const NOTICE_VERSION = 'founder-test-2026-12'
-const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", reminders, status, version::int as version`
+// founder-test-2027-01 (release 2B) adds photos: a selfie on a meeting, and a card picture when the member chooses.
+export const NOTICE_VERSION = 'founder-test-2027-01'
+const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", photos, reminders, status, version::int as version`
 
 export const accountRoutes: Route[] = [
   { method: 'GET', path: '/account', name: 'account.read', open: true, run: async ctx => {
@@ -25,6 +26,15 @@ export const accountRoutes: Route[] = [
        values($1::uuid, $1::text, $2, $3, $4::timestamptz, 'active', $4::timestamptz, $4::timestamptz) returning id, version::int as version`,
       [ctx.accountId, displayName, NOTICE_VERSION, ctx.now.toISOString()])
     return { status: 201, data: rows[0] }
+  } },
+  // Accepting a newer notice. The version must be the current one; an older or made-up version is refused.
+  { method: 'POST', path: '/account/notice', name: 'account.notice', run: async (ctx, _p, raw) => {
+    if ((raw as Record<string, unknown>).noticeVersion !== NOTICE_VERSION) throw field('Read and accept the current notice.')
+    const rows = await ctx.sql.query(
+      `update accounts set notice_version = $2, accepted_at = $3::timestamptz where id = $1::uuid
+       returning notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", version::int as version`,
+      [ctx.accountId, NOTICE_VERSION, ctx.now.toISOString()])
+    return { status: 200, data: rows[0] }
   } },
   { method: 'PATCH', path: '/account', name: 'account.edit', edit: true, run: async (ctx, _p, raw, version) => {
     const body = raw as Record<string, unknown>, sets: Sets = {}

@@ -10,6 +10,7 @@ export const PERSON = `id, version::int as version, display_name as "displayName
   coalesce(role_title,'') as "roleTitle", coalesce(city,'') as city, coalesce(email,'') as email, coalesce(phone_e164,'') as "phoneE164",
   coalesce(relationship,'') as relationship, tie::int as tie, coalesce(met_at,'') as "metAt", notice_ref as "noticeRef", state,
   coalesce(website,'') as website, coalesce(work_address,'') as "workAddress", source,
+  coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'side', c.side) order by c.side) from photos c where c.person_id = people.id and c.kind = 'card'), '[]'::jsonb) as cards,
   ${TS('created_at')} as "createdAt", ${TS('updated_at')} as "updatedAt"`
 export const FACT = `id, version::int as version, person_id as "personId", kind, body, source_kind as "sourceKind", coalesce(source_ref,'') as "sourceRef",
   provenance, ${DAY('observed_on')} as "observedOn", tags, searchable, disputed, ${TS('created_at')} as "createdAt"`
@@ -20,7 +21,8 @@ export const TASK = `id, version::int as version, person_id as "personId", proje
   ${DAY('snoozed_until')} as "snoozedUntil", status, coalesce(outcome,'') as outcome, ${TS('closed_at')} as "closedAt", ${TS('created_at')} as "createdAt"`
 export const EVENT = `id, version::int as version, person_id as "personId", task_id as "taskId", request_id as "requestId", kind, ${TS('happened_at')} as "happenedAt",
   coalesce(summary,'') as summary, reference_id as "referenceId", ${TS('created_at')} as "createdAt",
-  (select jsonb_build_object('event', coalesce(m.event,''), 'venue', coalesce(m.venue,''), 'note', coalesce(m.note,'')) from meetings m where m.id = events.id) as meeting`
+  (select jsonb_build_object('event', coalesce(m.event,''), 'venue', coalesce(m.venue,''), 'note', coalesce(m.note,'')) from meetings m where m.id = events.id) as meeting,
+  (select s.id from photos s where s.meeting_id = events.id and s.kind = 'selfie') as "photoId"`
 
 const STATES = ['active', 'archived', 'blocked'] as const
 /** How a person first came in. Set when they are created and never changed. */
