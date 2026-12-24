@@ -61,3 +61,26 @@ export function fileName(card) {
   const l = cardLines(card), clean = s => String(s).replace(/[^\p{L}\p{N} .-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
   return [clean(l.name), clean(l.organisation)].filter(Boolean).join(' - ').replace(/^$/, 'My card') + '.vcf'
 }
+
+// A contact handed to the phone's own contacts (release 2E.3). The file holds the person's name, the main card's
+// business details, every number and email once, and the other cards' websites; the other businesses are named in
+// a note line so the phone's contact shows them. Nothing the member wrote about the person goes in, and no photo.
+const TEL_KIND = { mobile: 'CELL', office: 'WORK', home: 'HOME', other: 'VOICE' }
+export function contactVcard(p) {
+  const out = ['BEGIN:VCARD', 'VERSION:3.0', 'N:;' + esc(p.name ?? '') + ';;;', 'FN:' + esc(p.name ?? '')], others = p.others ?? []
+  if (p.org) out.push('ORG:' + esc(p.org))
+  if (p.role) out.push('TITLE:' + esc(p.role))
+  const tels = new Map()
+  for (const n of p.phones?.length ? p.phones : p.phone ? [{ value: p.phone, label: 'mobile' }] : []) if (n.value && !tels.has(n.value)) tels.set(n.value, TEL_KIND[n.label] ?? 'CELL')
+  for (const c of others) for (const v of c.phones ?? []) if (v && !tels.has(v)) tels.set(v, 'CELL')
+  for (const [v, kind] of tels) out.push(`TEL;TYPE=${kind}:` + esc(v))
+  const mails = new Set([...(p.emails?.length ? p.emails.map(n => n.value) : [p.email]), ...others.flatMap(c => c.emails ?? [])].filter(Boolean))
+  for (const v of mails) out.push('EMAIL;TYPE=WORK:' + esc(v))
+  for (const v of new Set([p.website, ...others.map(c => c.website)].filter(Boolean))) out.push('URL:' + esc(v))
+  if (p.address || p.city) out.push('ADR;TYPE=WORK:;;' + esc(p.address || '') + ';' + (p.address ? '' : esc(p.city)) + ';;;')
+  const also = others.map(c => [c.role, c.org].filter(Boolean).join(', ')).filter(Boolean)
+  if (also.length) out.push('NOTE:' + esc('Also: ' + also.join('; ')))
+  out.push('END:VCARD')
+  return out.join('\r\n')
+}
+export function contactFileName(p) { return (String(p.name ?? '').replace(/[^\p{L}\p{N} .-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Contact') + '.vcf' }

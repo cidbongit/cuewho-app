@@ -2,7 +2,7 @@
 // Every name, number and organisation here is invented.
 import { test, expect } from 'vitest'
 import { decodeQR } from 'qr/decode.js'
-import { cardLines, vcardOf, codeOf, fileName, plainText, CODE_LIMIT } from '../../web/src/owncard.js'
+import { cardLines, vcardOf, codeOf, fileName, plainText, CODE_LIMIT, contactVcard, contactFileName } from '../../web/src/owncard.js'
 import { parseCode } from '../../web/src/qr.js'
 
 const card = (o: any = {}) => ({ id: 'c1', label: 'Harbour', displayName: 'Ngozi Adeyemi', roleTitle: 'Managing Director', organisation: 'Harbour Logistics', phones: ['+2348005550142', '+2348005550143'], email: 'ngozi@harbour.example', website: 'harbour.example', city: 'Lagos', colour: 'violet', hidden: [], ...o })
@@ -68,4 +68,24 @@ test('the file is named for the person and the business, with nothing a phone wo
 })
 test('the plain text for copying lists the lines that are on, one to a line', () => {
   expect(plainText(card({ hidden: ['phone2'] }))).toBe('Ngozi Adeyemi\nManaging Director\nHarbour Logistics\n+2348005550142\nngozi@harbour.example\nharbour.example\nLagos')
+})
+
+// Release 2E.3: a contact handed to the phone's own contacts.
+test('a contact’s file holds their name, every card’s business details, every number and email once, and no notes or photo', () => {
+  const p = { id: 'p1', name: 'Musa Bello', role: 'Managing Director', org: 'Sterling Wave Logistics Ltd', website: 'sterlingwave.example', address: 'Plot 12, Aminu Kano Crescent, Abuja', city: 'Abuja', place: 'Port forum', tie: 2, state: 'Active',
+    phone: '+2348030000103', email: 'musa@sterlingwave.example', phones: [{ value: '+2348030000103', label: 'mobile', whatsapp: true, main: true }, { value: '+23490000104', label: 'office', whatsapp: false, main: false }], emails: [{ value: 'musa@sterlingwave.example', main: true }],
+    photoId: 'ph1', cards: [{ id: 'f1', side: 1 }], merges: [], others: [{ id: 'k1', role: 'Chair', org: 'Bello Farms', website: 'bellofarms.example', address: '', city: 'Kano', phones: ['+2348030000199', '+2348030000103'], emails: ['musa@bellofarms.example'] }] }
+  const text = contactVcard(p), lines = text.split('\r\n'), read = parseCode(text)
+  expect(lines.slice(0, 4)).toEqual(['BEGIN:VCARD', 'VERSION:3.0', 'N:;Musa Bello;;;', 'FN:Musa Bello'])
+  expect(lines).toContain('ORG:Sterling Wave Logistics Ltd'); expect(lines).toContain('TITLE:Managing Director')
+  expect(lines.filter(l => l.startsWith('TEL'))).toEqual(['TEL;TYPE=CELL:+2348030000103', 'TEL;TYPE=WORK:+23490000104', 'TEL;TYPE=CELL:+2348030000199'])
+  expect(lines.filter(l => l.startsWith('EMAIL'))).toEqual(['EMAIL;TYPE=WORK:musa@sterlingwave.example', 'EMAIL;TYPE=WORK:musa@bellofarms.example'])
+  expect(lines.filter(l => l.startsWith('URL'))).toEqual(['URL:sterlingwave.example', 'URL:bellofarms.example'])
+  expect(lines).toContain('ADR;TYPE=WORK:;;Plot 12\\, Aminu Kano Crescent\\, Abuja;;;;')
+  expect(lines).toContain('NOTE:Also: Chair\\, Bello Farms')                     // the other business, named so the phone's contact shows it
+  expect(text).not.toMatch(/Port forum|PHOTO|ph1|f1|CueWho|WhatsApp|BDAY/); expect(lines.at(-1)).toBe('END:VCARD')
+  expect(read.values).toMatchObject({ name: 'Musa Bello', org: 'Sterling Wave Logistics Ltd', phone: '+2348030000103' })
+  expect(contactFileName(p)).toBe('Musa Bello.vcf')
+  // a contact with only a name and a number
+  expect(contactVcard({ name: 'Ada', phone: '+2348030000001' }).split('\r\n')).toEqual(['BEGIN:VCARD', 'VERSION:3.0', 'N:;Ada;;;', 'FN:Ada', 'TEL;TYPE=CELL:+2348030000001', 'END:VCARD'])
 })

@@ -74,3 +74,10 @@ test('a person carries their contact photo and the merges that can still be undo
   expect(toMirror('person', row)).toMatchObject({ photoId: 'ph', merges: [{ id: 'm', name: 'Ada O.', at: '2026-12-24T10:00:00Z', until: '2027-01-23T10:00:00Z' }] })
   expect(toMirror('person', { ...row, photoId: null, merges: undefined })).toMatchObject({ photoId: '', merges: [] }) // a service from before release 2D.2
 })
+
+test('a person carries their other cards in the screens’ own words', async () => {
+  const { toMirror } = await import('../../web/src/map.js')
+  const row = { id: 'p', version: 1, displayName: 'Ngozi', state: 'active', createdAt: '2026-12-24T10:00:00Z', otherCards: [{ id: 'k1', roleTitle: 'Founder', organisation: 'Brightfield Farms', website: 'brightfield.example', workAddress: '4 Ring Road', city: 'Ibadan', phones: ['+2348005550177'], emails: ['n@brightfield.example'] }] }
+  expect((toMirror('person', row) as any).others).toEqual([{ id: 'k1', role: 'Founder', org: 'Brightfield Farms', website: 'brightfield.example', address: '4 Ring Road', city: 'Ibadan', phones: ['+2348005550177'], emails: ['n@brightfield.example'] }])
+  expect((toMirror('person', { ...row, otherCards: undefined }) as any).others).toEqual([]) // a service from before release 2E.3
+})

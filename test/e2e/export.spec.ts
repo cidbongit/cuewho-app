@@ -35,7 +35,7 @@ test('one export gives all three files from a single request, and nothing downlo
 
   const book = await save(page, WORKBOOK), text = book.bytes.toString('utf8') // the parts are stored uncompressed, so they can be read here
   expect(book.name).toBe(`cuewho-everything-${today()}.xlsx`); expect([...book.bytes.subarray(0, 4)]).toEqual([0x50, 0x4b, 3, 4])
-  expect([...text.matchAll(/<sheet name="([^"]+)"/g)].map(m => m[1])).toEqual(['About', 'People', 'Notes', 'Meetings', 'Follow-ups', 'History', 'Routes', 'Projects', 'Questions', 'Drafts', 'My cards'])
+  expect([...text.matchAll(/<sheet name="([^"]+)"/g)].map(m => m[1])).toEqual(['About', 'People', 'Notes', 'Meetings', 'Follow-ups', 'History', 'Routes', 'Projects', 'Questions', 'Drafts', 'My cards', 'Other cards'])
   expect(text).toContain('<t xml:space="preserve">Tunde Afolayan</t>'); expect(text).toContain('<t xml:space="preserve">Can introduce</t>')
   for (const p of theirs) expect(text.includes(p.id)).toBe(false)
 
