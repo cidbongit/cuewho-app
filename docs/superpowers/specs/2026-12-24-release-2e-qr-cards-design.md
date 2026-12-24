@@ -182,7 +182,7 @@ the first business or save the person twice.
 ## Amendment 2: a receiver who has CueWho (24 December 2026, 20:14)
 
 Felix: "if the receiver has CueWho, the scan should immediately connect to his/her CueWho app", "with an option to
-also save to his phone's address book". Awaiting approval.
+also save to his phone’s address book". Approved 21:07.
 
 ### What is true today
 
