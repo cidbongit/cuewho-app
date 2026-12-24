@@ -35,6 +35,7 @@ function encode(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(s)
 }
+// The count reads the save receipts (cue.operations). If receipts are ever purged, they must be kept at least a day.
 /** Photos added in a window, counted from the receipts: a selfie, a card picture, or a new meeting saved with a selfie. */
 async function added(ctx: Ctx, ms: number): Promise<number> {
   const rows = await ctx.sql.query<{ n: number }>(

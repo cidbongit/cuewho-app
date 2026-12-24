@@ -147,10 +147,19 @@ export function parseBusinessCard(source) {
   }
   const ranked = rest.map(c => ({ ...c, score: score(c) })).sort((a, b) => b.score - a.score || a.at - b.at)
   if (!result.name) result.name = ranked[0]?.score >= 3 ? bareOf(ranked[0].text) : ''
-  const nameChoices = result.name ? [] : ranked.filter(c => c.score >= 0 && c.text.split(/\s+/).length >= 2).slice(0, 3).map(c => c.text)
+  // A line is offered only if it reads like a name: each word capitalised, each an initial or a word with a vowel in
+  // it, and at least one of three letters or more. Scraps of misread print ("Rr ae Se") are not offered.
+  const nameLike = text => {
+    const words = bareOf(text).replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean)
+    return words.length >= 2 && words.every(w => /^\p{Lu}\.?$/u.test(w) || /^\p{Lu}[\p{L}'’.-]+$/u.test(w) && /[aeiouy]/i.test(w)) && words.some(w => w.replace(/[^\p{L}]/gu, '').length >= 3)
+  }
+  const nameChoices = result.name ? [] : ranked.filter(c => c.score >= 0 && nameLike(c.text)).slice(0, 3).map(c => c.text)
   const remain = rest.map(c => c.text).filter(x => x !== result.name && !ranked.some(c => c.titled && c.text === x) && !nameChoices.includes(x) && !/\d{3}|@/.test(x))
   if (!result.org && remain[0]) result.org = remain.find(x => norm(x).split(' ').some(w => STOP.has(w)) || x === x.toUpperCase()) || remain[0]
   if (!result.org && result.website && /^[A-Z][a-zA-Z0-9-]+\.(?:ai|com|io)$/i.test(result.website) && /[A-Z]/.test(result.website)) result.org = result.website
+  // Misread scraps: one to three small letters left after a company's ending, and address parts with no letter or digit in them.
+  if (result.org) result.org = result.org.replace(/^(.*\b(?:LIMITED|Limited|LTD|Ltd|PLC|Plc|INC|Inc|LLC)\.?)\s+[a-z|.,'’-]{1,3}$/, '$1')
+  if (result.address) result.address = result.address.split(',').map(part => part.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w) || /^[-–&/]$/.test(w)).join(' ').replace(/^[-–&/]\s+|\s+[-–&/]$/g, '')).filter(Boolean).join(', ')
   if (!result.city && result.address) result.city = cityIn(result.address)
   return { values: result, phones: unique(phones), emails: unique(emails), noName: !result.name, nameChoices }
 }

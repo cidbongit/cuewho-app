@@ -182,3 +182,17 @@ test('a founder on the earlier notice is asked to accept the new one before goin
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/You already know\s*who to call\./)
   expect((await data(request, '/account')).noticeCurrent).toBe(false)
 })
+
+test('a selfie can also be removed from inside the meeting form', async ({ page, request }) => {
+  const pid = await addPerson(request, 'Kunle Bakare')
+  const made = await (await request.post('/api/v1/meetings', { headers: { ...H, 'idempotency-key': crypto.randomUUID(), 'content-type': 'application/json' }, data: { personId: pid, metOn: '2026-12-01', event: 'Abuja Tech Week', photo: { jpeg: Buffer.from(pic.baseline).toString('base64'), consent: true } } })).json()
+  expect(made.data.photoId).toBeTruthy()
+  await open(page); await person(page, 'Kunle Bakare')
+  await panel(page).getByRole('button', { name: 'Edit meeting' }).click()
+  await expect(panel(page).locator('.cw-shot img')).toHaveAttribute('src', /^data:image\/jpeg/); await expect(panel(page)).toContainText('To change this photo, remove it first.')
+  await panel(page).getByRole('button', { name: 'Remove selfie' }).click()
+  await expect(panel(page)).toContainText('cannot be undone'); await panel(page).getByRole('button', { name: 'Remove selfie' }).click()
+  await expect(panel(page)).toContainText(/Receipt [0-9A-F]{4}-[0-9A-F]{4}/); await panel(page).getByRole('button', { name: 'Done' }).click()
+  await expect(panel(page)).toContainText('Abuja Tech Week'); await expect(panel(page).locator('.cw-memory img')).toHaveCount(0)
+  expect((await data(request, '/people/' + pid)).events[0].photoId).toBeNull()
+})

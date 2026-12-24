@@ -114,3 +114,12 @@ test('the member’s settings say whether photos are on and whether the current 
   await store.acceptNotice('founder-test-2027-01')
   expect(calls.find(c => c[1] === '/account/notice')).toEqual(['POST', '/account/notice', { noticeVersion: 'founder-test-2027-01' }, true])
 })
+test('after anything is deleted, pictures fetched earlier are dropped from memory', async () => {
+  const calls: string[] = []
+  const api = { request: async (method: string, path: string) => { calls.push(method + ' ' + path); if (path.startsWith('/photos/')) return { jpeg: '/9j/AAAA' }; if (path === '/erase') return { code: 'AB12-CD34' }; return { items: [], next: null } } }
+  const store = createServiceStore(api as any)
+  const before: any = { user: {}, people: [{ id: 'P', v: 1, name: 'Ada', state: 'Active', cards: [{ id: 'f1', side: 1 }] }], facts: [], links: [], tasks: [], events: [], projects: [], runs: [], intros: [] }
+  const after = JSON.parse(JSON.stringify(before)); after.people[0].cards = []
+  await store.photo('f1'); await store.save(before, after, {}); await store.photo('f1')
+  expect(calls.filter(c => c === 'GET /photos/f1')).toHaveLength(2)
+})

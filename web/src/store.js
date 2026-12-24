@@ -99,6 +99,7 @@ export function createServiceStore(api) {
         }
         if (s.method === 'PATCH' && data?.id) versions.set(data.id, data.version)
         if (s.erase && data?.code) receipts.push(data.code)
+        if (s.erase) shots.clear() // a deleted photo is not kept in memory either
       }
       keys = new Map()
       return { ids, touched: p.touched.map(id => ids.get(id) ?? id), account: p.account, runs: (p.runs ?? []).map(id => ids.get(id) ?? id), projects: !!p.projects, receipts, reload: !!p.reload }
