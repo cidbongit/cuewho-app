@@ -100,7 +100,7 @@ test('the other side adds what is missing and never overwrites what the first si
   await expect(field(page, 'name')).toHaveValue('Engr. Musa A. Bello'); await expect(field(page, 'role')).toHaveValue('Managing Director')
   await expect(field(page, 'phone')).toHaveValue('+2348030000103'); await expect(field(page, 'org')).toHaveValue('Sterling Wave Logistics Ltd')
   await expect(panel(page).locator('#cwMessage')).toContainText('Other side read')
-  await expect(panel(page).getByRole('button', { name: '+2348090000111' })).toBeVisible() // the second number is offered, not imposed
+  await expect(field(page, 'op_0')).toHaveValue('+2348090000111') // since release 2D.1 the second number is kept beside the main one, not offered as a choice
   // reading the back again (turned by hand) still leaves the front's fields alone
   await panel(page).getByRole('button', { name: 'Rotate' }).click()
   await expect(panel(page).locator('#cwMessage')).toContainText(/Other side read|Found/, { timeout: 70_000 })

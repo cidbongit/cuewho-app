@@ -21,15 +21,16 @@ function strict(was, now, stored, bookkeeping = []) {
   for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (!stored.includes(k) && !bookkeeping.includes(k) && !same(was[k] ?? '', now[k] ?? '')) throw unsupported()
 }
 const PERSON = ['name', 'org', 'role', 'city', 'place', 'email', 'phone', 'tie', 'state', 'website', 'address', 'phones', 'emails'], PERSON_BOOK = ['v', 'created', 'basis', 'entrySource', 'id', 'cards', 'cardShots', 'keepCard']
+/** No more than one number or email, with no mark on it: what CueWho kept before release 2D.1. */
+const plainList = list => !list?.length || list.length === 1 && !list[0].whatsapp && (list[0].label ?? 'mobile') === 'mobile'
 function personBody(p, everyone = []) {
   const b = { displayName: p.name, noticeRef: NOTICE_REF }
   // The screen has already shown its "similar name" prompt and the member chose to keep both.
   if (everyone.some(x => x.id !== p.id && plainName(x.name) === plainName(p.name))) b.keepSeparate = true
   put(b, 'organisation', p.org); put(b, 'roleTitle', p.role); put(b, 'city', p.city); put(b, 'metAt', p.place)
   // Several numbers or emails, or a mark on the only one, go as the list. One plain number or email goes the simple way.
-  const plain = list => !list?.length || list.length === 1 && !list[0].whatsapp && (list[0].label ?? 'mobile') === 'mobile'
-  if (plain(p.phones)) put(b, 'phoneE164', p.phones?.[0]?.value ?? p.phone); else b.phones = p.phones
-  if (plain(p.emails)) put(b, 'email', p.emails?.[0]?.value ?? p.email); else b.emails = p.emails
+  if (plainList(p.phones)) put(b, 'phoneE164', p.phones?.[0]?.value ?? p.phone); else b.phones = p.phones
+  if (plainList(p.emails)) put(b, 'email', p.emails?.[0]?.value ?? p.email); else b.emails = p.emails
   if (typeof p.tie === 'number') b.tie = p.tie
   put(b, 'website', p.website); put(b, 'workAddress', p.address)
   put(b, 'source', Object.keys(SOURCE_LABEL).find(k => SOURCE_LABEL[k] === p.entrySource)) // a typed person needs no source: it is the default
@@ -231,8 +232,12 @@ export function plan(before, after, opts = {}) {
     const body = {}, f = [['name', 'displayName'], ['org', 'organisation'], ['role', 'roleTitle'], ['city', 'city'], ['place', 'metAt'], ['email', 'email'], ['phone', 'phoneE164'], ['tie', 'tie'], ['website', 'website'], ['address', 'workAddress']]
     for (const [k, w] of f) if ((p[k] ?? '') !== (o[k] ?? '')) body[w] = p[k] ?? ''
     // A changed list of numbers or emails is sent whole, and then the single main value is not sent as well.
-    if (!same(p.phones ?? [], o.phones ?? [])) { body.phones = p.phones ?? []; delete body.phoneE164 }
-    if (!same(p.emails ?? [], o.emails ?? [])) { body.emails = p.emails ?? []; delete body.email }
+    // One plain value replacing one plain value (or none) goes the simple way, which an older service also understands.
+    for (const [list, single, of] of [['phones', 'phoneE164', 'phone'], ['emails', 'email', 'email']]) {
+      if (same(p[list] ?? [], o[list] ?? [])) continue
+      if (plainList(p[list]) && plainList(o[list])) body[single] = p[list]?.[0]?.value ?? p[of] ?? ''
+      else { body[list] = p[list] ?? []; delete body[single] }
+    }
     if (p.state !== o.state) body.state = toWire('state', p.state)
     if (Object.keys(body).length) { steps.push({ method: 'PATCH', path: ['/people/', p.id], version: o.v, body }); touched.add(p.id) }
     const kept = cardSteps(p); if (kept.length) { pictures.push(...kept); touched.add(p.id) }

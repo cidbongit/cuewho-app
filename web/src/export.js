@@ -47,10 +47,14 @@ export function sheetsOf(data) {
   const people = data.people ?? [], who = new Map(people.map(p => [p.id, text(p.displayName)])), name = id => who.get(id) ?? ''
   const projects = data.projects ?? [], project = id => text(projects.find(p => p.id === id)?.title)
   const questions = data.questions ?? []
+  const KINDS = { mobile: 'Mobile', office: 'Office', home: 'Home', other: 'Other' }
   const sheets = [
-    { name: 'People', widths: [24, 22, 20, 14, 22, 28, 18, 22, 16, 14, 17, 24, 30, 16],
-      rows: [['Name', 'Organisation', 'Role', 'City', 'Where you met', 'Email', 'Phone', 'How you know them', 'Closeness', 'Status', 'Added', 'Website', 'Work address', 'Came from'],
-        ...people.map(p => [p.displayName, p.organisation, p.roleTitle, p.city, p.metAt, p.email, p.phoneE164, p.relationship, TIES[p.tie] ?? '', named('state', p.state), lagos(p.createdAt), p.website, p.workAddress, CAME[p.source] ?? 'Typed'].map(text))] },
+    { name: 'People', widths: [24, 22, 20, 14, 22, 28, 18, 22, 16, 14, 17, 24, 30, 16, 36, 30, 30],
+      rows: [['Name', 'Organisation', 'Role', 'City', 'Where you met', 'Email', 'Phone', 'How you know them', 'Closeness', 'Status', 'Added', 'Website', 'Work address', 'Came from', 'Other phones', 'Other emails', 'On WhatsApp'],
+        ...people.map(p => [p.displayName, p.organisation, p.roleTitle, p.city, p.metAt, p.email, p.phoneE164, p.relationship, TIES[p.tie] ?? '', named('state', p.state), lagos(p.createdAt), p.website, p.workAddress, CAME[p.source] ?? 'Typed',
+          // the main number and email are in their own columns above; the others follow, and then the numbers marked as on WhatsApp
+          (p.phones ?? []).filter(n => !n.main).map(n => `${n.value} (${KINDS[n.label] ?? 'Mobile'})`).join('; '), (p.emails ?? []).filter(n => !n.main).map(n => n.value).join('; '),
+          (p.phones ?? []).filter(n => n.whatsapp).map(n => n.value).join('; ')].map(text))] },
     { name: 'Notes', widths: [24, 14, 60, 12, 24, 16, 12, 10],
       rows: [['Person', 'Type', 'Note', 'Date', 'Tags', 'Source', 'Used for matching', 'Disputed'],
         ...(data.details ?? []).map(f => [name(f.personId), named('fact', f.kind), text(f.body), text(f.observedOn), (f.tags ?? []).join('; '), cap(text(f.sourceKind)), yes(f.searchable), yes(f.disputed)])] },
