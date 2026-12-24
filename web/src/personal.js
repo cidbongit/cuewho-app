@@ -2,6 +2,7 @@
 import { sensitive } from '../../supabase/functions/_shared/rules/restricted.ts'
 import { toXlsx, toXlsxAll, fileName, XLSX_TYPE } from './export.js'
 import { cardPhone, parseBusinessCard } from './card.js'
+import { findCode, parseCode } from './qr.js'
 export function personal(document, platformAccount, hooks) {
 const {BUILD,SIGNED_IN}=hooks.stage,READER=hooks.reader||{}
 // Release 1A. live: signed in, with records kept by the service. guard: the save in progress (see dispatch).
@@ -1234,7 +1235,7 @@ function pointsEditor(p={},scope=()=>panel){
   html:()=>`<section class="cw-points" id="cwPoints"><div class="cw-ptmain">${select('phoneKind','The main number is',NUMBER_KINDS,main.label||'mobile')}${check('phoneWa','The main number is on WhatsApp',!!main.whatsapp)}</div><div id="cwPtP" class="cw-stack"></div><button type="button" class="link" data-pt="add-p">${ic('Plus')}<span>Add another number</span></button><div id="cwPtE" class="cw-stack"></div><button type="button" class="link" data-pt="add-e">${ic('Plus')}<span>Add another email</span></button></section>`,
   bind(){root=$('#cwPoints',scope());root.onclick=e=>{let b=e.target.closest('[data-pt]');if(b)act(b.dataset.pt,Number(b.dataset.i))};draw()},
   // The other numbers and emails found on a card, put in for the member to keep, change or remove.
-  offer(morePhones,moreEmails){read();for(let v of morePhones)if(v&&phones.length<5&&!phones.some(x=>x.value===v))phones.push({value:v,label:'mobile',whatsapp:false});for(let v of moreEmails)if(v&&emails.length<3&&!emails.includes(v))emails.push(v);draw()},
+  offer(morePhones,moreEmails){read();for(let v of morePhones){let o=typeof v==='string'?{value:v}:v||{};if(o.value&&phones.length<5&&!phones.some(x=>x.value===o.value))phones.push({value:o.value,label:KIND_NAME[o.label]?o.label:'mobile',whatsapp:!!o.whatsapp})}for(let v of moreEmails)if(v&&emails.length<3&&!emails.includes(v))emails.push(v);draw()},
   // Everything as it will be saved, main first; or false, with the problem shown, if a number or address is not right.
   value(mainPhone,mainEmail){
    read()
@@ -2117,7 +2118,7 @@ function chosenInput(){
 
 function scanEntry(){
  return wrap('<i>'+ic('FileText',20)+'</i>'+title('Type a note','Write it as you would say it, then review.')+ic('ChevronRight'),()=>voiceNote(),'vQuick vBar')+wrap('<i>'+ic('Clipboard',20)+'</i>'+title('Paste a message','Review a single message you choose.')+ic('ChevronRight'),()=>voiceNote('',null,'',true),'vQuick vBar')+
-  (BUILD.scan?`<div class="cw-invite">${wrap(miniCard()+title('Scan business card','Review the details and add how you met.')+ic('ChevronRight'),()=>scanCard('phone'),'cw-invite-main')}<div class="cw-invite-links">${linkBtn('Choose photo',()=>scanCard('file'),'Image')}${live?'':linkBtn('Try sample card',()=>scanCard('sample'),'FlaskConical')+linkBtn('Try blurred card',()=>scanCard('blurred'),'Contrast')}</div></div>`:'')
+  (BUILD.scan?`<div class="cw-invite">${wrap(miniCard()+title('Scan business card','Photograph the card or its QR code, then review the details.')+ic('ChevronRight'),()=>scanCard('phone'),'cw-invite-main')}<div class="cw-invite-links">${linkBtn('Choose photo',()=>scanCard('file'),'Image')}${live?'':linkBtn('Try sample card',()=>scanCard('sample'),'FlaskConical')+linkBtn('Try blurred card',()=>scanCard('blurred'),'Contrast')}</div></div>`:'')
 }
 function newSurface(w,h){
  let c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h))
@@ -2512,6 +2513,8 @@ function scanCard(action=''){
  let sharpness=0,layout=false,edited=new Set(),prior={},lastCount=null
  let source=null,angle=0,trim=0,lastText='',heldText='',sides=1,awaiting=false,lastParsed={},reader=null,turn=0,busyPhoto=false,scanned=false,changed=false,preview=null,photo=photoEditor(),frame,initial,started=false,held=null,pts=pointsEditor({},()=>draft)
  let root,msg,holder,buttons,raw,draft,choicesBox,subtitle,review=null
+ // A QR code on the card (release 2E.1): looked for once in each photo, on this device, before the print is read.
+ let codeOf=null,code=null,coded=''
  function annotate(){
   if(busyPhoto)return
   const old=vals(draft)
@@ -2536,11 +2539,11 @@ function scanCard(action=''){
 
  let activeFrame=()=>stack.includes(frame)
  function cleanup(){
-  turn++;reader?.cancel();reader=null;source=preview=held=null;photo.clear();lastText='';lastParsed={}
+  turn++;reader?.cancel();reader=null;source=preview=held=null;photo.clear();lastText='';lastParsed={};codeOf=code=null;coded=''
   if(root){root.innerHTML='';root=holder=buttons=raw=draft=choicesBox=msg=null}
  }
  function intro(){
-  return `<section id="cwRead" class="cw-stack">${photoInputs('card')}<div id="cwSource"></div><div id="cwControls"></div><div id="cwMessage" role="status"></div><div id="cwRaw" hidden></div></section>`+
+  return `<section id="cwRead" class="cw-stack">${photoInputs('card')}<div id="cwSource"></div><div id="cwControls"></div><div id="cwCode" role="status"></div><div id="cwMessage" role="status"></div><div id="cwRaw" hidden></div></section>`+
    `<section class="cw-stack" id="cwDraft" hidden>${between('<h3>Contact details</h3>',tag('Draft','lav','Pencil'))}${input('name','Full name','','required maxlength="120" autocomplete="off" placeholder="Check the name on the card"')}<div id="cwNameHelp" class="cw-stack"></div>${grid(input('role','Role','','maxlength="160" autocomplete="off"'),input('org','Organisation','','maxlength="160" autocomplete="off"'))}${input('phone','Phone with country code','','type="tel" maxlength="32" autocomplete="off" placeholder="+234 …"')}${input('email','Email','','type="email" maxlength="254" autocomplete="off"')}${pts.html()}<div id="cwAlt" class="cw-stack" hidden></div>${grid(input('city','City','','maxlength="80" autocomplete="off"'),input('website','Website','','inputmode="url" maxlength="240" autocomplete="off"'))}${input('address','Business address','','maxlength="240" autocomplete="off"')}${photosOn()?`<div id="cwKeep" class="cw-stack" hidden>${check('keepCard','Keep a picture of this card',false)}${para('The picture is kept as it is. CueWho cannot check what is printed or written on it.','meta')}</div>`:''}<section id="cwVoice" class="vPanel"></section>${meetingFields(photo,{},true)}
    <section class="cw-follow">${check('follow','Set a follow-up',false)}<div hidden id="cwPromise" class="cw-stack">${select('promiseSide','Who follows up?',[['Mine','I owe them'],['Theirs','Waiting for them']],'Mine','disabled')}${input('promise','Commitment','','placeholder="Send the studio brief" maxlength="450" required disabled')}${grid(dateInput('dueOn','Due date',day(1),'disabled'),select('forProject','Project',projectOpts(),'','disabled'))}</div></section>
    ${basisSelect()}${localInfo()}${actionsRow(btn('Cancel',back),cta('Confirm & save',confirmDraft,'UserRoundCheck','id="cwSave"'))}</section>`
@@ -2577,7 +2580,7 @@ function scanCard(action=''){
    return
   }
   if(!source){
-   holder.innerHTML=`<div class="cw-start">${miniCard()}<h3>Scan a business card</h3>${para(live?(photosOn()?'Hold the phone level and fill the frame. CueWho reads the card on this device. The picture is discarded when you leave this screen, unless you choose to keep a copy with the person. Nothing is sent until you confirm the details.':'Hold the phone level and fill the frame. CueWho reads the card on this device and discards the picture when you leave this screen. Nothing is sent until you confirm the details.'):'Hold the phone level and fill the frame. CueWho will read the card here on your device.')}</div>`
+   holder.innerHTML=`<div class="cw-start">${miniCard()}<h3>Scan a business card</h3>${para(live?(photosOn()?'Photograph the card or its QR code. Hold the phone level and fill the frame. CueWho reads it on this device. The picture is discarded when you leave this screen, unless you choose to keep a copy with the person. Nothing is sent until you confirm the details.':'Photograph the card or its QR code. Hold the phone level and fill the frame. CueWho reads it on this device and discards the picture when you leave this screen. Nothing is sent until you confirm the details.'):'Hold the phone level and fill the frame. CueWho will read the card here on your device.')}</div>`
    buttons.innerHTML=`<div class="cw-camera-actions">${cta('Open camera',camera,'Camera')}${btn('Choose photo',()=>pickPhoto('card','File'),'Image')}</div>`+row(live?'':linkBtn('Try sample card',sample,'FlaskConical'),live?'':linkBtn('Try blurred card',sampleBlur,'Contrast'),linkBtn('Paste text',()=>paste(),'Clipboard'),draft.hidden?linkBtn('Enter manually',manual,'Pencil'):'',scanned?linkBtn('Add the other side',otherSide,'Plus'):'')+(live?'':para('Use a fictional card for this demo. CueWho discards the card image when you leave the draft.','meta'))
   }else{
    buttons.innerHTML=`<div class="cw-choices">${linkBtn('Retake',camera,'Camera')}${linkBtn('Choose photo',()=>pickPhoto('card','File'),'Image')}${linkBtn('Rotate',()=>{angle=(angle+1)%4;read(layout)},'RotateCw')}${linkBtn('Trim & sharpen',adjust,'Crop')}${scanned?linkBtn('Add the other side',otherSide,'Plus'):''}</div>${trim||sharpness?para('Trim '+Math.round(trim*100)+'% · Sharpen '+sharpness+'%','meta'):''}`
@@ -2625,6 +2628,31 @@ function scanCard(action=''){
  function sample(){use(cardSample())}
  function sampleBlur(){use(softExample(cardSample(),3))}
  function use(c){source=c;awaiting=false;angle=trim=sharpness=0;layout=false;prior={};lastCount=null;changed=true;read()}
+ // What a QR code in the photo holds goes into the draft, where the member checks it like anything read from print.
+ // A detail taken from the code is treated as checked against the print: the print can fill what the code lacks,
+ // and cannot replace it. Nothing from a code goes anywhere until the member saves. Returns whether anything was taken.
+ function useCode(c){
+  const box=$('#cwCode',root)
+  const put=(k,v)=>{let f=val(k,draft);if(!v||edited.has(k)||f.value.trim()&&f.dataset.filled!=='true')return 0;f.value=String(v).slice(0,f.maxLength>0?f.maxLength:999);f.dataset.filled='true';f.removeAttribute('data-recheck');edited.add(k);return 1}
+  if(c.kind==='other'){box.innerHTML=hint('The QR code in this picture is not a contact card. Nothing was taken from it.','','ScanLine');return false}
+  let n=0
+  for(let k of Object.keys(cardFields))n+=put(k,c.values[k])
+  if(c.values.phone&&val('phone',draft).value===c.values.phone){let kind=val('phoneKind',draft),wa=val('phoneWa',draft);if(kind)kind.value=c.main.label;if(wa)wa.checked=!!c.main.whatsapp}
+  pts.offer(c.phones,c.emails);n+=c.phones.length+c.emails.length
+  let link=c.kind==='link'?webAddress(c.values.website):''
+  box.innerHTML=c.kind==='contact'?hint('QR code read. '+n+' '+(n===1?'detail':'details')+' taken from it. Check each one before you save.','good','ScanLine')
+   :c.kind==='link'?hint('This code is a link, not a card. CueWho has not opened it. It is in Website: open it yourself to read the details, then type them here.','','Link2')+(link?`<p><a class="link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${ic('ExternalLink',15)}<span>Open link</span></a></p>`:'')
+   :c.kind==='number'?hint(c.main.whatsapp?'This code is a WhatsApp link. The number is in Phone, marked On WhatsApp.':'This code holds a phone number. It is in Phone.','','ScanLine')
+   :hint('This code holds an email address. It is in Email.','','ScanLine')
+  scanned=true;changed=true
+  return true
+ }
+ // The picture with the code covered, for reading the print: a code's squares read as nonsense letters.
+ function withoutCode(src,b){
+  let k=newSurface(src.width,src.height),t=k.getContext('2d'),pad=Math.max(b.width,b.height)*.08
+  t.drawImage(src,0,0);t.fillStyle='#fff';t.fillRect(b.x-pad,b.y-pad,b.width+2*pad,b.height+2*pad)
+  return k
+ }
  // A two-sided card. Everything the draft already holds is treated as checked, so the other side can only fill
  // what is still empty. The text of the first side is kept and read together with the second, so a name on the
  // front and an email address on the back still support each other.
@@ -2662,11 +2690,21 @@ function scanCard(action=''){
   showPreview()
   lastText='';raw.innerHTML='';choicesBox.innerHTML='';choicesBox.hidden=true
   controls();waiting(true)
+  // A QR code is looked for first, once for each photo. Its details go straight into the draft.
+  if(codeOf!==source){
+   codeOf=source;code=null;coded='';$('#cwCode',root).innerHTML=''
+   let found=await findCode(source).catch(()=>null)
+   if(!activeFrame()||n!==turn)return
+   if(found){code=found;let c=parseCode(found.text);coded=c.kind;if(useCode(c))reveal()}
+  }
   let loading=$('strong',msg)
-  reader=startCardReader(preview,sparse,text=>{if(n===turn&&loading)loading.textContent=text})
+  if(code&&loading)loading.textContent='Reading the print too…'
+  reader=startCardReader(code?.box?cardImage(withoutCode(source,code.box),angle,trim,sharpness):preview,sparse,text=>{if(n===turn&&loading)loading.textContent=text})
   const response=await reader.promise
   if(response.cancelled||!activeFrame()||n!==turn)return
   reader=null;waiting(false)
+  // The code gave the details and there is no print to add: that is a complete reading, not a failed one.
+  if(coded&&coded!=='other'&&(response.failed||!response.text?.trim())){controls();return}
   if(response.failed){manual('The scanner could not run here. Try a recent browser, paste the card text or type the details.');return}
   // The reader found the card sideways or upside down: show it the way it was read, so the draft can be checked against it.
   if(response.turned){angle=(angle+response.turned)%4;preview=cardImage(source,angle,trim,sharpness);showPreview()}
@@ -2715,7 +2753,7 @@ function scanCard(action=''){
   if(sides>1&&!whole)line='Other side read. '+(count?count+' more '+(count===1?'field':'fields')+' filled. ':'Nothing new was found on it. ')+'What you already had was kept.'
   line=note+line
   if(oddSite&&!edited.has('website'))line+=' Check the first letters of the website.';prior={...prior,...Object.fromEntries(Object.entries(data).filter(([k,v])=>!!v))};lastCount=Object.values(data).filter(Boolean).length
-  msg.innerHTML=hint(line+(kept&&sides<2?' Your edits were kept.':''),uncertain?'warm':'',uncertain?'TriangleAlert':'ScanLine')
+  msg.innerHTML=hint(line+(kept&&sides<2?(coded&&coded!=='other'?' Where the print differs, the QR code’s details were kept.':' Your edits were kept.'):''),uncertain?'warm':'',uncertain?'TriangleAlert':'ScanLine')
   // No person on the card, or no line with enough evidence to call it a name: say so and offer, never guess.
   const nameField=val('name',draft),help=$('#cwNameHelp',draft)
   const setName=s=>{nameField.value=s.slice(0,nameField.maxLength);nameField.removeAttribute('data-filled');edited.add('name');help.innerHTML='';nameField.focus()}

@@ -33,7 +33,7 @@ test('signed in, a card becomes a reviewed contact with how you met; no picture 
   await expect(panel(page)).toContainText('Scan business card')
   await expect(panel(page).getByText(/sample|fictional|this demo|selfie/i)).toHaveCount(0)
   await panel(page).getByRole('button', { name: 'Choose photo' }).first().click()
-  await expect(panel(page)).toContainText('CueWho reads the card on this device')
+  await expect(panel(page)).toContainText('CueWho reads it on this device')
   await expect(panel(page).getByText(/sample|fictional|this demo|selfie|only this browser/i)).toHaveCount(0)
   await panel(page).getByRole('button', { name: 'Paste text' }).click()
   await panel(page).locator('textarea[name=printed]').fill(CARD)
