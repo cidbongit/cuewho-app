@@ -326,3 +326,7 @@ button.cw-own:focus-visible{outline:3px solid var(--violet);outline-offset:2px}
 .cw-qr-who .cw-qr-org{margin-top:6px;padding:5px 14px;border-radius:20px;font-weight:600;color:var(--ink);background:#e6dfff;max-width:100%}.cw-qr-org.k-green{background:#d9f1e6}.cw-qr-org.k-coral{background:#ffe0dd}.cw-qr-org.k-indigo{background:#dbe2ff}.cw-qr-org.k-ink{background:#e3e2ec}
 .cw-qr-note{text-align:center}
 @media(prefers-reduced-motion:no-preference){.cw-own.front{animation:cwOwnIn .18s ease-out}@keyframes cwOwnIn{from{transform:translateY(10px);opacity:.6}to{transform:none;opacity:1}}}
+/* Scan a QR code (release 2E.2, patch 1): the camera view, with a square to aim at. */
+.cw-live.cw-scan:not(.face):after{inset:auto;left:50%;top:50%;width:62%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:14px}
+#cwScanMsg:empty{display:none}
+#cwRead.coded #cwCode{order:-1}

@@ -95,18 +95,20 @@ export function parseCode(raw) {
 }
 
 /** The built-in reader: a code in a picture's pixels, and where it was. null when there is none it can read. */
-export function decodePixels(image) {
+export function decodePixels(image, quick = false) {
   let box = null
   try {
-    const text = decodeQR(image, { effort: 3, timeLimit: 900, pointsOnDetect: (p, result) => { if (typeof result === 'string') box = p.boundingBox } })
+    const text = decodeQR(image, { effort: quick ? 1 : 3, timeLimit: quick ? 220 : 900, pointsOnDetect: (p, result) => { if (typeof result === 'string') box = p.boundingBox } })
     return text ? { text, box: box ?? { x: 0, y: 0, width: image.width, height: image.height } } : null
   } catch { return null }
 }
 /**
  * Finds and reads a QR code in a picture (a canvas), on this device. Resolves with its text and where it sits in
  * the picture, or null. The picture goes nowhere.
+ * quick: for one frame of a camera view, looked at several times a second. Only the whole frame is tried, briefly;
+ * the next frame gets its turn a moment later.
  */
-export async function findCode(canvas) {
+export async function findCode(canvas, { quick = false } = {}) {
   const W = canvas.width, H = canvas.height
   if (!W || !H) return null
   const Native = globalThis.BarcodeDetector
@@ -115,12 +117,12 @@ export async function findCode(canvas) {
     if (hit?.rawValue) return { text: hit.rawValue, box: b ? { x: b.x, y: b.y, width: b.width, height: b.height } : null }
   } catch { /* this phone's reader is not working: the built-in one is tried */ }
   // The whole picture first, then each overlapping quarter, where a small code in a corner is larger.
-  const views = [[0, 0, W, H], ...[[0, 0], [.4, 0], [0, .4], [.4, .4]].map(([fx, fy]) => [Math.round(W * fx), Math.round(H * fy), Math.round(W * .6), Math.round(H * .6)])]
+  const views = quick ? [[0, 0, W, H]] : [[0, 0, W, H], ...[[0, 0], [.4, 0], [0, .4], [.4, .4]].map(([fx, fy]) => [Math.round(W * fx), Math.round(H * fy), Math.round(W * .6), Math.round(H * .6)])]
   for (const [x, y, w, h] of views) {
     const scale = Math.min(1, 1600 / Math.max(w, h)), k = document.createElement('canvas')
     k.width = Math.max(1, Math.round(w * scale)); k.height = Math.max(1, Math.round(h * scale))
     const t = k.getContext('2d', { willReadFrequently: true }); t.drawImage(canvas, x, y, w, h, 0, 0, k.width, k.height)
-    const got = decodePixels(t.getImageData(0, 0, k.width, k.height))
+    const got = decodePixels(t.getImageData(0, 0, k.width, k.height), quick)
     if (got) return { text: got.text, box: { x: x + got.box.x / scale, y: y + got.box.y / scale, width: got.box.width / scale, height: got.box.height / scale } }
   }
   return null

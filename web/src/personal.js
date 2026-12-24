@@ -2263,7 +2263,7 @@ function chosenInput(){
 
 function scanEntry(){
  return wrap('<i>'+ic('FileText',20)+'</i>'+title('Type a note',live?'Type it, dictate it or paste a message, then review.':'Type it or paste a message, then review.')+ic('ChevronRight'),()=>voiceNote(),'vQuick vBar')+
-  (BUILD.scan?`<div class="cw-invite">${wrap(miniCard()+title('Scan business card','Photograph the card or its QR code, then review the details.')+ic('ChevronRight'),()=>scanCard('phone'),'cw-invite-main')}<div class="cw-invite-links">${linkBtn('Choose photo',()=>scanCard('file'),'Image')}${live?'':linkBtn('Try sample card',()=>scanCard('sample'),'FlaskConical')+linkBtn('Try blurred card',()=>scanCard('blurred'),'Contrast')}</div></div>`:'')
+  (BUILD.scan?`<div class="cw-invite">${wrap(miniCard()+title('Scan business card','Photograph the card or its QR code, then review the details.')+ic('ChevronRight'),()=>scanCard('phone'),'cw-invite-main')}<div class="cw-invite-links">${live?linkBtn('Scan a QR code',scanCode,'ScanLine'):''}${linkBtn('Choose photo',()=>scanCard('file'),'Image')}${live?'':linkBtn('Try sample card',()=>scanCard('sample'),'FlaskConical')+linkBtn('Try blurred card',()=>scanCard('blurred'),'Contrast')}</div></div>`:'')
 }
 function newSurface(w,h){
  let c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h))
@@ -2654,12 +2654,51 @@ function suppressEdgeArt(canvas){
  if(changed)ctx.putImageData(pic,0,0)
 }
 
-function scanCard(action=''){
+// Scan a QR code (release 2E.2, patch 1). The camera opens inside CueWho and each frame is looked at on this device
+// for a code. The moment a contact code is seen, the camera is switched off and the review draft opens with its
+// details. No photo is taken, no frame is kept, and nothing is saved until the member confirms the draft.
+function scanCode(){
+ if(!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){toast('This browser cannot show the camera here. Take a photo of the code instead.');return scanCard('phone')}
+ let stream=null,closed=false,frame=null,timer=0,told='',asked=false
+ function stop(){closed=true;clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());stream=null;document.removeEventListener('visibilitychange',hidden)}
+ function hidden(){if(document.hidden&&stack.at(-1)===frame){stop();pop();toast('Camera paused. Open it again when ready.')}}
+ function fail(){
+  stop()
+  if(stack.at(-1)!==frame)return
+  $('#cwScanBox').innerHTML=hint('Camera unavailable. Check browser permissions, or take a photo of the code instead.','warm','CameraOff')
+ }
+ async function look(){
+  if(closed||stack.at(-1)!==frame)return
+  let v=$('#cwScan'),found=null
+  if(v?.videoWidth){try{found=await findCode(fitPixels(v,960),{quick:true})}catch{found=null}}
+  if(closed||stack.at(-1)!==frame)return
+  if(found){
+   let c=parseCode(found.text)
+   if(c.kind!=='other'){stop();pop();return scanCard('code',c)}
+   if(told!==found.text){told=found.text;$('#cwScanMsg').innerHTML=hint('That code is not a contact card. Nothing was taken from it. Point the camera at the code on the card.','','ScanLine')}
+  }
+  timer=setTimeout(look,250)
+ }
+ modal('S23','Scan a QR code',()=>`<div id="cwScanBox"><div class="cw-live cw-scan"><video id="cwScan" autoplay playsinline muted></video></div></div>${para('Point the camera at the code. CueWho reads it on this device: no photo is taken and nothing from the camera is kept.','meta')}<div id="cwScanMsg" role="status"></div>`+row(btn('Take a photo instead',()=>{stop();pop();scanCard('phone')},'Camera'),linkBtn('Cancel',()=>{stop();pop()})),{cleanup:stop,after:async()=>{
+  if(asked)return
+  asked=true;frame=stack.at(-1)
+  document.addEventListener('visibilitychange',hidden)
+  try{
+   let got=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}},audio:false})
+   if(closed||stack.at(-1)!==frame||document.hidden){got.getTracks().forEach(t=>t.stop());return}
+   stream=got
+   let v=$('#cwScan');v.srcObject=stream
+   await v.play()
+   look()
+  }catch{fail()}
+ }})
+}
+function scanCard(action='',given=null){
  let sharpness=0,layout=false,edited=new Set(),prior={},lastCount=null
  let source=null,angle=0,trim=0,lastText='',heldText='',sides=1,awaiting=false,lastParsed={},reader=null,turn=0,busyPhoto=false,scanned=false,changed=false,preview=null,photo=photoEditor(),frame,initial,started=false,held=null,pts=pointsEditor({},()=>draft)
  let root,msg,holder,buttons,raw,draft,choicesBox,subtitle,review=null
  // A QR code on the card (release 2E.1): looked for once in each photo, on this device, before the print is read.
- let codeOf=null,code=null,coded=''
+ let codeOf=null,code=null,coded='',fromCode=false // fromCode: opened by "Scan a QR code", with the details already read
  function annotate(){
   if(busyPhoto)return
   const old=vals(draft)
@@ -2717,11 +2756,18 @@ function scanCard(action=''){
   else if(action==='file')pickPhoto('card','File')
   else if(action==='phone')camera()
   else if(action==='manual')manual()
+  else if(action==='code'&&given){fromCode=true;root.classList.add('coded');if(useCode(given))reveal();else controls()} // a code already read by the camera view: straight to the draft
  }
  function controls(){
   if(awaiting){
    holder.innerHTML=`<div class="cw-start">${miniCard()}<h3>The other side</h3>${para('Photograph or choose the other side of the card. What you already have is kept; only empty fields are filled.')}</div>`
    buttons.innerHTML=`<div class="cw-camera-actions">${cta('Open camera',camera,'Camera')}${btn('Choose photo',()=>pickPhoto('card','File'),'Image')}</div>`+row(linkBtn('Not now',()=>{awaiting=false;if(source)showPreview();controls()},'X'))
+   return
+  }
+  if(!source&&fromCode){
+   // The code has been read: the draft is what matters. A photo of the card is an option, for its print or to keep a picture.
+   holder.innerHTML=''
+   buttons.innerHTML=row(linkBtn('Add a photo of the card',camera,'Camera'),linkBtn('Choose photo',()=>pickPhoto('card','File'),'Image'),linkBtn('Paste text',()=>paste(),'Clipboard'))
    return
   }
   if(!source){
