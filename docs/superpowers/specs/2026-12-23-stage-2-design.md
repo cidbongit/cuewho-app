@@ -150,9 +150,9 @@ must be text under 5 MB with first-name and last-name columns, and its contents 
 Approving this approves the Stage 2 scope, decisions 1 to 7, the two build choices and the eleven-check plan. It
 does not approve applying anything to the live database or site; each release asks for that separately, as before.
 
-## Amendment 1, proposed 24 December 2026: keep a picture of the card (for release 2B)
+## Amendment 1, 24 December 2026: keep a picture of the card (for release 2B)
 
-Status: **proposed, not approved, not built.** Asked for by Felix on 24 December ("add it to the 2B design") after
+Status: **approved by Felix at 12:29 Lagos time on 24 December 2026 ("2B approved"); not built.** Asked for by Felix ("add it to the 2B design") after
 testing real cards.
 
 **Why.** The card itself is the best record of what it says. A kept picture covers the reader's mistakes on busy
