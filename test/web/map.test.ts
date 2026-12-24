@@ -58,3 +58,12 @@ test('a meeting carries the id of its selfie, and a person the ids of their kept
   expect((toMirror('person', { ...row, cards: [{ id: 'c1', side: 1 }] }) as any).cards).toEqual([{ id: 'c1', side: 1 }])
   expect((toMirror('person', row) as any).cards).toEqual([])
 })
+// Release 2D.1
+test('a person carries all their numbers and emails; one from before this release shows its single number as the main one', () => {
+  const row = { id: 'p1', version: 1, displayName: 'Ada', state: 'active', createdAt: '2026-12-20T11:00:00Z', tie: 1, phoneE164: '+2348030000001', email: 'ada@example.test' }
+  const full: any = toMirror('person', { ...row, phones: [{ value: '+2348030000001', label: 'mobile', whatsapp: true, main: true }, { value: '+2348030000002', label: 'office', whatsapp: false, main: false }], emails: [{ value: 'ada@example.test', main: true }] })
+  expect(full.phones).toHaveLength(2); expect(full.phones[0]).toEqual({ value: '+2348030000001', label: 'mobile', whatsapp: true, main: true }); expect(full.phone).toBe('+2348030000001')
+  const old: any = toMirror('person', row)
+  expect(old.phones).toEqual([{ value: '+2348030000001', label: 'mobile', whatsapp: false, main: true }]); expect(old.emails).toEqual([{ value: 'ada@example.test', main: true }])
+  expect((toMirror('person', { ...row, phoneE164: '', email: '' }) as any).phones).toEqual([])
+})

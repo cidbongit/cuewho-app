@@ -9,7 +9,11 @@ export function toMirror(kind, r) {
   if (kind === 'person') return { id: r.id, v: r.version, name: r.displayName, org: r.organisation, role: r.roleTitle, city: r.city, email: r.email, phone: r.phoneE164,
     tie: r.tie, place: r.metAt, basis: r.noticeRef, state: label('state', r.state), created: Date.parse(r.createdAt),
     website: r.website ?? '', address: r.workAddress ?? '', entrySource: SOURCE_LABEL[r.source] ?? 'Manual',
-    cards: r.cards ?? [] } // kept card pictures, by id and side; a picture itself is fetched only when it is shown
+    cards: r.cards ?? [],
+    // every number and email; the main one of each is also `phone` and `email`, as before. A person from before
+    // release 2D.1 has only the single number and email, shown here as the main ones.
+    phones: (r.phones?.length ? r.phones : r.phoneE164 ? [{ value: r.phoneE164, main: true }] : []).map(n => ({ value: n.value, label: n.label ?? 'mobile', whatsapp: !!n.whatsapp, main: !!n.main })),
+    emails: (r.emails?.length ? r.emails : r.email ? [{ value: r.email, main: true }] : []).map(n => ({ value: n.value, main: !!n.main })) } // kept card pictures, by id and side; a picture itself is fetched only when it is shown
   if (kind === 'fact') return { id: r.id, version: r.version, pid: r.personId, body: r.body, kind: label('fact', r.kind), source: r.sourceKind, ref: r.sourceRef,
     proof: label('proof', r.provenance), date: r.observedOn, tags: r.tags ?? [], match: r.searchable, disputed: r.disputed }
   if (kind === 'link') return { id: r.id, v: r.version, via: r.viaId, target: r.targetId, type: label('link', r.relation), source: r.sourceNote, date: r.observedOn }
