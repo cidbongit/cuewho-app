@@ -127,7 +127,7 @@ the new fields.
 
 Felix, on saying "go" for 2E.2: some people hand out more than one card because they run more than one business,
 and so does the member. He asked how CueWho captures such people, and for the member's own cards to show as a pack
-like the logo, three visible and the rest behind, popping up like a carousel to shuffle through. Awaiting approval.
+like the logo, three visible and the rest behind, popping up like a carousel to shuffle through. Approved 19:40.
 
 ### A. My cards (replaces "Your own card" above where they differ)
 
