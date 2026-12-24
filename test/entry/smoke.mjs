@@ -130,6 +130,13 @@ r=await call(8791,'GET','/people/'+cardPid,{tok:TOK_A}); check('a person from a 
   r=await call(8791,'POST','/merges/'+mid+'/undo',{tok:TOK_A}); const back=(await call(8791,'GET','/people/'+two.id,{tok:TOK_A})).json?.data?.person; got=(await call(8791,'GET','/people/'+one.id,{tok:TOK_A})).json?.data?.person
   check('and undoing the merge sends them back',r.status===200&&back?.otherCards?.[0]?.organisation==='Third Co'&&got?.otherCards?.length===1,`${r.status} ${JSON.stringify([back?.otherCards,got?.otherCards])}`)
   const acct=(await call(8791,'GET','/account',{tok:TOK_A})).json?.data; check('the account says a contact may have six cards',acct?.contactCards===6,String(acct?.contactCards)) }
+// Repair 1 (after the Stage 2 review): undo gives the kept contact back what the merge dropped, through the real entry.
+{ const mk=async(name,phone,email)=>(await call(8791,'POST','/people',{tok:TOK_A,body:{displayName:name,noticeRef:'n',keepSeparate:true,phoneE164:phone,...(email?{email}:{})}})).json?.data
+  const keep=await mk('Repair Keep','+2348005550181','repair.keep@example.test'), gone=await mk('Repair Gone','+2348005550182')
+  r=await call(8791,'POST','/people/'+keep.id+'/merge',{tok:TOK_A,version:keep.version,body:{otherId:gone.id,otherVersion:gone.version,phones:[{value:'+2348005550182',main:true}],emails:[]}}); const mid=r.json?.data?.mergeId
+  let got=(await call(8791,'GET','/people/'+keep.id,{tok:TOK_A})).json?.data?.person; check('a merge can leave out the kept contact’s own number and email',r.status===200&&got?.phoneE164==='+2348005550182'&&got.email==='',`${r.status} ${JSON.stringify([got?.phoneE164,got?.email])}`)
+  r=await call(8791,'POST','/merges/'+mid+'/undo',{tok:TOK_A}); got=(await call(8791,'GET','/people/'+keep.id,{tok:TOK_A})).json?.data?.person
+  check('and undoing it gives them back',r.status===200&&got?.phoneE164==='+2348005550181'&&got.email==='repair.keep@example.test'&&got.phones?.length===1&&got.emails?.length===1,`${r.status} ${JSON.stringify([got?.phones,got?.emails])}`) }
 r=await call(8791,'OPTIONS','/people',{origin:'https://test.cuewho.com'}); check('the test site origin is allowed',r.headers.get('access-control-allow-origin')==='https://test.cuewho.com',String(r.headers.get('access-control-allow-origin')))
 r=await call(8791,'OPTIONS','/people',{origin:'https://evil.example'}); check('another origin is not',r.headers.get('access-control-allow-origin')===null)
 // Release 1B: one question and one shortlist change, through the real entry under Deno.

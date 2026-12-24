@@ -36,10 +36,10 @@ export const mergeRoutes: Route[] = [
     const details = Object.fromEntries(Object.entries(cols).map(([col, [, value]]) => [col, value]))
     const points = [...phonesOf(body.phones), ...emailsOf(body.emails)]
     if (kept.version !== version || going.version !== body.otherVersion) throw changed()
-    // The other cards of the contact being merged go to the one kept (release 2E.3). Checked first, so a refusal changes nothing.
+    // The other cards of the contact being merged go to the one kept: the database's merge does that itself (migration
+    // 11). The limit is checked here first so the member gets a plain message; the database refuses it too.
     const cards = (await ctx.sql.query<{ n: number }>('select count(*)::int as n from person_cards where person_id in ($1::uuid, $2::uuid)', [keep, other]))[0].n
     if (cards > MAX_CARDS - 1) throw field('Together these two contacts would have more than six cards. Remove a card from one of them first.')
-    if (cards) await ctx.sql.query('select cue.move_person_cards($1::uuid, $2::uuid)', [other, keep])
     let out: { merge: string; receipt: string }
     try {
       out = (await ctx.sql.query<{ r: { merge: string; receipt: string } }>(
@@ -54,7 +54,6 @@ export const mergeRoutes: Route[] = [
     const rows = await ctx.sql.query<{ r: { keep: string; gone: string; receipt: string } | null }>('select cue.undo_merge($1::uuid) as r', [id(params.id)])
     const r = rows[0]?.r
     if (!r) throw notFound()
-    await ctx.sql.query('select cue.return_person_cards($1::uuid, $2::uuid)', [r.keep, r.gone]) // the cards that came across go back with it
     return { status: 200, data: { keptId: r.keep, restoredId: r.gone, code: receiptCode(r.receipt) } }
   } },
 ]

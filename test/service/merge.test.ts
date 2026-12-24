@@ -121,3 +121,15 @@ test('the export lists merges that can still be undone, with the other contact a
   const theirs = (await k.call('B', 'POST', '/export')).json.data.ticket
   expect(JSON.stringify((await k.call('B', 'GET', '/export/' + theirs)).json)).not.toContain(m.mergeId)
 })
+
+// Repair 1 after the Stage 2 independent review: the fault as a member met it, through the service.
+test('undo gives the kept contact back the number and email that were unticked on the merge screen', async () => {
+  const keep = await add('A', { displayName: 'Undo Keep', phoneE164: '+2348030000901', email: 'undo.keep@example.test' }), gone = await add('A', { displayName: 'Undo Gone', phoneE164: '+2348030000902' })
+  const m = await merge('A', keep, gone, { phones: [P('+2348030000902', { main: true })], emails: [] })
+  expect(m.status).toBe(200); expect((await read('A', keep)).person).toMatchObject({ phoneE164: '+2348030000902', email: '' })
+  expect((await undo('A', m.json.data.mergeId)).status).toBe(200)
+  const back = (await read('A', keep)).person
+  expect(back).toMatchObject({ phoneE164: '+2348030000901', email: 'undo.keep@example.test' })
+  expect(back.phones.map((n: any) => [n.value, n.main])).toEqual([['+2348030000901', true]]); expect(back.emails.map((n: any) => [n.value, n.main])).toEqual([['undo.keep@example.test', true]])
+  expect((await read('A', gone)).person.phoneE164).toBe('+2348030000902')
+})
