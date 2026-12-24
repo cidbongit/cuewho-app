@@ -1,6 +1,7 @@
 // CueWho Personal workspace. Lifted from demo 1.1 by tools/extract-demo.mjs, then edited for release 1A.
 import { sensitive } from '../../supabase/functions/_shared/rules/restricted.ts'
 import { toXlsx, toXlsxAll, fileName, XLSX_TYPE } from './export.js'
+import { cardPhone, parseBusinessCard } from './card.js'
 export function personal(document, platformAccount, hooks) {
 const {BUILD,SIGNED_IN}=hooks.stage,READER=hooks.reader||{}
 // Release 1A. live: signed in, with records kept by the service. guard: the save in progress (see dispatch).
@@ -1707,54 +1708,6 @@ function clock(){
 
 // Card text is a suggestion. No contact is written during recognition.
 const cardFields={name:'Full name',role:'Role',org:'Organisation',phone:'Phone',email:'Email',city:'City',website:'Website',address:'Address'}
-function cardPhone(s){
- let v=String(s||'').trim().replace(/^(\+\d{1,3})\s*\(0\)/,'$1').replace(/[\s().‐‑–—-]/g,'').replace(/^00/,'+')
- if(/^0[789]\d{9}$/.test(v))return '+234'+v.slice(1)
- if(/^\+?2340?[789]\d{9}$/.test(v))return '+234'+v.replace(/^\+?2340?/,'')
- return v
-}
-function parseBusinessCard(source){
- let result={},rest=[],phones=[],emails=[],webs=[]
- const cityNames=/\b(Abuja|Lagos|Port Harcourt|Benin City|Ikeja|Gwagwalada|Ibadan|Warri|Calabar|Uyo|Asaba|Abeokuta|Jos|Enugu|Awka|Yola|Kano|Maiduguri|Osogbo|Owerri|Onitsha|Akure|Kaduna|Ilorin|Lekki|Nairobi|Accra|Kigali|Dakar|London|Paris|Cape Town|Johannesburg|Dubai|New York|Los Angeles|Toronto|Boston|San Francisco|Manchester|Chicago|Houston|Washington|Birmingham|Los Angeles|Cairo|Beijing|Munich|Berlin|Madrid|New Delhi|Mumbai|Sydney|Singapore|Johannesburg|Kumasi|Ibadan|Dublin|Ottawa|Katsina|Zaria|Bauchi|Osogbo|Abakaliki|Lokoja|Makurdi|Minna|Umuahia|Sokoto|Jalingo)\b/i
- let roles=/\b(founder|cofounder|manager|director|ceo|vp|evp|svp|ed|md|cmo|cfo|cio|cto|coo|cso|chief|lead|specialist|president|analyst|consultant|partner|adviser|advisor|coordinator|designer|architect|head|developer|engineer|producer|officer|representative|chair(?:man|woman|person)?|secretary|executive|ambassador|researcher|editor|professor|principal|supervisor|attorney|strategist|commissioner|marketer|filmmaker|photographer|lawyer)\b/i
- let orgs=/\b(limited|ltd|group|llc|studios?|ventures|plc|inc|bank|university|school|academy|global|foundation|associates|agency|communications|company|consulting|partners|consultants|holdings|incorporated|designs|collective|technolog(?:ies|y)|tech|industry|industries|capital|labs?|services|solutions|enterprises|corporation|corp|initiative|systems|media|international|networks?|institute|hotels?|hospital|logistics|ngos?|ministry)\b/i
- let streets=/\b(ave(?:nue)?|street|st\.|rd\.?|road|highway|plot|block|district|boulevard|suite|drive|close|crescent|plaza|lane|p\.?o\.?\s?box|floor|way|building|parkway|p\.?m\.?b\.?|tower|estate|layout|island|expressway)\b/i
- let lines=String(source).normalize('NFKC').replace(/\u00ad/g,'').split(/\r?\n|[|•·]+/).map(x=>x.replace(/\s+/g,' ').trim().replace(/^[^\p{L}\d+(@]+|[,;:\s]+$/gu,'')).filter(Boolean)
- for(let line of lines){
-  let tagged=line.match(/^(?:(?:full )?name|role|job title|title|position|company|organisation|organization|org|city|address)\s*[:–-]\s*(.+)$/i)
-  if(tagged){let key=/^city/i.test(line)?'city':/^address/i.test(line)?'address':/^(?:full )?name/i.test(line)?'name':/^(company|org)/i.test(line)?'org':'role';result[key]=tagged[1];continue}
-  let x=line.replace(/\s*@\s*/g,'@').replace(/([A-Za-z0-9])\s*\.\s*(?=[a-zA-Z]{2,}\b)/g,'$1.')
-  x=x.replace(/[a-z0-9_.'%+-]+@(?:[a-z0-9-]+\.)+[a-z]{2,}/ig,m=>{emails.push(m);return ' '})
-  x=x.replace(/(?:https?:\/\/|www\.)[a-z0-9.-]+\.[a-z]{2,}(?:\/\S*)?|\b[a-z0-9-]+\.(?:com|org|ng|ai|edu|net|co|io|gov|africa|example|test)(?:\.[a-z]{2,})*(?:\/\S*)?/ig,m=>{webs.push(m.replace(/[.,;)]+$/,''));return ' '})
-  x=x.replace(/(?:\+|00)?\d(?:[\d\s().‐‑–—-]{5,22}\d)/g,m=>{let phone=cardPhone(m);if(!/^\+?\d{7,15}$/.test(phone))return m;phones.push(phone);return ' '})
-  if(x!==line&&(!x.trim()||/^(?:(?:e-?mail|personal|work|ng|tel(?:ephone)?|phone|cell|office|mobile|fax|web(?:site)?|whats ?app|contact|hotline|direct|url|[a-z])[\s:/,.()-]*)+$/i.test(x.trim())))continue
-  if(x.includes('@')||/^[+\d(]/.test(x)&&!streets.test(x)&&!cityNames.test(x))continue
-  let city=x.match(cityNames)?.[0]
-  if(streets.test(x)||city&&!orgs.test(x)&&!roles.test(x)&&x.split(' ').length<6){
-   if(city)result.city=city
-   if(streets.test(x)||x.split(',').length>2){result.address=[result.address,x].filter(Boolean).join(', ')}
-   continue
-  }
-  if(/^(nigeria|nigeria,? west africa|contact|tel|mobile|e-mail|africa|email|phone|website|www)$/i.test(x))continue
-  x=x.trim().replace(/^[-:.,\s]+|[.,\s]+$/g,'')
-  if(x.length<2||x.length>150||!/\p{L}/u.test(x))continue
-  if(!result.role&&roles.test(x)&&!/\b(ltd|plc|limited|inc|llc)\b/i.test(x)){result.role=x;continue}
-  if(!result.org&&orgs.test(x)){result.org=x;continue}
-  rest.push(x)
- }
- if(phones[0])result.phone=phones[0]
- if(emails[0])result.email=emails[0]
- if(webs[0])result.website=webs[0].replace(/^www[.]/i,'www.')
- const nameLike=x=>/^[\p{L}.'’\- ]+$/u.test(x)&&x.split(/\s+/).length<=6
- const stem=norm(emails[0]?.split('@')[0]||'').replaceAll(' ','')
- let rank=x=>(x.split(' ').length>=2?3:0)+x.split(' ').filter(p=>p.length>2&&stem.includes(norm(p))).length*4+(x.split(' ').length===2?1:0)
- if(!result.name)result.name=rest.filter(nameLike).sort((a,b)=>rank(b)-rank(a))[0]||''
- const remain=rest.filter(x=>x!==result.name&&!/\d{3}|@/.test(x))
- if(!result.org&&remain[0])result.org=remain[0]
- if(!result.org&&result.website&&/^[A-Z][a-zA-Z0-9-]+\.(?:ai|com|io)$/i.test(result.website)&&/[A-Z]/.test(result.website))result.org=result.website
- if(!result.city&&result.address)result.city=result.address.match(cityNames)?.[0]||''
- return {values:result,phones:unique(phones),emails:unique(emails)}
-}
 function cardSample(){
  let c=document.createElement('canvas');c.width=1480;c.height=820
  let t=c.getContext('2d')
