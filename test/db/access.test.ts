@@ -32,7 +32,7 @@ test('every table is closed by forced row rules, and every rule keys on the sign
   const open = await t.owner.query(`select c.relname from pg_class c where c.relnamespace = 'cue'::regnamespace and c.relkind = 'r' and not (c.relrowsecurity and c.relforcerowsecurity)`)
   expect(open).toEqual([])
   const policies = await t.owner.query(`select tablename, cmd, roles::text roles, qual, with_check from pg_policies where schemaname = 'cue' order by tablename`)
-  expect(policies.length).toBe(22)
+  expect(policies.length).toBe(23)
   const owner = /^\(\(?(owner_id|id) = \(?NULLIF\(current_setting\('cue\.account_id'::text, true\), ''::text\)\)?::uuid\)?\)$/
   for (const p of policies) { expect([p.tablename, p.cmd, p.roles]).toEqual([p.tablename, 'ALL', '{public}']); expect([p.tablename, owner.test(String(p.qual)), owner.test(String(p.with_check))]).toEqual([p.tablename, true, true]) }
   expect(policies.map((p: any) => p.tablename)).not.toContain('erasures') // no rule at all: closed to everyone but the two functions

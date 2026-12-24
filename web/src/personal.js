@@ -2210,7 +2210,7 @@ function openLens(prefix,front,done,face=false){
 // Photos. Signed in, with photos switched on for the account and the current notice accepted, a meeting can hold a
 // selfie and a person the pictures of their card. The service holds each picture; the screens hold its id and ask
 // for the picture when it is on screen. Practice has no photos.
-const NOTICE='founder-test-2027-02'
+const NOTICE='founder-test-2027-03'
 const photosOn=()=>live&&BUILD.selfie&&!!db.user?.photos&&!!db.user?.noticeCurrent
 const shotOf=e=>e.photo||e.photoId||''
 const shotTag=(shot,alt,cls='')=>`<img${cls?` class="${cls}"`:''} ${/^data:image\/jpeg;base64,/.test(shot)?'src':'data-shot'}="${esc(shot)}" alt="${esc(alt)}">`

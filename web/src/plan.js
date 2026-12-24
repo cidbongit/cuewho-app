@@ -8,7 +8,7 @@ export class StoreError extends Error {
 }
 const unsupported = () => new StoreError('E00', 'This change is not available in this release yet.')
 /** The note the member confirms when adding a person: an adult, recorded under the current notice. */
-export const NOTICE_REF = 'Adult contact, recorded by the member · founder-test-2027-02'
+export const NOTICE_REF = 'Adult contact, recorded by the member · founder-test-2027-03'
 const TRANSITIONS = new Set(['Done', 'Skipped', 'Reopened', 'Snoozed', 'Rescheduled'])
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const noon = day => `${day}T12:00:00+01:00` // the screens record a day; noon in Lagos keeps it on that day

@@ -171,12 +171,12 @@ test('a founder on the earlier notice is asked to accept the new one before goin
   await expect(page.locator('#app nav')).toHaveCount(0) // the tick is required
   expect((await data(request, '/account')).noticeCurrent).toBe(false)
   await panel(page).getByRole('button', { name: 'Read the privacy notice' }).click()
-  await expect(panel(page)).toContainText('founder-test-2027-02'); await expect(panel(page)).toContainText(/Keep a picture of this card/)
+  await expect(panel(page)).toContainText('founder-test-2027-03'); await expect(panel(page)).toContainText(/Keep a picture of this card/)
   for (const words of [/a photo of a contact/i, /On WhatsApp/, /hands that number to WhatsApp/, /hands that address to Google/, /for 30 days/, /set aside/]) await expect(panel(page)).toContainText(words)
   await panel(page).getByRole('button', { name: 'Done' }).click()
   await panel(page).locator('[name=accept]').check(); await panel(page).getByRole('button', { name: 'Accept and continue' }).click()
   await expect(page.locator('#app nav')).toBeVisible()
-  expect(await data(request, '/account')).toMatchObject({ noticeCurrent: true, noticeVersion: 'founder-test-2027-02' })
+  expect(await data(request, '/account')).toMatchObject({ noticeCurrent: true, noticeVersion: 'founder-test-2027-03' })
 
   await request.get('/__old-notice?who=A'); await page.goto('/?as=' + A)
   await expect(panel(page)).toContainText('The privacy notice has changed')
