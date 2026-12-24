@@ -119,8 +119,8 @@ test('one sheet for each kind of record, in a fixed order, each with its header'
   for (const s of sheetsOf(all)) { expect([s.name, s.widths.length]).toEqual([s.name, s.rows[0].length]); for (const r of s.rows) expect([s.name, r.length]).toEqual([s.name, s.rows[0].length]) }
 })
 test('people are shown by name, stored codes in the screens’ words, and times in Lagos time', () => {
-  expect(sheet('People')).toEqual([['Name', 'Organisation', 'Role', 'City', 'Where you met', 'Email', 'Phone', 'How you know them', 'Closeness', 'Status', 'Added', 'Website', 'Work address', 'Came from'],
-    ['Kunle Ade', 'Kalmev', '', '', '', '', '', 'Schoolmate', 'Worked together', 'Active', '2026-12-23 04:59', '', '', 'Typed'], ['Wajah', '', '', '', '', '', '', '', 'Other', 'Do not contact', '2026-12-23 00:30', '', '', 'Typed']])
+  expect(sheet('People')).toEqual([['Name', 'Organisation', 'Role', 'City', 'Where you met', 'Email', 'Phone', 'How you know them', 'Closeness', 'Status', 'Added', 'Website', 'Work address', 'Came from', 'Other phones', 'Other emails', 'On WhatsApp'],
+    ['Kunle Ade', 'Kalmev', '', '', '', '', '', 'Schoolmate', 'Worked together', 'Active', '2026-12-23 04:59', '', '', 'Typed', '', '', ''], ['Wajah', '', '', '', '', '', '', '', 'Other', 'Do not contact', '2026-12-23 00:30', '', '', 'Typed', '', '', '']])
   expect(sheet('Notes')[1]).toEqual(['Kunle Ade', 'Offer', 'offered to review our fleet', '2026-12-23', 'product testing', 'Reviewed note', 'Yes', 'No'])
   expect(sheet('Notes')[2]).toEqual(['Wajah', 'Private note', '=cmd', '2026-12-20', '', 'Pasted', 'No', 'Yes']) // the stored source, with a capital
   expect(sheet('Follow-ups').slice(1)).toEqual([['Kunle Ade', 'They owe you', 'Request introduction', 'Check out Kalmev', '2026-12-24', 'Open', '', 'Fleet pilot', 'ev', '2026-12-23 04:59'],
@@ -169,9 +169,9 @@ test('the workbook has a Meetings sheet, and People shows the website, work addr
     [all.people[0].displayName, '2026-12-20', 'Forum', 'Eko Hotel', '=Spoke after the panel'], [all.people[0].displayName, '2026-12-10', 'Coffee at the hub', '', '']])
   expect(meetings.widths.length).toBe(5)
   const people = sheets.find(s => s.name === 'People')!
-  expect(people.rows[0].slice(-3)).toEqual(['Website', 'Work address', 'Came from']); expect(people.widths.length).toBe(people.rows[0].length)
-  expect(people.rows[1].slice(-3)).toEqual(['example.org', '12 Marina Road, Lagos', 'Business card'])
-  expect(people.rows[2].slice(-3)).toEqual(['', '', 'Typed'])
+  expect(people.rows[0].slice(-6, -3)).toEqual(['Website', 'Work address', 'Came from']); expect(people.widths.length).toBe(people.rows[0].length)
+  expect(people.rows[1].slice(-6, -3)).toEqual(['example.org', '12 Marina Road, Lagos', 'Business card'])
+  expect(people.rows[2].slice(-6, -3)).toEqual(['', '', 'Typed'])
   expect(sheets.find(s => s.name === 'About')!.rows.find(r => r[0] === 'Sheets')![1]).toContain('Meetings')
   expect(toXlsxAll(d).length).toBeGreaterThan(1000)
 })
@@ -181,4 +181,15 @@ test('when photos are held, the About sheet says how many and that they are not 
   expect(rows).toContainEqual(['Photos', '2 meeting selfies and 1 card picture are held in CueWho. They are not in this file.'])
   expect(sheetsOf({ ...all, photos: { selfies: 0, cards: 0 } }).find(s => s.name === 'About')!.rows.map(r => r[0])).not.toContain('Photos')
   expect(sheetsOf({ ...all, photos: { selfies: 1, cards: 0 } }).find(s => s.name === 'About')!.rows).toContainEqual(['Photos', '1 meeting selfie is held in CueWho. It is not in this file.'])
+})
+
+// Release 2D.1
+test('a person’s other numbers and emails have their own columns, and the numbers on WhatsApp are named', () => {
+  const data = { people: [{ id: 'p1', displayName: 'Ada', state: 'active', tie: 1, createdAt: '2026-12-23T03:59:00Z', phoneE164: '+2348030000001', email: 'ada@example.test',
+    phones: [{ value: '+2348030000001', label: 'mobile', whatsapp: true, main: true }, { value: '+2348030000002', label: 'office', whatsapp: false, main: false }, { value: '+14045550103', label: 'other', whatsapp: true, main: false }],
+    emails: [{ value: 'ada@example.test', main: true }, { value: 'office@example.test', main: false }] }] }
+  const people = sheetsOf(data).find(s => s.name === 'People')!
+  expect(people.rows[0].slice(-3)).toEqual(['Other phones', 'Other emails', 'On WhatsApp']); expect(people.widths.length).toBe(people.rows[0].length)
+  expect(people.rows[1].slice(5, 7)).toEqual(['ada@example.test', '+2348030000001'])
+  expect(people.rows[1].slice(-3)).toEqual(['+2348030000002 (Office); +14045550103 (Other)', 'office@example.test', '+2348030000001; +14045550103'])
 })

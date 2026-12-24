@@ -1178,7 +1178,7 @@ function bindNetwork(){
  let noteOf=new Map()
  let found=db.people.filter(p=>{let ts=db.facts.filter(f=>f.pid===p.id&&f.match&&!f.disputed&&f.kind!=='Private note').flatMap(f=>f.tags)
  if(!((!v.topic||ts.includes(v.topic))&&(v.state==='All'||v.state===p.state)))return false
- if(norm([p.name,p.city,p.role,p.org,p.place,p.address,p.website,p.phone,p.email,meetingTerms(p),...ts].join(' ')).includes(q))return true
+ if(norm([p.name,p.city,p.role,p.org,p.place,p.address,p.website,p.phone,p.email,...(p.phones||[]).map(x=>x.value),...(p.emails||[]).map(x=>x.value),meetingTerms(p),...ts].join(' ')).includes(q))return true
  let hit=q&&db.facts.find(f=>f.pid===p.id&&norm(f.body).includes(q));if(hit)noteOf.set(p.id,hit)
  return !!hit})
  $('#count').textContent=found.length+' matching '+(found.length===1?'person':'people')
@@ -1187,17 +1187,94 @@ function bindNetwork(){
  val('q',app).oninput=update;val('state',app).onchange=val('topic',app).onchange=update;update()
 }
 function duplicates(v,id=''){
- let n=norm(v.name),email=v.email?.toLowerCase(),phone=v.phone
- return db.people.filter(p=>p.id!==id&&(norm(p.name)===n||n.length>3&&norm(p.name).split(' ')[0]===n.split(' ')[0]||email&&p.email?.toLowerCase()===email||phone&&cardPhone(p.phone)===cardPhone(phone)))
+ // Every number and email on each side is compared, not only the main ones.
+ let n=norm(v.name),low=x=>String(x||'').toLowerCase()
+ let emails=new Set([v.email,...(v.emails||[]).map(x=>x.value)].filter(Boolean).map(low)),phones=new Set([v.phone,...(v.phones||[]).map(x=>x.value)].filter(Boolean).map(cardPhone))
+ return db.people.filter(p=>p.id!==id&&(norm(p.name)===n||n.length>3&&norm(p.name).split(' ')[0]===n.split(' ')[0]||[p.email,...(p.emails||[]).map(x=>x.value)].some(x=>x&&emails.has(low(x)))||[p.phone,...(p.phones||[]).map(x=>x.value)].some(x=>x&&phones.has(cardPhone(x)))))
 }
 const basisSelect=()=>check('basis',live?'This person is an adult, and this note is mine to keep. I have read the privacy notice.':'This is an invented adult contact. I have reviewed the privacy notice and can use this example.',false,'required')
+// Several numbers and emails (release 2D.1). The main number and the main email keep their own fields. Beside them
+// the member says what kind the main number is and whether it is on WhatsApp, and adds any other numbers and emails.
+// Any of the others can be made the main one. Up to six numbers and four emails.
+const NUMBER_KINDS=[['mobile','Mobile'],['office','Office'],['home','Home'],['other','Other']],KIND_NAME=Object.fromEntries(NUMBER_KINDS)
+const POINT_FIELD=/^(?:op|ok|ow|oe)_\d+$|^phone(?:Kind|Wa)$/
+// Signed in, the editor shows only when the service keeps several numbers (release 2D.1 or later). If the site is
+// published before the service, the forms stay as they were and the one number is saved the old way.
+const pointsOn=()=>!live||!!db.user?.points
+function pointsEditor(p={},scope=()=>panel){
+ if(!pointsOn())return {html:()=>'',bind(){},offer(){},changed:()=>false,value:(mainPhone,mainEmail)=>({phones:mainPhone?[{value:mainPhone,label:'mobile',whatsapp:false,main:true}]:[],emails:mainEmail?[{value:mainEmail.toLowerCase(),main:true}]:[]})}
+ let main=(p.phones||[]).find(x=>x.main)||{label:'mobile',whatsapp:false}
+ let phones=(p.phones||[]).filter(x=>!x.main).map(x=>({...x})),emails=(p.emails||[]).filter(x=>!x.main).map(x=>x.value),root
+ const f=name=>val(name,scope())
+ function draw(){
+  $('#cwPtP',root).innerHTML=phones.map((x,i)=>`<div class="cw-pt"><input name="op_${i}" type="tel" maxlength="26" autocomplete="off" aria-label="Other phone number ${i+1}" value="${esc(x.value||'')}" placeholder="+234 …"><select name="ok_${i}" aria-label="Kind of number ${i+1}">${options(NUMBER_KINDS,x.label||'mobile')}</select><label class="cw-ptwa"><input type="checkbox" name="ow_${i}" ${x.whatsapp?'checked':''}><span>On WhatsApp</span></label><span class="cw-ptacts"><button type="button" class="link" data-pt="main-p" data-i="${i}">Make main</button><button type="button" class="link" data-pt="del-p" data-i="${i}" aria-label="Remove number ${i+1}">Remove</button></span></div>`).join('')
+  $('#cwPtE',root).innerHTML=emails.map((x,i)=>`<div class="cw-pt"><input name="oe_${i}" type="email" maxlength="254" autocomplete="off" aria-label="Other email ${i+1}" value="${esc(x||'')}"><span class="cw-ptacts"><button type="button" class="link" data-pt="main-e" data-i="${i}">Make main</button><button type="button" class="link" data-pt="del-e" data-i="${i}" aria-label="Remove email ${i+1}">Remove</button></span></div>`).join('')
+  $('[data-pt=add-p]',root).hidden=phones.length>=5;$('[data-pt=add-e]',root).hidden=emails.length>=3
+ }
+ function read(){phones=phones.map((x,i)=>({value:f('op_'+i).value.trim(),label:f('ok_'+i).value,whatsapp:f('ow_'+i).checked}));emails=emails.map((x,i)=>f('oe_'+i).value.trim())}
+ function act(what,i){
+  read()
+  if(what==='add-p')phones.push({value:'',label:'mobile',whatsapp:false})
+  else if(what==='add-e')emails.push('')
+  else if(what==='del-p')phones.splice(i,1)
+  else if(what==='del-e')emails.splice(i,1)
+  else if(what==='main-p'){ // the two change places, each with its kind and its WhatsApp mark
+   let was={value:f('phone').value.trim(),label:f('phoneKind').value,whatsapp:f('phoneWa').checked},now=phones[i]
+   f('phone').value=now.value;f('phoneKind').value=now.label;f('phoneWa').checked=!!now.whatsapp
+   if(was.value)phones[i]=was;else phones.splice(i,1)
+  }else if(what==='main-e'){let was=f('email').value.trim();f('email').value=emails[i];if(was)emails[i]=was;else emails.splice(i,1)}
+  draw()
+  if(what==='add-p')f('op_'+(phones.length-1)).focus();else if(what==='add-e')f('oe_'+(emails.length-1)).focus()
+ }
+ return {
+  html:()=>`<section class="cw-points" id="cwPoints"><div class="cw-ptmain">${select('phoneKind','The main number is',NUMBER_KINDS,main.label||'mobile')}${check('phoneWa','The main number is on WhatsApp',!!main.whatsapp)}</div><div id="cwPtP" class="cw-stack"></div><button type="button" class="link" data-pt="add-p">${ic('Plus')}<span>Add another number</span></button><div id="cwPtE" class="cw-stack"></div><button type="button" class="link" data-pt="add-e">${ic('Plus')}<span>Add another email</span></button></section>`,
+  bind(){root=$('#cwPoints',scope());root.onclick=e=>{let b=e.target.closest('[data-pt]');if(b)act(b.dataset.pt,Number(b.dataset.i))};draw()},
+  // The other numbers and emails found on a card, put in for the member to keep, change or remove.
+  offer(morePhones,moreEmails){read();for(let v of morePhones)if(v&&phones.length<5&&!phones.some(x=>x.value===v))phones.push({value:v,label:'mobile',whatsapp:false});for(let v of moreEmails)if(v&&emails.length<3&&!emails.includes(v))emails.push(v);draw()},
+  // Everything as it will be saved, main first; or false, with the problem shown, if a number or address is not right.
+  value(mainPhone,mainEmail){
+   read()
+   let ps=mainPhone?[{value:mainPhone,label:f('phoneKind').value,whatsapp:f('phoneWa').checked,main:true}]:[],es=mainEmail?[{value:mainEmail.toLowerCase(),main:true}]:[]
+   for(let [i,x] of phones.entries()){
+    if(!x.value)continue
+    let v=cardPhone(x.value)
+    if(!/^\+[1-9]\d{6,14}$/.test(v))return problem('Include the country code on every number, for example +234 followed by the number.',f('op_'+i))
+    if(!ps.some(y=>y.value===v))ps.push({value:v,label:x.label,whatsapp:!!x.whatsapp,main:false})
+   }
+   for(let [i,x] of emails.entries()){
+    if(!x)continue
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x))return problem('Check the email address.',f('oe_'+i))
+    if(!es.some(y=>y.value===x.toLowerCase()))es.push({value:x.toLowerCase(),main:false})
+   }
+   if(ps.length&&!ps[0].main)ps[0].main=true
+   if(es.length&&!es[0].main)es[0].main=true
+   return {phones:ps,emails:es}
+  },
+  changed:()=>{read();return phones.length>0||emails.length>0}
+ }
+}
+// After a person's main number or email was changed directly (a merge, a filled field), their lists are brought
+// into line: a value already held becomes the main one; a new value replaces the main; an empty one promotes the next.
+function alignPoints(p){
+ for(let [k,list,fresh] of [['phone','phones',v=>({value:v,label:'mobile',whatsapp:false,main:true})],['email','emails',v=>({value:v,main:true})]]){
+  let cur=(p[list]||[]).map(x=>({...x})),main=cur.find(x=>x.main)
+  if((main?.value||'')===(p[k]||''))continue
+  if(!p[k]){cur=cur.filter(x=>!x.main);if(cur[0])cur[0].main=true}
+  else if(cur.some(x=>x.value===p[k]))cur=[...cur.filter(x=>x.value===p[k]).map(x=>({...x,main:true})),...cur.filter(x=>x.value!==p[k]).map(x=>({...x,main:false}))]
+  else cur=[fresh(p[k]),...cur.filter(x=>!x.main)]
+  p[list]=cur;p[k]=cur[0]?.value||''
+ }
+}
 function personEdit(id='',next,prefill={}){
- let p=person(id)||prefill
+ let p=person(id)||prefill,pts=pointsEditor(p)
  function save(){
  if(!valid())return
- let v=vals();if(!v.name||!writing(Object.keys(v).filter(i=>i!=='phone').map(i=>v[i]).join(' ')))return problem('Enter a name and remove any sensitive information.')
+ let v=vals();for(let k of Object.keys(v))if(POINT_FIELD.test(k))delete v[k] // the other numbers and emails are read by their own editor
+ if(!v.name||!writing(Object.keys(v).filter(i=>i!=='phone').map(i=>v[i]).join(' ')))return problem('Enter a name and remove any sensitive information.')
  v.tie=Number(v.tie);v.phone=cardPhone(v.phone)
  if(v.phone&&!/^\+[1-9]\d{6,14}$/.test(v.phone))return problem('Include the country code, for example +234 followed by the number.',val('phone'))
+ let held=pts.value(v.phone,v.email);if(!held)return
+ Object.assign(v,{phones:held.phones,emails:held.emails,phone:held.phones[0]?.value||'',email:held.emails[0]?.value||''})
   if(v.website&&(/^(?:javascript|data|file|vbscript):/i.test(v.website)||/\s/.test(v.website)))return problem('Enter a website such as example.org, or leave it empty.',val('website'))
  let dup=duplicates(v,id)
  function finish(){
@@ -1210,11 +1287,13 @@ function personEdit(id='',next,prefill={}){
  if(dup.length)modal('S07','Possible duplicate',()=>para('Check the meeting and role before choosing. Records are never merged automatically.')+dup.map(z=>wrap(avatar(z)+title(z.name,[z.role,z.place,z.city,z.email,z.phone].filter(Boolean).join(' · '))+ic('ChevronRight'),()=>{closeAll();next?next(z.id):profile(z.id)})).join('')+actionsRow(btn('Cancel',pop),cta('Keep both',finish)))
  else finish()
  }
- modal('S07',id?'Edit person':'Add person',()=>(live?'':hint('Use invented details only. This prototype has no telephone or email integration.'))+input('name','Full name',p.name,'required maxlength="120"')+grid(input('role','Role',p.role,'maxlength="160"'),input('org','Organisation',p.org,'maxlength="160"'))+grid(input('city','City',p.city,'maxlength="80"'),select('tie','Relationship',ties.map((x,i)=>[i,x]),p.tie??1))+input('place','How you met',p.place,'maxlength="160"')+grid(input('email','Email',p.email,'type="email" maxlength="254" autocomplete="off"'),input('phone','Phone with country code',p.phone,'type="tel" maxlength="26" autocomplete="off"'))+(live&&!BUILD.scan?'':grid(input('website','Website',p.website,'maxlength="240" inputmode="url"'),input('address','Business address',p.address,'maxlength="240"')))+(!id?textArea('detail','One detail (optional, private)', '','maxlength="2000"')+basisSelect():hint('This correction will retire affected call plans and their drafts.'))+actionsRow(btn('Cancel',back),cta('Save person',save,'Check')),baseActions())
+ modal('S07',id?'Edit person':'Add person',()=>(live?'':hint('Use invented details only. This prototype has no telephone or email integration.'))+input('name','Full name',p.name,'required maxlength="120"')+grid(input('role','Role',p.role,'maxlength="160"'),input('org','Organisation',p.org,'maxlength="160"'))+grid(input('city','City',p.city,'maxlength="80"'),select('tie','Relationship',ties.map((x,i)=>[i,x]),p.tie??1))+input('place','How you met',p.place,'maxlength="160"')+grid(input('email','Email',p.email,'type="email" maxlength="254" autocomplete="off"'),input('phone','Phone with country code',p.phone,'type="tel" maxlength="26" autocomplete="off"'))+pts.html()+(live&&!BUILD.scan?'':grid(input('website','Website',p.website,'maxlength="240" inputmode="url"'),input('address','Business address',p.address,'maxlength="240"')))+(!id?textArea('detail','One detail (optional, private)', '','maxlength="2000"')+basisSelect():hint('This correction will retire affected call plans and their drafts.'))+actionsRow(btn('Cancel',back),cta('Save person',save,'Check')),baseActions(()=>pts.bind()))
 }
 // The contact as a business card in CueWho's colours. Each detail has its own line and icon and is live: the phone
 // opens the dialler, the email opens mail, the website opens in a new tab. A website is a link only when it is an
 // ordinary web address. The card stays compact: every line keeps to one line until the member opens it.
+// One colour for all the member's contact cards, chosen in Settings from the brand colours.
+const CARD_COLOURS=[['violet','Violet'],['indigo','Indigo'],['ink','Ink'],['green','Green'],['coral','Coral']]
 function webAddress(s){
  let v=String(s||'').trim()
  if(/^https?:\/\/[^\s"'<>]+$/i.test(v))return v
@@ -1223,12 +1302,22 @@ function webAddress(s){
 function contactCard(p,edit){
  const out=' target="_blank" rel="noopener noreferrer"',cut=text=>`<span class="cw-bclamp">${esc(text)}</span>`
  // One line of the card. Anything longer than the line is cut to it, and an arrow at the end opens it.
- const fold=(el,cls,inner,attrs='')=>`<div class="cw-brow"><${el} class="${cls}"${attrs}>${inner}</${el}><button type="button" class="cw-bmore" aria-expanded="false" aria-label="Show all of it" hidden>${ic('ChevronDown',15)}</button></div>`
- const line=(icon,text,href,label)=>!text?'':href?fold('a','cw-bline',ic(icon,15)+cut(text),` href="${esc(href)}"${/^https:|^http:/.test(href)?out:''} aria-label="${esc(label+' '+text)}"`):fold('span','cw-bline',ic(icon,15)+cut(text))
+ const fold=(el,cls,inner,attrs='',tail='')=>`<div class="cw-brow"><${el} class="${cls}"${attrs}>${inner}</${el}>${tail}<button type="button" class="cw-bmore" aria-expanded="false" aria-label="Show all of it" hidden>${ic('ChevronDown',15)}</button></div>`
+ const line=(icon,text,href,label,tail='')=>!text?'':href?fold('a','cw-bline',ic(icon,15)+cut(text),` href="${esc(href)}"${/^https:|^http:/.test(href)?out:''} aria-label="${esc(label+' '+text)}"`,tail):fold('span','cw-bline',ic(icon,15)+cut(text),'',tail)
+ const tel=v=>/^\+?\d{6,15}$/.test(v||'')?'tel:'+v:'',mail=v=>/^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(v||'')?'mailto:'+v:''
+ // A number the member marked as on WhatsApp opens a chat with it. The number goes to WhatsApp only on that tap.
+ const chat=x=>x?.whatsapp&&/^\+\d{7,15}$/.test(x.value)?`<a class="cw-bwa" href="https://wa.me/${x.value.slice(1)}"${out} aria-label="Open a WhatsApp chat with ${esc(x.value)}">WhatsApp</a>`:''
+ // The main number and email show; a count at the end of the line opens the others.
+ const count=n=>n?`<button type="button" class="cw-bcount" aria-expanded="false">${n} more</button>`:''
+ let phones=p.phones?.length?p.phones:p.phone?[{value:p.phone,main:true}]:[],emails=p.emails?.length?p.emails:p.email?[{value:p.email,main:true}]:[]
+ let restP=phones.slice(1),restE=emails.slice(1)
  let where=p.address||p.city||'',web=webAddress(p.website)
- let lines=line('Phone',p.phone,/^\+?\d{6,15}$/.test(p.phone||'')?'tel:'+p.phone:'','Call')+line('Mail',p.email,/^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(p.email||'')?'mailto:'+p.email:'','Email')+line('Link2',p.website,web,'Open website')+
+ let lines=line('Phone',phones[0]?.value,tel(phones[0]?.value),'Call',chat(phones[0])+count(restP.length))+
+  (restP.length?`<div class="cw-bextra" hidden>${restP.map(x=>line('Phone',x.value,tel(x.value),'Call',`<span class="cw-bkind">${esc(KIND_NAME[x.label]||'')}</span>`+chat(x))).join('')}</div>`:'')+
+  line('Mail',emails[0]?.value,mail(emails[0]?.value),'Email',count(restE.length))+
+  (restE.length?`<div class="cw-bextra" hidden>${restE.map(x=>line('Mail',x.value,mail(x.value),'Email')).join('')}</div>`:'')+line('Link2',p.website,web,'Open website')+
   (where?`<div class="cw-bwhere">${fold('button','cw-bline cw-baddr',ic('MapPin',15)+cut(where),` type="button" aria-expanded="false" title="Show the whole address" data-map="${esc('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(where))}"`)}</div>`:'')
- return `<section class="cw-bcard" aria-label="${esc(p.name)}">${edit?iconBtn('Edit person',edit,'Pencil','icon cw-bedit'):''}<div class="cw-bin"><div class="cw-btop">${avatar(p)}<div>${fold('p','cw-bname',cut(p.name))}${p.role?fold('p','cw-brole',cut(p.role)):''}</div></div><div>${p.org?fold('p','cw-borg',cut(p.org)):''}${lines?`<div class="cw-blines">${lines}</div>`:''}</div></div></section>`
+ return `<section class="cw-bcard k-${CARD_COLOURS.some(c=>c[0]===db.user?.cardColour)?db.user.cardColour:'violet'}" aria-label="${esc(p.name)}">${edit?iconBtn('Edit person',edit,'Pencil','icon cw-bedit'):''}<div class="cw-bin"><div class="cw-btop">${avatar(p)}<div>${fold('p','cw-bname',cut(p.name))}${p.role?fold('p','cw-brole',cut(p.role)):''}</div></div><div>${p.org?fold('p','cw-borg',cut(p.org)):''}${lines?`<div class="cw-blines">${lines}</div>`:''}</div></div></section>`
 }
 function profile(id){
  let p=person(id);if(!p)return toast('Contact unavailable.')
@@ -1582,7 +1671,7 @@ function security(){
 }
 function settingsPage(){
  visit('S27')
- return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut'))+block('Your data',para('Take a copy of everything you have saved, as Excel files you can read or as a data file.','meta'),row(btn('Export your records',()=>exportLive(),'Download')),para('Deleting your account removes everything you have saved in CueWho and your sign-in.','meta'),row(btn('Delete account',()=>erase('account'),'Trash2','btn danger'))):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
+ return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}${live&&db.user.points?block('Contact card colour',para('One colour for all your contact cards. My network keeps its own colours.','meta'),`<div class="cw-swatches">${CARD_COLOURS.map(([c,name])=>`<button type="button" class="cw-swatch k-${c}" aria-label="${name}" aria-pressed="${(db.user.cardColour||'violet')===c}" title="${name}" data-go="${on(()=>{if((db.user.cardColour||'violet')===c)return;db.user.cardColour=c;commit('Card colour changed');paint();toast('Card colour: '+name)})}"></button>`).join('')}</div>`):''}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut'))+block('Your data',para('Take a copy of everything you have saved, as Excel files you can read or as a data file.','meta'),row(btn('Export your records',()=>exportLive(),'Download')),para('Deleting your account removes everything you have saved in CueWho and your sign-in.','meta'),row(btn('Delete account',()=>erase('account'),'Trash2','btn danger'))):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
 }
 function notice(signedIn=live){
  if(signedIn===true)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice '+NOTICE,para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept. If you dictate a note, the speech is turned into words by your phone, keyboard or browser, not by CueWho. How that is done is set on your device. CueWho receives the words, not the audio.'),para('If you scan a business card, the picture is read on your own device. It is not sent to CueWho unless you tick “Keep a picture of this card”. If you do, a small copy is kept with that person. It holds whatever is printed or written on the card, and CueWho does not read it or check it.'),para('CueWho does not read your phone’s address book or any file of your connections in bulk. Where CueWho lets you bring in a person from your phone or from a file, you choose one person at a time, the reading happens on your device, and only what you confirm is saved.'))+block('Photos',para('If photos are switched on for your account, you can keep a selfie with someone you met. Save one only when everyone in it is an adult and has agreed to you keeping it. CueWho asks you to confirm this each time.'),para('A photo is kept as a plain picture until you remove it. CueWho removes the location and camera details a phone adds to a photo, never uses a photo to recognise or match anyone, and shows it to no one but you. Photos are kept in the same database as your notes.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. Do not keep a photo of a child, or of anyone who has not agreed. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct a person, a detail or a route, and archive or block a person. The wording of a follow-up and a line of history cannot be edited once saved: close the follow-up and add a new one, or add a new line. How you met (the event, the place, the date and your note) can be edited. You can delete a person, a detail, a route, a follow-up, a meeting, a photo, a project or a question. Deleting a meeting deletes its selfie, and deleting a person deletes their photos. Any other line of history goes when its person is deleted. You can delete your whole account from Settings.'),para('What you delete is removed from CueWho straight away. A backup copy can exist for up to seven days, then it is gone too. Sign-in is run for CueWho by Supabase, and its own log of sign-in events (the email address used and the time) can remain after you delete your account.'))+block('Taking a copy',para('From Settings you can download everything you have saved, including drafts on questions that have gone out of date, or your people and notes as a spreadsheet file. The download says how many photos CueWho holds for you, but does not contain them. The file is made when you ask for it, and CueWho keeps no copy of it.'))+actionsRow(btn('Done',pop)))
@@ -2102,9 +2191,15 @@ function reviewDupe(draft,candidates,save){
  // member chooses for each detail; the saved value is the default.
  function use(p){
   let fill=Object.keys(cardFields).filter(key=>draft[key]&&!p[key]&&key!=='name'),differ=Object.keys(cardFields).filter(key=>draft[key]&&p[key]&&norm(draft[key])!==norm(p[key]))
-  modal('S07','Merge into '+p.name,()=>phead(p)+para([p.org,p.email,p.phone,placeFor(p)].filter(Boolean).join(' · '),'cw-note')+hint('One contact is kept, with all previous meetings and notes. Choose what the card adds.')+(fill.length?block('Add from the card',...fill.map(k=>check('fill_'+k,cardFields[k]+' · '+draft[k],true))):'')+(differ.length?block('Where they differ',...differ.map(k=>select('pick_'+k,cardFields[k],[['saved','Keep saved · '+p[k]],['card','Use the card’s · '+draft[k]]],'saved'))):'')+para(photosOn()?'The meeting, selfie, card picture and follow-up are added only if you selected them in the draft.':'The meeting and follow-up are added only if you selected them in the draft.')+actionsRow(btn('Back',pop),cta('Merge',()=>{
+  // For a number or an email there is a third choice: keep both. The card's other numbers and emails that the saved
+  // person does not have are offered too, ticked.
+  const has=x=>[p[x.kind],...(p[x.kind+'s']||[]).map(y=>y.value)].some(y=>y&&(x.kind==='phone'?cardPhone(y)===x.value:String(y).toLowerCase()===x.value))
+  let more=[...(draft.phones||[]).filter(x=>!x.main).map(x=>({kind:'phone',...x})),...(draft.emails||[]).filter(x=>!x.main).map(x=>({kind:'email',...x}))].filter(x=>!has(x))
+  const choice=k=>select('pick_'+k,cardFields[k],[['saved','Keep saved · '+p[k]],['card','Use the card’s · '+draft[k]],...(k==='phone'||k==='email'?[['both','Keep both']]:[])],'saved')
+  modal('S07','Merge into '+p.name,()=>phead(p)+para([p.org,p.email,p.phone,placeFor(p)].filter(Boolean).join(' · '),'cw-note')+hint('One contact is kept, with all previous meetings and notes. Choose what the card adds.')+(fill.length||more.length?block('Add from the card',...fill.map(k=>check('fill_'+k,cardFields[k]+' · '+draft[k],true)),...more.map((x,i)=>check('more_'+i,(x.kind==='phone'?'Phone':'Email')+' · '+x.value,true))):'')+(differ.length?block('Where they differ',...differ.map(choice)):'')+para(photosOn()?'The meeting, selfie, card picture and follow-up are added only if you selected them in the draft.':'The meeting and follow-up are added only if you selected them in the draft.')+actionsRow(btn('Back',pop),cta('Merge',()=>{
    let v=vals(),patch=Object.fromEntries([...fill.filter(k=>v['fill_'+k]),...differ.filter(k=>v['pick_'+k]==='card')].map(k=>[k,draft[k]]))
-   pop();pop();save(p.id,patch)
+   let extra=[...differ.filter(k=>v['pick_'+k]==='both').map(k=>({kind:k,...((draft[k+'s']||[]).find(x=>x.main)||{}),value:draft[k]})),...more.filter((x,i)=>v['more_'+i])]
+   pop();pop();save(p.id,patch,extra)
   },'UsersRound')))
  }
  modal('S07','Possible duplicate',()=>hint('Someone in your network has a similar name, email or phone number. Merge the card into them, or keep both.')+block('On the card',title(draft.name,[draft.role,draft.org,draft.phone,draft.email].filter(Boolean).join(' · ')))+block('Already in your network',...candidates.map(p=>active(p)?box(row(avatar(p),title(p.name,[p.org,p.role,p.email,p.phone,placeFor(p)].filter(Boolean).join(' · '))),cta('Merge into '+p.name,()=>use(p),'UsersRound')):box(title(p.name,p.state),para('You can review this record in My network.'))))+actionsRow(btn('Back to draft',pop),btn('Keep both',()=>{pop();save()},'UserPlus')))
@@ -2203,7 +2298,7 @@ function suppressEdgeArt(canvas){
 
 function scanCard(action=''){
  let sharpness=0,layout=false,edited=new Set(),prior={},lastCount=null
- let source=null,angle=0,trim=0,lastText='',heldText='',sides=1,awaiting=false,lastParsed={},reader=null,turn=0,busyPhoto=false,scanned=false,changed=false,preview=null,photo=photoEditor(),frame,initial,started=false,held=null
+ let source=null,angle=0,trim=0,lastText='',heldText='',sides=1,awaiting=false,lastParsed={},reader=null,turn=0,busyPhoto=false,scanned=false,changed=false,preview=null,photo=photoEditor(),frame,initial,started=false,held=null,pts=pointsEditor({},()=>draft)
  let root,msg,holder,buttons,raw,draft,choicesBox,subtitle,review=null
  function annotate(){
   if(busyPhoto)return
@@ -2234,13 +2329,13 @@ function scanCard(action=''){
  }
  function intro(){
   return `<section id="cwRead" class="cw-stack">${photoInputs('card')}<div id="cwSource"></div><div id="cwControls"></div><div id="cwMessage" role="status"></div><div id="cwRaw" hidden></div></section>`+
-   `<section class="cw-stack" id="cwDraft" hidden>${between('<h3>Contact details</h3>',tag('Draft','lav','Pencil'))}${input('name','Full name','','required maxlength="120" autocomplete="off" placeholder="Check the name on the card"')}<div id="cwNameHelp" class="cw-stack"></div>${grid(input('role','Role','','maxlength="160" autocomplete="off"'),input('org','Organisation','','maxlength="160" autocomplete="off"'))}${input('phone','Phone with country code','','type="tel" maxlength="32" autocomplete="off" placeholder="+234 …"')}${input('email','Email','','type="email" maxlength="254" autocomplete="off"')}<div id="cwAlt" class="cw-stack" hidden></div>${grid(input('city','City','','maxlength="80" autocomplete="off"'),input('website','Website','','inputmode="url" maxlength="240" autocomplete="off"'))}${input('address','Business address','','maxlength="240" autocomplete="off"')}${photosOn()?`<div id="cwKeep" class="cw-stack" hidden>${check('keepCard','Keep a picture of this card',false)}${para('The picture is kept as it is. CueWho cannot check what is printed or written on it.','meta')}</div>`:''}<section id="cwVoice" class="vPanel"></section>${meetingFields(photo,{},true)}
+   `<section class="cw-stack" id="cwDraft" hidden>${between('<h3>Contact details</h3>',tag('Draft','lav','Pencil'))}${input('name','Full name','','required maxlength="120" autocomplete="off" placeholder="Check the name on the card"')}<div id="cwNameHelp" class="cw-stack"></div>${grid(input('role','Role','','maxlength="160" autocomplete="off"'),input('org','Organisation','','maxlength="160" autocomplete="off"'))}${input('phone','Phone with country code','','type="tel" maxlength="32" autocomplete="off" placeholder="+234 …"')}${input('email','Email','','type="email" maxlength="254" autocomplete="off"')}${pts.html()}<div id="cwAlt" class="cw-stack" hidden></div>${grid(input('city','City','','maxlength="80" autocomplete="off"'),input('website','Website','','inputmode="url" maxlength="240" autocomplete="off"'))}${input('address','Business address','','maxlength="240" autocomplete="off"')}${photosOn()?`<div id="cwKeep" class="cw-stack" hidden>${check('keepCard','Keep a picture of this card',false)}${para('The picture is kept as it is. CueWho cannot check what is printed or written on it.','meta')}</div>`:''}<section id="cwVoice" class="vPanel"></section>${meetingFields(photo,{},true)}
    <section class="cw-follow">${check('follow','Set a follow-up',false)}<div hidden id="cwPromise" class="cw-stack">${select('promiseSide','Who follows up?',[['Mine','I owe them'],['Theirs','Waiting for them']],'Mine','disabled')}${input('promise','Commitment','','placeholder="Send the studio brief" maxlength="450" required disabled')}${grid(dateInput('dueOn','Due date',day(1),'disabled'),select('forProject','Project',projectOpts(),'','disabled'))}</div></section>
    ${basisSelect()}${localInfo()}${actionsRow(btn('Cancel',back),cta('Confirm & save',confirmDraft,'UserRoundCheck','id="cwSave"'))}</section>`
  }
  function bind(){
   root=$('#cwRead');msg=$('#cwMessage');holder=$('#cwSource');buttons=$('#cwControls');raw=$('#cwRaw');choicesBox=$('#cwAlt');draft=$('#cwDraft')
-  frame=stack.at(-1);subtitle=$('#dialogTitle');photo.bind();renderOffer()
+  frame=stack.at(-1);subtitle=$('#dialogTitle');photo.bind();pts.bind();renderOffer()
   for(let kind of ['File','Take'])$('#card'+kind).onchange=async e=>{
    const file=e.target.files?.[0];e.target.value='';if(!file)return
    const n=++turn;reader?.cancel();waiting(true,'Preparing photo…')
@@ -2422,9 +2517,10 @@ function scanCard(action=''){
    if(to==='photo')$('button',target)?.focus({preventScroll:true});else val('event',draft).focus({preventScroll:true})
   }
   raw.innerHTML=`<div class="cw-skip">${linkBtn(live?'Add a note':'Add voice note',annotate,live?'FileText':'Mic2')}${linkBtn('Add meeting details',()=>jump('event'),'CalendarDays')}${photosOn()?linkBtn('Add selfie',()=>jump('photo'),'Camera'):''}</div><details class="cw-printed"><summary>Text read from the card</summary><pre>${esc(text)}</pre>${linkBtn('Edit recognised text',paste,'Pencil')}${para(photosOn()?'CueWho keeps only the confirmed fields. The scanned text is discarded, and so is the card picture unless you tick “Keep a picture of this card”.':'CueWho keeps only the confirmed fields. The card image and scanned text are discarded.','meta')}</details>`
-  let alt=''
-  for(let [k,items] of [['phone',result.phones],['email',result.emails]])if(items.length>1)alt+=title('Choose '+(k==='phone'?'a phone number':'an email'))+row(...items.slice(0,5).map(s=>btn(s,()=>{let f=val(k);f.value=s;f.removeAttribute('data-filled');f.focus()},'Check','chip')))
-  choicesBox.hidden=!alt;choicesBox.innerHTML=alt
+  // Every other number and email on the card is kept beside the main ones, for the member to check, mark or remove.
+  const mainP=cardPhone(val('phone',draft).value),mainE=val('email',draft).value.trim().toLowerCase()
+  pts.offer(result.phones.map(cardPhone).filter(x=>x&&x!==mainP),result.emails.map(x=>x.toLowerCase()).filter(x=>x&&x!==mainE))
+  choicesBox.hidden=true;choicesBox.innerHTML=''
   say(line)
  }
  function confirmDraft(){
@@ -2437,15 +2533,21 @@ function scanCard(action=''){
   v.phone=cardPhone(v.phone)
   if(v.phone&&!/^\+[1-9]\d{6,14}$/.test(v.phone))return problem('Use a country code such as +234, or a local Nigerian mobile number.',val('phone'))
   if(v.website&&/^(?:javascript|data|file):/i.test(v.website))return problem('Enter a business website or leave the field empty.',val('website'))
-  let info=Object.fromEntries(Object.keys(cardFields).map(k=>[k,v[k]])),matches=duplicates(info),shots
+  let kept=pts.value(v.phone,v.email);if(!kept)return
+  let info=Object.fromEntries(Object.keys(cardFields).map(k=>[k,v[k]])),matches=duplicates({...info,...kept}),shots
   try{shots=keptPictures()}catch(e){return problem(e.message)}
-  function finish(existing='',patch={}){
+  function finish(existing='',patch={},extra=[]){
    if(existing&&!active(person(existing)))return problem('Choose an active contact.')
    if(existing&&shots.length&&person(existing).cards?.length)return problem('This person already has a card picture. Remove it from their page first, or untick “Keep a picture of this card”.')
-   if(existing&&!Object.keys(patch).length&&!v.met&&!v.follow&&!shots.length)return problem('There are no new details to add to this person.')
+   if(existing&&!Object.keys(patch).length&&!extra.length&&!v.met&&!v.follow&&!shots.length)return problem('There are no new details to add to this person.')
    savePrivateChange('Contact capture confirmed',()=>{
-    let p=existing?person(existing):addPerson(info.name,{...info,tie:v.met?1:0,basis:'Fictional adult · notice 1.0',entrySource:scanned?'Business card':'Manual'})
-    if(existing&&Object.keys(patch).length){invalidate(k=>k.pid===p.id||k.target===p.id);Object.assign(p,patch)}
+    let p=existing?person(existing):addPerson(info.name,{...info,...kept,phone:kept.phones[0]?.value||'',email:kept.emails[0]?.value||'',tie:v.met?1:0,basis:'Fictional adult · notice 1.0',entrySource:scanned?'Business card':'Manual'})
+    if(existing&&(Object.keys(patch).length||extra.length)){
+     invalidate(k=>k.pid===p.id||k.target===p.id);Object.assign(p,patch);alignPoints(p)
+     // numbers and emails the member chose to keep as well, up to six numbers and four emails
+     for(let x of extra){let list=x.kind==='phone'?'phones':'emails',max=x.kind==='phone'?6:4;p[list]=p[list]||[];if(p[list].length<max&&!p[list].some(y=>y.value===x.value))p[list].push(x.kind==='phone'?{value:x.value,label:x.label||'mobile',whatsapp:!!x.whatsapp,main:!p[list].length}:{value:x.value,main:!p[list].length})}
+     p.phone=p.phones?.find(x=>x.main)?.value||p.phone||'';p.email=p.emails?.find(x=>x.main)?.value||p.email||''
+    }
     if(shots.length){p.cardShots=shots;p.keepCard=true}
     keepMeeting(p.id,v,photo.value())
     if(review){
@@ -2456,9 +2558,9 @@ function scanCard(action=''){
     return p.id
    },id=>{if(review)return captureResult(id,{...review,side:v.follow?v.promiseSide:'',due:v.dueOn,summary:v.promise,project:v.forProject});profile(id);toast((existing?'Contact updated':'Contact saved')+(v.follow?' · Follow-up created':''))})
   }
-  if(matches.length)reviewDupe(info,matches,finish);else finish()
+  if(matches.length)reviewDupe({...info,...kept},matches,finish);else finish()
  }
- modal('S23',()=>started?'Review contact':'Scan business card',intro,{after:bind,captureSheet:true,guard:()=>changed||photo.changed()||busyPhoto||JSON.stringify(vals())!==initial,cleanup})
+ modal('S23',()=>started?'Review contact':'Scan business card',intro,{after:bind,captureSheet:true,guard:()=>changed||photo.changed()||pts.changed()||busyPhoto||JSON.stringify(vals())!==initial,cleanup})
 }
 
 function verifySession(){return true}
@@ -2540,6 +2642,11 @@ function sizeFolds(){
  }
 }
 new MutationObserver(()=>{fillShots();sizeFolds();requestAnimationFrame(sizeFolds)}).observe(document.body,{childList:true,subtree:true})
+// "2 more" on a contact card opens the person's other numbers or emails, and closes them again.
+document.addEventListener('click',e=>{
+ let b=e.target instanceof Element?e.target.closest('.cw-bcount'):null,box=b?.closest('.cw-brow')?.nextElementSibling;if(!b||!box?.classList.contains('cw-bextra'))return
+ let open=box.hidden;box.hidden=!open;b.setAttribute('aria-expanded',String(open));sizeFolds()
+})
 document.addEventListener('click',e=>{
  let hit=e.target instanceof Element?e.target.closest('.cw-bmore,.cw-baddr'):null,r=hit?.closest('.cw-brow');if(!r)return
  let open=!r.classList.contains('open'),more=$('.cw-bmore',r),addr=$('.cw-baddr',r)

@@ -129,3 +129,21 @@ Two steps, each with its own test record, and each needing the three approvals a
 
 Table and column names, the wording of error messages, how the count on the card is drawn, and how the list fetches
 photos only for the people on screen.
+
+## Amendment 1 (Felix, 24 December, 16:04): a merge can be undone
+
+"We should be able to undo a merge in case one was done in error." This replaces "it cannot be undone" in section 2
+and decision 5.
+
+- After a merge the receipt screen offers **Undo**, and for 30 days the kept contact's page shows "Merged with
+  <name> on <date> · Undo".
+- Undo puts the other contact back as it was: its own details, and everything that came across from it (notes,
+  meetings and their selfies, follow-ups, routes, card pictures, numbers and emails). The kept contact goes back to
+  the details it had before the merge.
+- Anything added to the kept contact after the merge stays with the kept contact.
+- To make this possible CueWho keeps, for those 30 days, a record of the merge: the two contacts' details as they
+  were and which items moved. The record is the member's own, is deleted after 30 days or when either contact or
+  the account is deleted, and is part of what the notice describes.
+- After 30 days the merge is permanent.
+
+The 30 days is the builder's call and can be changed.

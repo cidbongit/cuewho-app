@@ -279,3 +279,39 @@ test('a website or work address added to someone already saved is an edit', () =
   const a = base(); Object.assign(a.people[0], { website: 'example.org', address: '12 Marina Road' })
   expect(steps(base(), a)).toEqual([{ m: 'PATCH', p: '/people/P', v: 4, b: { website: 'example.org', workAddress: '12 Marina Road' }, makes: undefined }])
 })
+
+// Release 2D.1: several numbers and emails, and the card colour
+const N = (value: string, o: any = {}) => ({ value, label: 'mobile', whatsapp: false, main: false, ...o })
+test('a new person with several numbers is created with the list, not the single number', () => {
+  const a = base(); a.people.push({ id: 'n1', name: 'Ife Card', tie: 0, state: 'Active', phone: '+2348030000001', email: 'ife@example.test',
+    phones: [N('+2348030000001', { main: true, whatsapp: true }), N('+2348030000002', { label: 'office' })], emails: [{ value: 'ife@example.test', main: true }, { value: 'office@example.test', main: false }] } as any)
+  const b = steps(base(), a)[0].b
+  expect(b.phones).toEqual([N('+2348030000001', { main: true, whatsapp: true }), N('+2348030000002', { label: 'office' })]); expect(b.emails).toHaveLength(2)
+  expect(b.phoneE164).toBeUndefined(); expect(b.email).toBeUndefined()
+})
+test('a new person with one plain number is created the simple way', () => {
+  const a = base(); a.people.push({ id: 'n1', name: 'Ife Card', tie: 0, state: 'Active', phone: '+2348030000001', email: 'ife@example.test' } as any)
+  expect(steps(base(), a)[0].b).toMatchObject({ phoneE164: '+2348030000001', email: 'ife@example.test' }); expect(steps(base(), a)[0].b.phones).toBeUndefined()
+})
+test('changing the list of numbers sends the whole list; changing only the main number the old way still works', () => {
+  const b = base(); Object.assign(b.people[0], { phone: '+2348030000001', phones: [N('+2348030000001', { main: true })], emails: [] })
+  const a = clone(b); a.people[0].phones = [N('+2348030000001', { main: true, whatsapp: true }), N('+2348030000002')]
+  expect(steps(b, a)).toEqual([{ m: 'PATCH', p: '/people/P', v: 4, b: { phones: a.people[0].phones }, makes: undefined }])
+  const c = clone(b); c.people[0].phone = '+2348030000009'
+  expect(steps(b, c)).toEqual([{ m: 'PATCH', p: '/people/P', v: 4, b: { phoneE164: '+2348030000009' }, makes: undefined }])
+  // one plain number replaced by another plain number goes the simple way, which an older service also understands
+  const d = clone(b); Object.assign(d.people[0], { phone: '+2348030000002', phones: [N('+2348030000002', { main: true })] })
+  expect(steps(b, d)[0].b).toEqual({ phoneE164: '+2348030000002' })
+  const e = clone(b); e.people[0].emails = [{ value: 'p@example.test', main: true }]; e.people[0].email = 'p@example.test'
+  expect(steps(b, e)[0].b).toEqual({ email: 'p@example.test' })
+  // several numbers cut down to one plain number is still sent as the list, so the others really go
+  const many = clone(b); many.people[0].phones = [N('+2348030000001', { main: true }), N('+2348030000002')]
+  const one = clone(many); one.people[0].phones = [N('+2348030000001', { main: true })]
+  expect(steps(many, one)[0].b).toEqual({ phones: [N('+2348030000001', { main: true })] })
+  const none = clone(b); Object.assign(none.people[0], { phone: '', phones: [] })
+  expect(steps(b, none)[0].b).toEqual({ phoneE164: '' })
+})
+test('the member’s card colour is saved with their settings', () => {
+  const b = base(); b.user.cardColour = 'violet'; const a = clone(b); a.user.cardColour = 'green'
+  expect(steps(b, a)).toEqual([{ m: 'PATCH', p: '/account', v: 1, b: { cardColour: 'green' }, makes: undefined }])
+})

@@ -52,7 +52,8 @@ export function createServiceStore(api) {
       cursor = page.next
     }
   }
-  const userOf = (a, was = {}) => ({ areas: [], goal: '', metrics: false, ...was, id: a.id, name: a.displayName, zone: a.timezone, remind: a.reminders, v: a.version, photos: !!a.photos, noticeCurrent: !!a.noticeCurrent })
+  const userOf = (a, was = {}) => ({ areas: [], goal: '', metrics: false, ...was, id: a.id, name: a.displayName, zone: a.timezone, remind: a.reminders, v: a.version, photos: !!a.photos, noticeCurrent: !!a.noticeCurrent, cardColour: a.cardColour ?? 'violet',
+    points: a.cardColour !== undefined }) // the service of release 2D.1 or later: it keeps several numbers and the card colour
   /** Put a service row into db[list], keeping the same object if the screens already hold it. */
   function merge(list, row) {
     const have = list.find(x => x.id === row.id)
