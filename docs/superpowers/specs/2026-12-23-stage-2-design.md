@@ -149,3 +149,32 @@ must be text under 5 MB with first-name and last-name columns, and its contents 
 
 Approving this approves the Stage 2 scope, decisions 1 to 7, the two build choices and the eleven-check plan. It
 does not approve applying anything to the live database or site; each release asks for that separately, as before.
+
+## Amendment 1, proposed 24 December 2026: keep a picture of the card (for release 2B)
+
+Status: **proposed, not approved, not built.** Asked for by Felix on 24 December ("add it to the 2B design") after
+testing real cards.
+
+**Why.** The card itself is the best record of what it says. A kept picture covers the reader's mistakes on busy
+cards, and a two-sided card is simply two pictures.
+
+**What changes.** Decision 2 said the card picture never leaves the phone. It becomes: the card is still read on
+the phone, and its picture is sent and kept only when the member ticks "Keep a picture of this card".
+
+| Point | Proposal |
+|---|---|
+| Choice | A tick on the draft, off by default, each time. Under it: "The picture is kept as it is. CueWho cannot check what is printed or written on it." |
+| What is kept | A small copy made on the phone: at most 800 px on the long side and 120 KB. Up to two per person (front and back) |
+| Where it shows | On the person's page; tap to enlarge. Nowhere else |
+| Removing it | Either picture alone, with a receipt. Both go when the person or the account is deleted; backups clear within seven days |
+| Never | Read by the service, used to find people, face-matched, or put in an export |
+| Who has it | The per-account photos switch (decision 4) covers card pictures too: on for the two founders, off for pilot members unless Felix decides otherwise |
+| Upload safety | The same eleven checks as the selfie, on the same route and storage. Card pictures count toward the same hourly and daily limits |
+| Privacy notice | The 2B notice version says a card picture is kept only when chosen, and that "only what you confirm is saved" does not cover what is printed on a kept picture |
+
+**What it costs.** The sensitive-detail check cannot read a picture, so a kept card can hold something the check
+would have refused as text (a home address, a handwritten note). The tick being off by default, and the line under
+it, are the mitigation. The service gains its first route that accepts a card picture.
+
+**Build note.** The `photos` table planned for 2B gains a kind (selfie or card); a selfie belongs to a meeting, a
+card picture to a person.
