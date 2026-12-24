@@ -113,4 +113,10 @@ rule holds for someone who bypasses the app.
 
 Approved by Felix at 00:45 on 25 December 2026 ("merge"). One step: the service. No migration and no site upload.
 
-- **Service.** Merged into `main`. Waiting for the deploy-service workflow.
+- **Service.** Merged into `main` (`8942316`). Felix ran the deploy-service workflow and reported green at 00:57.
+  Version 11 is active, deployed at 00:56:48 Lagos. All 33 deployed files are identical to `main` by sha256,
+  the new `jpeg.ts` among them (`111a53c35cc2879a…`). From the test site's origin, without signing in: health
+  answers 200; reading people, sending a photo and reading a photo each answer 401 E13.
+- **Site.** Unchanged: the 2E.3 build.
+- **Not done on live.** No photo was sent with a signed-in account. The new behaviour is proven on the local
+  service and under Deno only; live was checked for being the same code.
