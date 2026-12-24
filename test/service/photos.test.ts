@@ -20,7 +20,7 @@ beforeAll(async () => { k = await kit(); ada = await add('A', 'Ada Obi') }, 60_0
 afterAll(() => k.close())
 beforeEach(async () => { // a clean slate for the hourly and daily photo limits, and both accounts as the kit made them
   await k.owner.query(`delete from cue.operations where command like 'photos.%' or (command = 'meetings.create' and result->'data' ? 'photoId')`)
-  await k.owner.query(`update cue.accounts set photos = true, notice_version = 'founder-test-2027-03'`)
+  await k.owner.query(`update cue.accounts set photos = true, notice_version = 'founder-test-2027-04'`)
 })
 
 test('a selfie is saved on a meeting, read back by its owner, and stored without anything but the picture', async () => {
@@ -35,7 +35,7 @@ test('a selfie is saved on a meeting, read back by its owner, and stored without
   for (const marker of ['EXIFMARKER', 'CameraMaker', 'ICCMARKER', 'XMPMARKER', 'COMMENTMARKER', 'Exif', 'GPS']) expect(text).not.toContain(marker)
   expect([...bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]); expect([...bytes.subarray(-2)]).toEqual([0xff, 0xd9])
   const row = (await k.owner.query('select kind, bytes, width, height, notice_version, meeting_id, person_id, side from cue.photos where id = $1', [r.json.data.id]))[0]
-  expect(row).toEqual({ kind: 'selfie', bytes: bytes.length, width: 320, height: 240, notice_version: 'founder-test-2027-03', meeting_id: m.id, person_id: null, side: null })
+  expect(row).toEqual({ kind: 'selfie', bytes: bytes.length, width: 320, height: 240, notice_version: 'founder-test-2027-04', meeting_id: m.id, person_id: null, side: null })
   // no log line carries anything but the four fields
   expect(k.logs.every((l: any) => Object.keys(l).sort().join() === 'ms,route,status,traceId')).toBe(true)
 })
@@ -127,8 +127,8 @@ test('an account still on the earlier notice works as before, but must accept th
   const p = await add('B', 'Bisi Old Notice'), m = (await meet('B', p)).json.data
   expect(code(await selfie('B', m.id, pic.baseline))).toEqual([409, 'E19'])
   expect(code(await k.call('B', 'POST', '/account/notice', { body: { noticeVersion: 'founder-test-2027-01' } }))).toEqual([422, 'E00'])
-  const ok = await k.call('B', 'POST', '/account/notice', { body: { noticeVersion: 'founder-test-2027-03' } })
-  expect(ok.status).toBe(200); expect(ok.json.data).toMatchObject({ noticeVersion: 'founder-test-2027-03', noticeCurrent: true })
+  const ok = await k.call('B', 'POST', '/account/notice', { body: { noticeVersion: 'founder-test-2027-04' } })
+  expect(ok.status).toBe(200); expect(ok.json.data).toMatchObject({ noticeVersion: 'founder-test-2027-04', noticeCurrent: true })
   expect((await selfie('B', m.id, pic.baseline)).status).toBe(201)
   expect(code(await k.call('A', 'POST', '/account', { body: { displayName: 'X', adult: true, noticeVersion: 'founder-test-2027-01' } }))).toEqual([422, 'E00']) // a new account must accept the current one
 })

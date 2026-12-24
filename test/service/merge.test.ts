@@ -20,7 +20,7 @@ async function merge(as: string, keep: string, other: string, body: any = {}, o:
 const undo = (as: string, mid: string, key?: string) => k.call(as, 'POST', `/merges/${mid}/undo`, { key })
 const count = async (table: string, where = 'true', params: unknown[] = []) => (await k.owner.query(`select count(*)::int n from cue.${table} where ${where}`, params))[0].n as number
 
-beforeAll(async () => { k = await kit(); await k.owner.query(`update cue.accounts set notice_version = 'founder-test-2027-03'`) }, 60_000)
+beforeAll(async () => { k = await kit(); await k.owner.query(`update cue.accounts set notice_version = 'founder-test-2027-04'`) }, 60_000)
 afterAll(() => k.close())
 
 test('two contacts become one: the kept contact has the chosen details and everything from both, and says it can be undone', async () => {

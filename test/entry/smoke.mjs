@@ -48,8 +48,8 @@ let r=await call(8791,'GET','/health'); check('health is 200',r.status===200&&r.
 r=await call(8791,'GET','/account',{tok:'nope'}); check('a bad token is 401 E13',r.status===401&&r.json?.error?.code==='E13',`${r.status} ${r.json?.error?.code}`)
 check('the sign-in check sent the publishable key',seenKey==='sb_publishable_test',seenKey)
 r=await call(8791,'GET','/account',{tok:TOK_A}); check('a signed-in member with no account is 404 E01',r.status===404&&r.json?.error?.code==='E01',`${r.status} ${r.json?.error?.code}`)
-r=await call(8791,'POST','/account',{tok:TOK_A,body:{displayName:'Founder A',adult:true,noticeVersion:'founder-test-2027-03'}}); check('account A is created',r.status===201,String(r.status)+' '+JSON.stringify(r.json?.error??''))
-r=await call(8791,'POST','/account',{tok:TOK_B,body:{displayName:'Founder B',adult:true,noticeVersion:'founder-test-2027-03'}}); check('account B is created',r.status===201,String(r.status))
+r=await call(8791,'POST','/account',{tok:TOK_A,body:{displayName:'Founder A',adult:true,noticeVersion:'founder-test-2027-04'}}); check('account A is created',r.status===201,String(r.status)+' '+JSON.stringify(r.json?.error??''))
+r=await call(8791,'POST','/account',{tok:TOK_B,body:{displayName:'Founder B',adult:true,noticeVersion:'founder-test-2027-04'}}); check('account B is created',r.status===201,String(r.status))
 const key=randomUUID(), cap={sourceKind:'typed',person:{displayName:'Kemi Ade',noticeRef:'Met in person',tie:2},task:{direction:'mine',action:'promise',summary:'Send samples',tags:['zobo'],dueOn:'2026-12-28'},fact:{body:'Buys for two supermarkets',tags:['retail']},event:{kind:'met',happenedAt:new Date(Date.now()-3600e3).toISOString(),summary:'Tasting'}}
 const made=await call(8791,'POST','/capture',{tok:TOK_A,body:cap,key}); check('a capture saves (jsonb through the production driver under Deno)',made.status===201,String(made.status)+' '+JSON.stringify(made.json?.error??''))
 const again=await call(8791,'POST','/capture',{tok:TOK_A,body:cap,key}); check('the same capture sent twice returns the stored receipt',again.status===201&&canon(again.json?.data)===canon(made.json?.data),String(again.status))
