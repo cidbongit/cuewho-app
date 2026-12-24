@@ -291,3 +291,5 @@ html:has(#personalLayer){scroll-padding-top:calc(var(--headH) + 10px)}
 .cw-merged{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:10px 0 0;font-size:.88rem;color:var(--muted,#5d5a72)}.cw-merged .link{padding:2px 4px}
 #dupes:empty{display:none}#dupes{margin:2px 0 10px}.cw-dupes{font-size:.9rem}
 .cw-moves p,.cw-mergepoints p{margin:6px 0 0}.cw-aside{margin:10px 0}
+/* Release 2E.1: what a QR code on a card gave, said above the draft. */
+#cwCode:empty{display:none}#cwCode p{margin:8px 0 0}#cwCode a.link{display:inline-flex;align-items:center;gap:6px}
