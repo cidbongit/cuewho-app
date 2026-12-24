@@ -122,3 +122,59 @@ Each with its own test record and your yes before anything goes live.
 
 How the photo is searched for a small code, the wording of messages, the look of "Show my card", and the names of
 the new fields.
+
+## Amendment 1: more than one card (24 December 2026, 19:35)
+
+Felix, on saying "go" for 2E.2: some people hand out more than one card because they run more than one business,
+and so does the member. He asked how CueWho captures such people, and for the member's own cards to show as a pack
+like the logo, three visible and the rest behind, popping up like a carousel to shuffle through. Approved 19:40.
+
+### A. My cards (replaces "Your own card" above where they differ)
+
+- A member keeps up to six cards, one for each business or role. Each card has a short label (the organisation
+  unless changed), name, role, organisation, up to two phone numbers, email, website and city, each line with its
+  switch. The name can differ from card to card.
+- **My cards** opens from a button in the top bar, one tap from any screen, and from Settings. It pops up as a
+  carousel: the front card in full, two more behind it as in the logo, any others tucked behind the pack.
+- Swipe, or tap a card behind, to bring the next one forward. Buttons and arrow keys do the same for anyone who
+  cannot swipe. Dots show which card of how many.
+- The front card has **Show QR code**, **Share** and "Edit this card". "Add a card" sits at the end of the pack.
+  With one card there is no pack, only the card.
+- **Show QR code** fills the screen with that card's code on white, with the name, role and organisation beneath
+  so the member can see which card is showing. Swiping moves to the next card's code.
+- Each card has its own colour from the brand list, so the member can tell them apart at a glance. The main card
+  opens first; "Make this my main card" changes which.
+- The cards are kept with the account in a table of their own, seen by no one until shown or sent. The notice
+  change in "The privacy notice" above stands.
+
+### B. A contact with more than one card
+
+Today a contact holds one role and one organisation. A second card from the same person forces a choice: overwrite
+the first business or save the person twice.
+
+- A contact can hold up to six cards. Each has a role, organisation, website and work address, the numbers and
+  emails that belong to it, and its own kept picture where the member ticks to keep one. One card is the main one.
+- When a scanned card, printed or QR, matches someone already saved, "Possible duplicate" gains a third choice,
+  listed first: "Add as another card for" that person. Merging and keeping both stay.
+- The contact's page shows their cards in the same carousel. In My network the contact's card shows the main card
+  and "2 cards" with the arrow.
+- Search and Discover read every card, so a contact is found through any of their businesses.
+- Merging two saved contacts whose organisations differ can keep both as two cards of one person. Undo restores
+  the two contacts as they were.
+- Export includes every card.
+
+### Delivery, replacing the list above from 2E.2 on
+
+- **2E.2: My cards.** Database, service and site, with the new notice.
+- **2E.3: a contact with more than one card.** Database, service and site. No notice change expected: these are
+  the same kinds of details the notice already covers. Confirmed when it is built.
+- Then release 2C.
+
+### Decisions I have made that Felix may want to change
+
+8. Six cards at most, for the member and for a contact.
+9. Each of the member's cards has its own colour. The one colour the member picked for contact cards is unchanged.
+10. "My cards" gets a button in the top bar, so a card can be presented in one tap.
+11. A phone number or email can sit on more than one card.
+12. A contact's first card stays the main one until the member changes it.
+13. Decision 5 stands: no public page or link for any card.

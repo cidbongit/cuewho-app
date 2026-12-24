@@ -1,17 +1,20 @@
 // The member's own account. The id is the verified sign-in identity; nothing here accepts an id from the client.
 import type { Route } from '../types.ts'
-import { ApiError, field } from '../errors.ts'
+import { ApiError, field, noticeFirst } from '../errors.ts'
 import { LIMITS, oneOf, text } from '../rules/fields.ts'
 import { edit, sent, type Sets } from './util.ts'
+import { CARDS_JSON, CARD_COLOURS, MAX_CARDS, cardsOf } from './cards.ts'
+export { CARD_COLOURS }
 
 // founder-test-2027-01 (release 2B) added photos: a selfie on a meeting, and a card picture when the member chooses.
 // founder-test-2027-02 (release 2D.2) adds the contact photo, several numbers with a WhatsApp mark, the links that hand a
 // number or address to WhatsApp or Google, and the record kept for 30 days so a merge can be undone.
-export const CARD_COLOURS = ['violet', 'indigo', 'ink', 'green', 'coral'] as const
-export const NOTICE_VERSION = 'founder-test-2027-02'
+// founder-test-2027-03 (release 2E.2) adds the member's own cards: CueWho now keeps the member's own contact details,
+// and showing or sharing a card hands them to whoever receives it.
+export const NOTICE_VERSION = 'founder-test-2027-03'
 /** How long a merge of two contacts can be undone. The database sets the same 30 days on each merge record. */
 export const UNDO_DAYS = 30
-const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", photos, card_colour as "cardColour", ${UNDO_DAYS} as "undoDays", reminders, status, version::int as version`
+const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", photos, card_colour as "cardColour", ${UNDO_DAYS} as "undoDays", ${CARDS_JSON} as cards, ${MAX_CARDS} as "maxCards", reminders, status, version::int as version`
 
 export const accountRoutes: Route[] = [
   { method: 'GET', path: '/account', name: 'account.read', open: true, run: async ctx => {
@@ -49,5 +52,16 @@ export const accountRoutes: Route[] = [
     if (sent(body, 'reminders')) { if (typeof body.reminders !== 'boolean') throw field('Check reminders.'); sets.reminders = ['::boolean', body.reminders] }
     if (sent(body, 'cardColour')) sets.card_colour = ['', oneOf(body.cardColour, 'card colour', CARD_COLOURS)] // one colour for all the member's contact cards
     return { status: 200, data: await edit(ctx.sql, 'accounts', ctx.accountId, version!, sets) }
+  } },
+  // The member's own cards, replaced as a whole under the account's version. The first card is the main one.
+  { method: 'POST', path: '/account/cards', name: 'account.cards', edit: true, run: async (ctx, _p, raw, version) => {
+    const cards = cardsOf(raw)
+    const acct = await ctx.sql.query<{ notice: string }>('select notice_version as notice from accounts where id = $1::uuid', [ctx.accountId])
+    if (acct[0]?.notice !== NOTICE_VERSION) throw noticeFirst() // the notice that says CueWho keeps the member's own details
+    const row = await edit(ctx.sql, 'accounts', ctx.accountId, version!, { updated_at: ['::timestamptz', ctx.now.toISOString()] })
+    await ctx.sql.query('select cue.set_own_cards($1::text::jsonb)', [JSON.stringify(cards)])
+    // The answer is the account's id and new version only. It is kept for a day as the receipt of this save, and a
+    // receipt must not hold the member's details (nor would six cards fit in one). The screens read the account again.
+    return { status: 200, data: row }
   } },
 ]

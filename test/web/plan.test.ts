@@ -348,3 +348,26 @@ test('an undo is one request, sent alone, and everything is read again afterward
   const p = plan(base(), a, {})
   expect(p.steps).toEqual([{ method: 'POST', path: ['/merges/', 'M1', '/undo'], body: {}, receipt: true }]); expect(p.reload).toBe(true)
 })
+
+// Release 2E.2: the member's own cards are sent as one whole list under the account's version.
+const mine = (o: any = {}) => ({ id: 'c1', label: 'Harbour', displayName: 'Ngozi Adeyemi', roleTitle: 'MD', organisation: 'Harbour Logistics', phones: ['+2348005550142'], email: 'ngozi@harbour.example', website: '', city: 'Lagos', colour: 'violet', hidden: [], ...o })
+test('a change to the member’s own cards sends the whole list, in order, with only the details a card has', () => {
+  const b = base(); b.user.id = 'acct'; b.user.myCards = [mine()]
+  const a = clone(b); a.user.myCards = [mine({ id: 'c2', label: 'Farm', organisation: 'Brightfield Farms', colour: 'green', hidden: ['city'], front: true, draft: 'x' }), mine()]
+  const p = plan(b, a, {})
+  expect(p.steps.map((s: any) => ({ m: s.method, p: s.path.join(''), v: s.version, b: s.body }))).toEqual([{ m: 'POST', p: '/account/cards', v: 1, b: { cards: [
+    { id: 'c2', label: 'Farm', displayName: 'Ngozi Adeyemi', roleTitle: 'MD', organisation: 'Brightfield Farms', phones: ['+2348005550142'], email: 'ngozi@harbour.example', website: '', city: 'Lagos', colour: 'green', hidden: ['city'] },
+    { id: 'c1', label: 'Harbour', displayName: 'Ngozi Adeyemi', roleTitle: 'MD', organisation: 'Harbour Logistics', phones: ['+2348005550142'], email: 'ngozi@harbour.example', website: '', city: 'Lagos', colour: 'violet', hidden: [] }] } }])
+  expect(p.account).toBe(true)
+})
+test('cards that have not changed send nothing; removing the last card sends an empty list', () => {
+  const b = base(); b.user.myCards = [mine()]
+  expect(plan(b, clone(b), {}).steps).toEqual([])
+  const a = clone(b); a.user.myCards = []
+  expect(steps(b, a)).toEqual([{ m: 'POST', p: '/account/cards', v: 1, b: { cards: [] }, makes: undefined }])
+})
+test('a settings change and a card change in one save: the cards go second, under the version the first one made', () => {
+  const b = base(); b.user.id = 'acct'; b.user.cardColour = 'violet'; b.user.myCards = []
+  const a = clone(b); a.user.cardColour = 'green'; a.user.myCards = [mine()]
+  expect(steps(b, a).map((s: any) => [s.m, s.p, s.v])).toEqual([['PATCH', '/account', 1], ['POST', '/account/cards', { of: 'acct' }]])
+})

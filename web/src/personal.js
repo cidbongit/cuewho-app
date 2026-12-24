@@ -3,6 +3,7 @@ import { sensitive } from '../../supabase/functions/_shared/rules/restricted.ts'
 import { toXlsx, toXlsxAll, fileName, XLSX_TYPE } from './export.js'
 import { cardPhone, parseBusinessCard } from './card.js'
 import { findCode, parseCode } from './qr.js'
+import { cardLines, vcardOf, plainText, codeOf, fileName as cardFileName } from './owncard.js'
 export function personal(document, platformAccount, hooks) {
 const {BUILD,SIGNED_IN}=hooks.stage,READER=hooks.reader||{}
 // Release 1A. live: signed in, with records kept by the service. guard: the save in progress (see dispatch).
@@ -510,6 +511,10 @@ const avatar=(p,cls='')=>!p?'':live&&(p.photoShot||p.photoId)?`<span aria-hidden
 // How a person first came in, where it was not typed. Shown on their page; never used to find people.
 const FROM={'Business card':'From a business card','Phone contact':'From your phone contacts','Connections file':'From your connections file'}
 const HELP={
+ // The member's own card (release 2E.2): the same labels as a contact's, but about the member.
+ 'mcRole:Role':'Your job on this card, in a few words. For example: Managing Director.',
+ 'mcOrg:Organisation':'The business or group this card is for.',
+ 'mcLabel:Label (only you see it)':'A short name to tell this card from your others. It is not on the code or in the contact file.',
  'Full name':'The name you know them by. A first name and surname is enough.',
  'Role':'Their job or what they do, in a few words. For example: Engineering lead.',
  'Organisation':'Where they work, or the group they belong to. Leave it blank if you do not know.',
@@ -621,7 +626,7 @@ function paint(){
  let who=db.user.name.split(' ').slice(0,2).map(x=>x[0]).join('')
  let main=area==='results'?resultsPage():area==='network'?networkPage():area==='projects'?projectsPage():area==='tasks'?tasksPage():area==='saved'?savedPage():area==='settings'?settingsPage():discover()
  let navTitle=area==='results'?'First Three Calls':navs.find(x=>x[0]===item)?.[1]||'Settings'
- platformAccount('<span class="user">'+esc(who)+'</span>',()=>{if(verifySession())profileMenu()},'Profile and settings')
+ platformAccount('<span class="user">'+esc(who)+'</span>',()=>{if(verifySession())profileMenu()},'Profile and settings',live&&!!db.user.own)
  document.title=navTitle+' · CueWho Personal'
  app.innerHTML=`<header><div class="limit bar"><nav>${navHtml}</nav><div class="end"></div></div></header>
  <main class="limit" id="main" tabindex="-1"><div class="tools"><div class="row">${tag(practice?'Practice mode':live?'Signed in':'Test account','lav',practice?'FlaskConical':'LockKeyhole')}<span class="meta">${practice?'Fictional contacts · Resets on refresh':live?'Private to you · Kept by CueWho':'Temporary storage only'}</span></div><div class="row">${live?'':linkBtn('Review guide',guide,'BookOpen')}${practice?btn('Reset',resetSample,'RotateCcw','link subtle reset'):''}${btn(practice?'Try sign-in':'Settings',practice?()=>enterGate():()=>nav('settings'),practice?'LogIn':'Settings','link subtle sign')}</div></div>${offset?hint('Demo clock · '+fmt(day(),true)+' · '+offset+' days ahead. Use Review guide to change time.','','Clock'):''}${main}</main>
@@ -1831,13 +1836,15 @@ async function enter(){
  let a
  try{a=await hooks.store.account()}catch(e){return lock(e?.code==='E13'?'Sign in to continue.':e?.message||'Could not reach CueWho. Try again.')}
  if(!a)return firstTime()
- if(a.noticeCurrent===false)return noticeChanged()
+ if(a.noticeCurrent===false)return noticeChanged(a.noticeVersion)
  await enterLive()
 }
 // The notice has changed since this member accepted it. They read and accept the new one before going in.
-function noticeChanged(){
+function noticeChanged(had=''){
  closeAll();area='gate';paint()
- modal('S04','The privacy notice has changed',()=>para('CueWho can now keep a photo of a contact, when you choose to and they have agreed; several numbers for a person, with a mark for the ones on WhatsApp; and, for 30 days, the record that lets you undo a merge of two contacts. Tapping “WhatsApp” or “Open in maps” hands that number or address to WhatsApp or Google.')+para('The notice also covers the selfie and the card picture, as before. It says how each is kept, who can see it and how to remove it.')+para('Nothing you have already saved has changed.','meta')+linkBtn('Read the privacy notice',()=>notice(true),'ShieldCheck')+check('accept','I have read and accept the updated privacy notice.',false,'required')+actionsRow(btn('Not now',async()=>{await hooks.auth.signOut(false);lock('')}),cta('Accept and continue',async()=>{
+ // What is new depends on the notice this member last accepted. Someone coming from before release 2D.2 is also told what that release added.
+ const earlier=had!=='founder-test-2027-02'
+ modal('S04','The privacy notice has changed',()=>para('CueWho can now keep your own cards: your name, role, organisation, phone numbers, email, website and city, for each business or role you add. Nobody sees a card until you show its QR code or share it as a contact file. Showing or sharing a card hands those details to whoever receives it.')+(earlier?para('CueWho can also keep a photo of a contact, when you choose to and they have agreed; several numbers for a person, with a mark for the ones on WhatsApp; and, for 30 days, the record that lets you undo a merge of two contacts. Tapping “WhatsApp” or “Open in maps” hands that number or address to WhatsApp or Google.')+para('The notice also covers the selfie and the card picture, as before. It says how each is kept, who can see it and how to remove it.'):para('The notice also covers photos, several numbers, the WhatsApp and maps links and undoing a merge, as before.'))+para('Nothing you have already saved has changed.','meta')+linkBtn('Read the privacy notice',()=>notice(true),'ShieldCheck')+check('accept','I have read and accept the updated privacy notice.',false,'required')+actionsRow(btn('Not now',async()=>{await hooks.auth.signOut(false);lock('')}),cta('Accept and continue',async()=>{
   if(!valid())return
   try{await hooks.store.acceptNotice(NOTICE)}catch(e){return problem(e.message)}
   await enterLive()
@@ -1892,12 +1899,133 @@ function security(){
  visit('S03')
  modal('S03','Security and sessions',()=>practice?hint('Practice needs no credentials. Start the simulated invitation to test verification, recovery and session controls.')+cta('Try sign-in',enterGate,'LogIn'):hint('Simulated sessions in this browser only. Idle expiry is 30 minutes, with a 12-hour maximum.')+Object.entries(account.sessions).map(([id,s])=>box(row(tile(s.demo?'Smartphone':'Monitor'),title(id===session?'This tab':s.label,'Started '+new Date(s.start).toLocaleString()+' · Last active '+new Date(id===session?lastActivity:s.seen).toLocaleTimeString())),id!==session?linkBtn('End session',()=>{delete account.sessions[id];commit('Session ended');rerender('Session revoked')},'LogOut'):'')).join('')+row(btn('Simulate another device',()=>{account.sessions[uid()]={start:Date.now()-720000,seen:Date.now()-63000,label:'Demo phone',demo:true};commit('Demo session added');rerender()},'Smartphone'),btn('Simulate expiry',()=>{delete account.sessions[session];writeLocal(account);lock('Session expired. Please sign in again.')},'Timer'))+row(btn('Sign out here',()=>signOut(),'LogOut'),btn('Sign out everywhere',()=>signOut(true),'LockKeyhole')))
 }
+
+// ── My cards (release 2E.2). The member's own cards, up to six, one for each business or role. They pop up as a
+// pack: the front card in full, two more behind it as in the logo, any others tucked behind. The member brings a
+// card forward, then shows it as a QR code or shares it as a contact file. Both are made here, on the phone.
+const OWN_LINES=[['role','mcRole','Role','roleTitle','maxlength="160" autocomplete="organization-title"'],['organisation','mcOrg','Organisation','organisation','maxlength="160" autocomplete="organization"'],['phone1','mcPhone1','Phone','','type="tel" inputmode="tel" maxlength="24" autocomplete="tel" placeholder="+234…"'],['phone2','mcPhone2','Second phone','','type="tel" inputmode="tel" maxlength="24" placeholder="+234…"'],['email','mcEmail','Email','email','type="email" maxlength="160" autocomplete="email"'],['website','mcWebsite','Website','website','maxlength="240" inputmode="url" autocapitalize="none" placeholder="example.org"'],['city','mcCity','City','city','maxlength="80"']]
+let ownAt=0
+const ownCards=()=>db.user?.myCards||[]
+const ownMax=()=>db.user?.maxCards||6
+const ownColour=c=>CARD_COLOURS.some(x=>x[0]===c?.colour)?c.colour:'violet'
+/** What to call a card on the member's own screen: its label, else the business, else the name. */
+const ownName=c=>{let l=cardLines(c);return c.label||l.organisation||l.name}
+function myCards(){
+ if(!live||!db.user?.own)return toast('My cards open when you are signed in.')
+ ownAt=0
+ modal('S29','My cards',()=>{
+  let n=ownCards().length
+  if(!n)return `<div class="cw-own-empty">${miniCard()}<h3>Your cards, ready to hand over</h3>${para('Keep a card for each business or role. Show it as a QR code, or share it as a contact file. Nobody sees a card until you show or send it.')}${actionsRow(cta('Add your first card',()=>ownEdit(-1),'Plus'))}</div>`
+  return `<div id="cwDeckBox">${ownDeckInner()}</div>`
+ },{after:ownWire})
+}
+function ownFace(c){
+ let l=cardLines(c),line=(icon,text)=>text?`<span class="cw-own-ln">${ic(icon,15)}<span>${esc(text)}</span></span>`:''
+ return `<section class="cw-own front k-${ownColour(c)}" aria-current="true" aria-label="${esc(ownName(c))}"><div class="cw-own-top"><span class="cw-own-av" aria-hidden="true">${esc(initials({name:l.name||'?'}))}</span>${c.label?`<span class="cw-own-tag">${esc(c.label)}</span>`:''}</div><strong class="cw-own-name">${esc(l.name)}</strong>${l.role?`<span class="cw-own-role">${esc(l.role)}</span>`:''}${l.organisation?`<span class="cw-own-org">${esc(l.organisation)}</span>`:''}<div class="cw-own-lines">${l.phones.map(p=>line('Phone',p)).join('')}${line('Mail',l.email)}${line('Globe2',l.website)}${line('MapPin',l.city)}</div></section>`
+}
+function ownDots(n){return n>1?`<div class="cw-dots" aria-hidden="true">${Array.from({length:n},(_,i)=>`<i class="${i===ownAt?'on':''}"></i>`).join('')}</div>`:''}
+function ownDeckInner(){
+ let list=ownCards(),n=list.length;ownAt=Math.max(0,Math.min(ownAt,n-1))
+ let c=list[ownAt],at=ownAt,behind=[1,2].filter(d=>d<n).map(d=>[(at+d)%n,d])
+ return `<div class="cw-deck${n>3?' more':''}" tabindex="0" role="group" aria-roledescription="carousel" aria-label="My cards. Use the arrow keys to bring another card forward.">${n>3?'<div class="cw-own-more" aria-hidden="true"></div>':''}${behind.reverse().map(([i,d])=>wrap('',()=>ownGo(i),`cw-own p${d+1} k-${ownColour(list[i])}`,`aria-label="Bring ${esc(ownName(list[i]))} forward"`)).join('')}${ownFace(c)}</div>
+${n>1?`<div class="cw-deck-nav">${iconBtn('Previous card',()=>ownGo((at-1+n)%n),'ChevronLeft')}${ownDots(n)}${iconBtn('Next card',()=>ownGo((at+1)%n),'ChevronRight')}</div>`:''}
+<p class="meta cw-deck-cap" id="cwDeckCap" role="status">${esc(ownName(c))}${n>1?` · card ${at+1} of ${n}`:''}${n>1&&at===0?' · your main card':''}</p>
+${actionsRow(cta('Show QR code',()=>ownQr(),'ScanLine'),btn('Share',()=>ownShare(at),'Share2'))}
+<div class="cw-deck-links">${linkBtn('Edit this card',()=>ownEdit(at),'Pencil')}${at>0?linkBtn('Make this my main card',()=>ownMain(at),'Star'):''}${n<ownMax()?linkBtn('Add a card',()=>ownEdit(-1),'Plus'):''}</div>${n>=ownMax()?para(`You have ${n===6?'six':n} cards, the most CueWho keeps. Remove one to add another.`,'meta'):''}`
+}
+// Bringing a card forward redraws the pack in place, so the keyboard stays where it was.
+function ownGo(i){
+ let box=$('#cwDeckBox'),qr=$('#cwQrBox');ownAt=i
+ if(!box&&!qr)return draw()
+ let was=document.activeElement,label=was?.getAttribute?.('aria-label')||'',inDeck=!!was?.closest?.('.cw-deck')
+ if(box)box.innerHTML=ownDeckInner();else qr.innerHTML=ownQrInner()
+ let root=box||qr,again=inDeck?$('.cw-deck',root):label?[...$$('button',root)].find(b=>b.getAttribute('aria-label')===label):null
+ ;(again||$('.cw-deck',root)||root).focus?.({preventScroll:true})
+}
+function ownWire(){
+ let box=$('#cwDeckBox')||$('#cwQrBox');if(!box)return
+ const step=d=>{let n=ownCards().length;if(n>1)ownGo((ownAt+d+n)%n)}
+ box.onkeydown=e=>{if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;if(e.target.closest('input,textarea,select'))return;e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
+ // A swipe across the pack: a finger that moves sideways further than it moves up or down.
+ let from=null
+ box.onpointerdown=e=>{from=e.target.closest('.cw-deck,#cwQr')?[e.clientX,e.clientY]:null}
+ box.onpointerup=e=>{if(!from)return;let dx=e.clientX-from[0],dy=e.clientY-from[1];from=null;if(Math.abs(dx)>44&&Math.abs(dx)>Math.abs(dy)*1.5)step(dx<0?1:-1)}
+ box.onpointercancel=()=>{from=null}
+}
+function ownMain(i){
+ let list=ownCards();if(i<=0||i>=list.length)return
+ list.unshift(list.splice(i,1)[0]);commit('My cards changed')
+ ownAt=0;if(panel.open)draw();toast('This is now your main card. It opens first.')
+}
+function ownEdit(i){
+ const fresh=i<0,list=ownCards()
+ if(fresh&&list.length>=ownMax())return toast('You have the most cards CueWho keeps. Remove one to add another.')
+ const used=new Set(list.map(ownColour)),c=fresh?{label:'',displayName:db.user.name||'',roleTitle:'',organisation:'',phones:[],email:'',website:'',city:'',colour:(CARD_COLOURS.find(x=>!used.has(x[0]))||CARD_COLOURS[0])[0],hidden:[]}:list[i]
+ if(!c)return
+ const value=key=>key==='phone1'?c.phones[0]||'':key==='phone2'?c.phones[1]||'':c[OWN_LINES.find(l=>l[0]===key)[3]]||''
+ const save=()=>{
+  if(!valid())return
+  let v=vals(),hidden=OWN_LINES.map(l=>l[0]).filter(k=>v['on_'+k]===false)
+  if(!v.mcName)return problem('A card needs a name.',val('mcName'))
+  let phones=[]
+  for(let k of ['mcPhone1','mcPhone2']){let p=cardPhone(v[k]);if(!p)continue;if(!/^\+[1-9]\d{6,14}$/.test(p))return problem('Include the country code, for example +234 followed by the number.',val(k));if(phones.includes(p))return problem('That number is on this card twice.',val(k));phones.push(p)}
+  // With only a second number, it becomes the first, and its switch goes with it.
+  if(!cardPhone(v.mcPhone1)&&phones.length){hidden=hidden.filter(k=>k!=='phone1'&&k!=='phone2').concat(v.on_phone2===false?['phone1']:[])}
+  let email=v.mcEmail.toLowerCase();if(email&&!/^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(email))return problem('Check the email address.',val('mcEmail'))
+  if(v.mcWebsite&&(/^(?:javascript|data|file|vbscript):/i.test(v.mcWebsite)||/\s/.test(v.mcWebsite)))return problem('Enter a website such as example.org, or leave it empty.',val('mcWebsite'))
+  for(let [key,name,label] of [['','mcName','Name'],...OWN_LINES,['','mcLabel','Label']]){let kind=v[name]&&sensitive(v[name]);if(kind)return problem(`${label} looks like ${kind==='identity'?'an identity number':'a '+kind+' detail'}. Remove it and save again.`,val(name))}
+  let next={id:fresh?crypto.randomUUID():c.id,label:v.mcLabel,displayName:v.mcName,roleTitle:v.mcRole,organisation:v.mcOrg,phones,email,website:v.mcWebsite,city:v.mcCity,colour:CARD_COLOURS.some(x=>x[0]===v.mcColour)?v.mcColour:'violet',hidden}
+  let cards=ownCards(),at=fresh?cards.length:i
+  if(fresh)cards.push(next);else cards[i]=next
+  commit('My cards changed')
+  pop();ownAt=at;if(panel.open)draw();else myCardsAt(at)
+  toast(fresh?'Card added.':'Card saved.')
+ }
+ const remove=()=>ask('Remove this card?','It is removed from CueWho. Anyone you already gave it to keeps the copy they have.','Remove card',()=>{
+  ownCards().splice(i,1);commit('My cards changed')
+  pop();pop();ownAt=Math.max(0,Math.min(i,ownCards().length-1));if(panel.open)draw();toast('Card removed.')
+ },true)
+ modal('S29',fresh?'New card':'Edit card',()=>para('Fill in what you want on this card. Switch a line off to keep it here but leave it off the code and the contact file.','meta')+
+  input('mcName','Name',c.displayName,'required maxlength="120" autocomplete="name"')+
+  OWN_LINES.map(([key,name,label,,attrs])=>`<div class="cw-ownline">${input(name,label,value(key),attrs)}${check('on_'+key,'On the card',!(c.hidden||[]).includes(key))}</div>`).join('')+
+  block('Card colour',para('So you can tell your cards apart at a glance.','meta'),`<input type="hidden" name="mcColour" value="${ownColour(c)}"><div class="cw-swatches" id="mcSwatches">${CARD_COLOURS.map(([k,name])=>`<button type="button" class="cw-swatch k-${k}" aria-label="${name}" aria-pressed="${ownColour(c)===k}" title="${name}" data-go="${on(()=>{val('mcColour').value=k;for(let b of $$('#mcSwatches .cw-swatch'))b.setAttribute('aria-pressed',String(b.classList.contains('k-'+k)))})}"></button>`).join('')}</div>`)+
+  input('mcLabel','Label (only you see it)',c.label,'maxlength="40" placeholder="For example: Consulting"')+
+  actionsRow(btn('Cancel',back),cta('Save card',save,'Check'))+(fresh?'':`<div class="cw-deck-links">${btn('Remove this card',remove,'Trash2','link danger')}</div>`),
+  {nested:true,guard(){let v=vals();return fresh?OWN_LINES.some(l=>v[l[1]])||!!v.mcLabel:v.mcName!==c.displayName||OWN_LINES.some(l=>v[l[1]]!==value(l[0]))||v.mcLabel!==(c.label||'')}})
+}
+function myCardsAt(at){myCards();ownAt=at;draw()}
+function ownQrInner(){
+ let list=ownCards(),n=list.length;ownAt=Math.max(0,Math.min(ownAt,n-1))
+ let c=list[ownAt],at=ownAt;if(!c)return para('This card is no longer here.')
+ let l=cardLines(c),made=codeOf(c)
+ return (made.tooLong?`<div class="warnbox" role="alert">This card is too long for a code that reads easily. Shorten ${esc(made.shorten)}, or switch that line off.</div>${actionsRow(cta('Edit this card',()=>ownEdit(at),'Pencil'))}`:`<div id="cwQr">${made.svg}</div>`)+
+ `<div class="cw-qr-who"><strong>${esc(l.name)}</strong>${l.role?`<span>${esc(l.role)}</span>`:''}${l.organisation?`<span class="cw-qr-org k-${ownColour(c)}">${esc(l.organisation)}</span>`:''}</div>`+
+ (made.tooLong?'':para('Any phone camera reads this and offers to save the contact.'+(n>1?' Swipe for your next card.':''),'meta cw-qr-note'))+
+ (n>1?`<div class="cw-deck-nav">${iconBtn('Previous card',()=>ownGo((at-1+n)%n),'ChevronLeft')}${ownDots(n)}${iconBtn('Next card',()=>ownGo((at+1)%n),'ChevronRight')}</div>`:'')
+}
+function ownQr(){modal('S30','Show QR code',()=>`<div id="cwQrBox" tabindex="-1">${ownQrInner()}</div>`,{nested:true,after:ownWire})}
+// Share: the phone's own share sheet, given the contact file and nothing else. Where there is none, or it will
+// not take a file, the file can be downloaded and the details copied.
+function ownShare(i){
+ let c=ownCards()[i];if(!c)return
+ let text=vcardOf(c),name=cardFileName(c),l=cardLines(c),file=null
+ try{file=new File([text],name,{type:'text/vcard'})}catch{}
+ let can=false;try{can=!!file&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]})}catch{}
+ if(!can)return ownShareSheet(c,text,name)
+ navigator.share({files:[file],title:[l.name,l.organisation].filter(Boolean).join(' · ')}).catch(e=>{if(e?.name!=='AbortError')ownShareSheet(c,text,name)}) // closing the sheet is not a failure
+}
+function ownShareSheet(c,text,name){
+ let url=URL.createObjectURL(new Blob([text],{type:'text/vcard'}))
+ modal('S30','Share this card',()=>para('This phone’s share sheet is not available here. Download the contact file and send it yourself, or copy the details.')+
+  `<div class="actions"><a class="btn primary" href="${url}" download="${esc(name)}">${ic('Download')}<span>Download contact file</span></a>${btn('Copy details',()=>{let t=plainText(c);(navigator.clipboard?.writeText?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Details copied.'),()=>toast('Could not copy. Select the text below instead.'))},'Copy')}</div>`+
+  textArea('mcPlain','The details on this card',plainText(c),'readonly rows="7"'),{nested:true,cleanup(){URL.revokeObjectURL(url)}})
+}
 function settingsPage(){
  visit('S27')
- return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}${live&&db.user.points?block('Contact card colour',para('One colour for all your contact cards. My network keeps its own colours.','meta'),`<div class="cw-swatches">${CARD_COLOURS.map(([c,name])=>`<button type="button" class="cw-swatch k-${c}" aria-label="${name}" aria-pressed="${(db.user.cardColour||'violet')===c}" title="${name}" data-go="${on(()=>{if((db.user.cardColour||'violet')===c)return;db.user.cardColour=c;commit('Card colour changed');paint();toast('Card colour: '+name)})}"></button>`).join('')}</div>`):''}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut'))+block('Your data',para('Take a copy of everything you have saved, as Excel files you can read or as a data file.','meta'),row(btn('Export your records',()=>exportLive(),'Download')),para('Deleting your account removes everything you have saved in CueWho and your sign-in.','meta'),row(btn('Delete account',()=>erase('account'),'Trash2','btn danger'))):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
+ return routePage('Settings','Choose how this workspace remembers your activity.',btn('Review guide',guide,'BookOpen'))+`<div class="two widegap"><section class="paper stack">${phead(db.user,practice?'Practice profile':live?'Signed in':'Local test profile')}${para([db.user.zone,db.user.goal,db.user.areas.join(', ')].filter(Boolean).join(' · '))}${menuRow('Profile and preferences','Name, goals, time zone and accessibility','Settings2',()=>setup())}${menuRow('Reminder settings',db.user.remind?'In-app prompts enabled':'Muted','Bell',()=>{db.user.remind=!db.user.remind;commit('Reminder settings changed');paint()})}${menuRow('Security and sessions','Sign-in and recovery','LockKeyhole',security)}${live&&db.user.own?menuRow('My cards',db.user.myCards.length?db.user.myCards.length+(db.user.myCards.length===1?' card':' cards')+' to show or share':'A card for each business or role, to show or share','Contact2',myCards):''}${live&&db.user.points?block('Contact card colour',para('One colour for all your contact cards. My network keeps its own colours.','meta'),`<div class="cw-swatches">${CARD_COLOURS.map(([c,name])=>`<button type="button" class="cw-swatch k-${c}" aria-label="${name}" aria-pressed="${(db.user.cardColour||'violet')===c}" title="${name}" data-go="${on(()=>{if((db.user.cardColour||'violet')===c)return;db.user.cardColour=c;commit('Card colour changed');paint();toast('Card colour: '+name)})}"></button>`).join('')}</div>`):''}</section><section class="paper stack">${live?menuRow('Privacy notice','How CueWho keeps your notes','ShieldCheck',notice):menuRow('Privacy centre','Activity, export and deletion','ShieldCheck',privacy)+menuRow('Privacy and support','Review notice or raise a concern','CircleHelp',notice)+menuRow('How matching works','Read the rules for First Three Calls','Sparkles',explain)}${practice?row(btn('Reset practice',resetSample,'RotateCcw'),cta('Try sign-in',enterGate,'LogIn')):live?row(btn('Sign out',()=>signOut(),'LogOut'))+block('Your data',para('Take a copy of everything you have saved, as Excel files you can read or as a data file.','meta'),row(btn('Export your records',()=>exportLive(),'Download')),para('Deleting your account removes everything you have saved in CueWho and your sign-in.','meta'),row(btn('Delete account',()=>erase('account'),'Trash2','btn danger'))):row(btn('Try practice',()=>switchPractice(),'FlaskConical'),btn('Sign out',()=>signOut(),'LogOut'))}</section></div>`
 }
 function notice(signedIn=live){
- if(signedIn===true)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice '+NOTICE,para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept. If you dictate a note, the speech is turned into words by your phone, keyboard or browser, not by CueWho. How that is done is set on your device. CueWho receives the words, not the audio.'),para('If you scan a business card, the picture is read on your own device. It is not sent to CueWho unless you tick “Keep a picture of this card”. If you do, a small copy is kept with that person. It holds whatever is printed or written on the card, and CueWho does not read it or check it.'),para('CueWho does not read your phone’s address book or any file of your connections in bulk. Where CueWho lets you bring in a person from your phone or from a file, you choose one person at a time, the reading happens on your device, and only what you confirm is saved.'))+block('Photos',para('If photos are switched on for your account, you can keep a selfie with someone you met, and a photo of a contact. Save a selfie only when everyone in it is an adult and has agreed to you keeping it, and a photo of a contact only when that person is an adult and has agreed. CueWho asks you to confirm this each time.'),para('A photo of a contact is a small square that you frame yourself, from a photo you take or choose, or from a meeting selfie you saved. CueWho does not look for faces, and does not fetch a photo of anyone from WhatsApp or anywhere else.'),para('A photo is kept as a plain picture until you remove it. CueWho removes the location and camera details a phone adds to a photo, never uses a photo to recognise or match anyone, and shows it to no one but you. Photos are kept in the same database as your notes.'))+block('Numbers, WhatsApp and maps',para('You can keep several phone numbers and emails for a person, and mark a number as On WhatsApp. The mark is your own note: CueWho does not check it with WhatsApp.'),para('A number or an address leaves CueWho only when you tap a link. Tapping “WhatsApp” hands that number to WhatsApp, so it can open a chat. Tapping “Open in maps” hands that address to Google, so it can show the place. Tapping a number or an email opens your own phone or mail app.'))+block('Merging two contacts',para('You can put two records of the same person together into one. Nothing is lost: the notes, meetings, follow-ups, routes and pictures of both end up on the contact you keep.'),para('So that you can undo a merge, CueWho keeps a record of it for 30 days: the two contacts’ details as they were, and which items moved. Where both had a picture in the same place, the other contact’s picture is set aside with that record and shown nowhere. After 30 days the merge is permanent: the record and anything set aside are deleted the next time you open CueWho. They are also deleted if you delete the contact you kept, or your account.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. Do not keep a photo of a child, or of anyone who has not agreed. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct a person, a detail or a route, and archive or block a person. The wording of a follow-up and a line of history cannot be edited once saved: close the follow-up and add a new one, or add a new line. How you met (the event, the place, the date and your note) can be edited. You can delete a person, a detail, a route, a follow-up, a meeting, a photo, a project or a question. Deleting a meeting deletes its selfie, and deleting a person deletes their photos. Any other line of history goes when its person is deleted. You can delete your whole account from Settings.'),para('What you delete is removed from CueWho straight away. A backup copy can exist for up to seven days, then it is gone too. Sign-in is run for CueWho by Supabase, and its own log of sign-in events (the email address used and the time) can remain after you delete your account.'))+block('Taking a copy',para('From Settings you can download everything you have saved, including drafts on questions that have gone out of date, or your people and notes as a spreadsheet file. The download says how many photos CueWho holds for you, but does not contain them. It lists the merges you can still undo, with the other contact as it was. The file is made when you ask for it, and CueWho keeps no copy of it.'))+actionsRow(btn('Done',pop)))
+ if(signedIn===true)return modal('S28','Privacy notice',()=>block('Founders’ test · Notice '+NOTICE,para('CueWho keeps the notes you save about people you know: who they are, how you know them, what was said, what was promised and who can introduce whom. Only what you confirm on a review screen is saved.'),para('Only you can see your records. No CueWho screen shows them to anyone else, including the other founder. They are kept in a database in London run by Supabase for CueWho. The people who administer that database for CueWho could technically reach it.'),para('Notes are read by fixed rules. No AI model reads them, and no sound is recorded or kept. If you dictate a note, the speech is turned into words by your phone, keyboard or browser, not by CueWho. How that is done is set on your device. CueWho receives the words, not the audio.'),para('If you scan a business card, the picture is read on your own device. It is not sent to CueWho unless you tick “Keep a picture of this card”. If you do, a small copy is kept with that person. It holds whatever is printed or written on the card, and CueWho does not read it or check it.'),para('CueWho does not read your phone’s address book or any file of your connections in bulk. Where CueWho lets you bring in a person from your phone or from a file, you choose one person at a time, the reading happens on your device, and only what you confirm is saved.'))+block('Photos',para('If photos are switched on for your account, you can keep a selfie with someone you met, and a photo of a contact. Save a selfie only when everyone in it is an adult and has agreed to you keeping it, and a photo of a contact only when that person is an adult and has agreed. CueWho asks you to confirm this each time.'),para('A photo of a contact is a small square that you frame yourself, from a photo you take or choose, or from a meeting selfie you saved. CueWho does not look for faces, and does not fetch a photo of anyone from WhatsApp or anywhere else.'),para('A photo is kept as a plain picture until you remove it. CueWho removes the location and camera details a phone adds to a photo, never uses a photo to recognise or match anyone, and shows it to no one but you. Photos are kept in the same database as your notes.'))+block('Your own cards',para('You can keep up to six cards of your own, one for each business or role: your name, role, organisation, phone numbers, email, website and city. They are kept with your account, in the same database as your notes, and no one else can see them.'),para('A card leaves CueWho only when you show its QR code or share it as a contact file. Either way you hand the details on that card to whoever receives it, and what they do with them is up to them. The code and the file are made on your device and hold only the lines you have switched on.'),para('You can change or remove a card at any time. Deleting your account removes your cards.'))+block('Numbers, WhatsApp and maps',para('You can keep several phone numbers and emails for a person, and mark a number as On WhatsApp. The mark is your own note: CueWho does not check it with WhatsApp.'),para('A number or an address leaves CueWho only when you tap a link. Tapping “WhatsApp” hands that number to WhatsApp, so it can open a chat. Tapping “Open in maps” hands that address to Google, so it can show the place. Tapping a number or an email opens your own phone or mail app.'))+block('Merging two contacts',para('You can put two records of the same person together into one. Nothing is lost: the notes, meetings, follow-ups, routes and pictures of both end up on the contact you keep.'),para('So that you can undo a merge, CueWho keeps a record of it for 30 days: the two contacts’ details as they were, and which items moved. Where both had a picture in the same place, the other contact’s picture is set aside with that record and shown nowhere. After 30 days the merge is permanent: the record and anything set aside are deleted the next time you open CueWho. They are also deleted if you delete the contact you kept, or your account.'))+block('What not to save',para('Do not save health, faith, ethnic or political details about a person, identity numbers or bank details, or anything about a child. Do not keep a photo of a child, or of anyone who has not agreed. CueWho blocks some of these automatically, but not all. Keep only notes you would be comfortable explaining to the person they are about.'))+block('Changing and removing',para('You can correct a person, a detail or a route, and archive or block a person. The wording of a follow-up and a line of history cannot be edited once saved: close the follow-up and add a new one, or add a new line. How you met (the event, the place, the date and your note) can be edited. You can delete a person, a detail, a route, a follow-up, a meeting, a photo, a project or a question. Deleting a meeting deletes its selfie, and deleting a person deletes their photos. Any other line of history goes when its person is deleted. You can delete your whole account from Settings.'),para('What you delete is removed from CueWho straight away. A backup copy can exist for up to seven days, then it is gone too. Sign-in is run for CueWho by Supabase, and its own log of sign-in events (the email address used and the time) can remain after you delete your account.'))+block('Taking a copy',para('From Settings you can download everything you have saved, including drafts on questions that have gone out of date, or your people and notes as a spreadsheet file. The download says how many photos CueWho holds for you, but does not contain them. It lists the merges you can still undo, with the other contact as it was. The file is made when you ask for it, and CueWho keeps no copy of it.'))+actionsRow(btn('Done',pop)))
  modal('S28','Privacy and support',()=>block('Private prototype · Notice 1.1',para('Use invented details only. Practice is held in this tab until reload or exit. A separate test account stores fictional content in this browser until you erase it. Anyone with access to the browser may be able to read it.'),para('Scan a fictional card or use a staged photo with consent. Recognition happens on this device. CueWho discards the card image and raw text. Meeting photos stay with the contact and are excluded from exports, matching and message drafts. The phone may keep its own copy. Remove a photo from the meeting or delete the contact to remove its photos here.'),para('Voice capture starts only when you choose it. On-device mode needs local recognition. A separate browser service may send audio to its provider if you opt in. Keyboard dictation follows your device settings. CueWho keeps no audio or raw transcript. Confirmed fields follow your selected mode.'),para('No real invitations, messages, analytics or support requests are sent. This demo never reads an address book or inbox. Copies and downloaded files remain outside CueWho.'))+block('In the proposed service',para('An adult member controls their own network. Access requests, corrections and deletion need identity checks. Support would see redacted diagnostics. No real records are accepted here.'))+block('Raise a concern',select('kind','Request type',['Correction','Removal','Information request','Product support'])+input('ref','Test reference (optional)','','maxlength="50" placeholder="Fictional reference only"')+btn('Preview request',()=>{let v=vals();if(risky(v.ref))return problem('Use a fictional reference only.');modal('S28','Support preview',()=>para(v.kind+' · '+(v.ref||'No reference'),'ink')+hint('Simulation only. No message was sent and no account lookup was made. The service would verify the requester privately.')+btn('Done',pop))},'Eye')))
 }
 function privacy(){
@@ -2210,7 +2338,7 @@ function openLens(prefix,front,done,face=false){
 // Photos. Signed in, with photos switched on for the account and the current notice accepted, a meeting can hold a
 // selfie and a person the pictures of their card. The service holds each picture; the screens hold its id and ask
 // for the picture when it is on screen. Practice has no photos.
-const NOTICE='founder-test-2027-02'
+const NOTICE='founder-test-2027-03'
 const photosOn=()=>live&&BUILD.selfie&&!!db.user?.photos&&!!db.user?.noticeCurrent
 const shotOf=e=>e.photo||e.photoId||''
 const shotTag=(shot,alt,cls='')=>`<img${cls?` class="${cls}"`:''} ${/^data:image\/jpeg;base64,/.test(shot)?'src':'data-shot'}="${esc(shot)}" alt="${esc(alt)}">`
@@ -2981,7 +3109,7 @@ function init(){
  paint();previousDay=day()
 }
 init();setInterval(()=>{if(app.isConnected)tick()},15000)
-return {home(){if(verifySession()&&area!=='gate'&&area!=='opening')nav('discover')},guide(){if(verifySession()&&area!=='gate'&&area!=='opening')guide();else toast('Open practice or a test account to see the guide.')},resume(){tick();paint()},take(kind){
+return {home(){if(verifySession()&&area!=='gate'&&area!=='opening')nav('discover')},cards(){if(verifySession()&&area!=='gate'&&area!=='opening')myCards()},guide(){if(verifySession()&&area!=='gate'&&area!=='opening')guide();else toast('Open practice or a test account to see the guide.')},resume(){tick();paint()},take(kind){
  if(!verifySession())return
  if(area==='gate'||area==='opening')return toast('Open practice or a test account to capture a card.')
  capture()

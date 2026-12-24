@@ -7,10 +7,10 @@ test('baseline applies unchanged on PostgreSQL 17', async () => {
   const t = await freshDb()
   expect((await t.owner.query<{ v: string }>('select version() v'))[0].v).toMatch(/^PostgreSQL 17\./)
   const n = async (q: string) => (await t.owner.query<{ n: number }>(q))[0].n
-  expect(await n(`select count(*)::int n from information_schema.tables where table_schema='cue'`)).toBe(23) // the pack's 18, the deletion ledger (1C), meetings (2A), photos (2B), contact points (2D.1) and merges (2D.2)
-  expect(await n(`select count(*)::int n from pg_policies where schemaname='cue'`)).toBe(22)
+  expect(await n(`select count(*)::int n from information_schema.tables where table_schema='cue'`)).toBe(24) // the pack’s 18, the deletion ledger (1C), meetings (2A), photos (2B), contact points (2D.1), merges (2D.2) and the member’s own cards (2E.2)
+  expect(await n(`select count(*)::int n from pg_policies where schemaname='cue'`)).toBe(23)
   expect(await n(`select count(*)::int n from pg_class c join pg_namespace s on s.oid=c.relnamespace
-    where s.nspname='cue' and c.relkind='r' and c.relrowsecurity and c.relforcerowsecurity`)).toBe(23) // the ledger has row security and no policy: closed to everyone
+    where s.nspname='cue' and c.relkind='r' and c.relrowsecurity and c.relforcerowsecurity`)).toBe(24) // the ledger has row security and no policy: closed to everyone
   expect(await n(`select count(*)::int n from information_schema.tables where table_schema='public'`)).toBe(0)
   await t.close()
 })

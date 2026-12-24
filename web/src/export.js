@@ -38,6 +38,7 @@ function lagos(iso) {
 const TIES = ['Other', 'Met directly', 'Worked together'] // the screens' words for closeness 0, 1, 2
 const QUESTION = { ready: 'Ready', stale: 'Out of date', empty: 'No one found' }
 
+const OWN_LINE = { role: 'Role', organisation: 'Organisation', phone1: 'Phone', phone2: 'Second phone', email: 'Email', website: 'Website', city: 'City' }
 /**
  * Everything, as sheets a person can read: people by name, stored codes in the screens' words, times in Lagos time.
  * @returns {Array<{name: string, widths: number[], rows: string[][]}>}
@@ -80,6 +81,11 @@ export function sheetsOf(data) {
     { name: 'Drafts', widths: [50, 24, 12, 30, 70],
       rows: [['Question', 'Person', 'Channel', 'Subject', 'Message'],
         ...questions.flatMap(q => (q.cards ?? []).flatMap(c => Object.entries(c.drafts ?? {}).map(([channel, d]) => [text(q.brief), name(c.personId), named('channel', channel), text(d?.subject), text(d?.body)])))] },
+    // The member's own cards (release 2E.2), in their order; the first is the main one.
+    { name: 'My cards', widths: [10, 18, 24, 24, 26, 18, 18, 28, 24, 16, 10, 28],
+      rows: [['Card', 'Label', 'Name', 'Role', 'Organisation', 'Phone', 'Second phone', 'Email', 'Website', 'City', 'Colour', 'Switched off'],
+        ...(data.myCards ?? []).map((c, i) => [i === 0 ? '1 (main)' : String(i + 1), text(c.label), text(c.displayName), text(c.roleTitle), text(c.organisation), text(c.phones?.[0]), text(c.phones?.[1]), text(c.email), text(c.website), text(c.city),
+          text(c.colour).replace(/^./, x => x.toUpperCase()), (c.hidden ?? []).map(k => OWN_LINE[k] ?? text(k)).join(', ')])] },
   ]
   const about = { name: 'About', widths: [18, 100], rows: [['Your CueWho records', ''], ['Exported', data.exportedAt ? lagos(data.exportedAt) + ' (Lagos time)' : ''], ['Member', text(data.account?.displayName)],
     ['About this file', text(data.readme)], ['Sheets', sheets.map(s => s.name).join(', ')], ['Times', 'Lagos time. Dates are days in Lagos.']] }
