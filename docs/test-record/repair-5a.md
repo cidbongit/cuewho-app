@@ -56,4 +56,16 @@ the migration still applies and a notice says so. It cannot be tested here: the 
 
 ## Deployment
 
-Not deployed. One step when approved: migration 12 to the live database. No service deploy and no site upload.
+Approved by Felix at 02:29 on 25 December 2026 ("go"). One step: migration 12 to the live database. No service
+deploy and no site upload.
+
+- **First attempt.** The connector asked Felix to confirm and had no answer in two minutes. Checked: nothing was
+  applied. Felix said "go" again at 02:33.
+- **Database.** Migration 12 (`database_guards`) applied to the live project at about 02:35 Lagos. The schema
+  fingerprint on live then matched the local one item for item: `cons f9b55bfe…`, `cons_flat 67d91d1d…`,
+  `pol e3f12db6…`, `fn af88cfe2…`; columns, indexes, triggers, row-rule switches and table grants unchanged; 25
+  tables, 24 policies, 12 migrations.
+- **The scheduler.** `pg_cron` 1.6.4 is installed. One job is listed and active: `cue-expire-old`, `17 2 * * *`,
+  `select cue.expire_old()`, run as `postgres`. The service login cannot call the function.
+- **Not yet known.** That the job runs. Its first run is due at 02:17 UTC (03:17 Lagos); `cron.job_run_details`
+  will show it.
