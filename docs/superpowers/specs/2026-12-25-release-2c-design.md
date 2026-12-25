@@ -1,6 +1,7 @@
 # Release 2C: people you bring in
 
-25 December 2026. Not yet approved. Follows `2026-12-23-stage-2-design.md`, which Felix approved on 23 December and
+25 December 2026. Approved by Felix on 25 December at 04:04 ("approved the 2C design"), as written, with the two
+features on for every signed-in member ("On for everyone"). Follows `2026-12-23-stage-2-design.md`, which Felix approved on 23 December and
 which already settles what 2C is: the phone contact picker, the connections file, the access tests for all of
 Stage 2, the upload safety report and the independent review. This document says how the two features are built
 and what has changed since.
@@ -79,8 +80,8 @@ is a row that looks like someone already in the network. Closing the screen drop
 
 | Approach | Trade-off | Verdict |
 |---|---|---|
-| Every signed-in member | No database change. Today the only members are the two founders. Before anyone else is invited this has to be decided again | My pick, see the question at the end |
-| A switch on each account, off by default, on for the founders, as photos are | Matches how photos are handled, and the validation plan's rule of no address-book imports in live research. Costs a database change (migration 13) and a service change now | The alternative |
+| Every signed-in member | No database change. Today the only members are the two founders. Before anyone else is invited this has to be decided again | Chosen by Felix, 25 December |
+| A switch on each account, off by default, on for the founders, as photos are | Matches how photos are handled, and the validation plan's rule of no address-book imports in live research. Costs a database change (migration 13) and a service change now | Not chosen |
 
 ## How it is built
 
@@ -152,11 +153,11 @@ The phone picker hands over text, not a file. The three photo upload points are 
 - **The file's name is never shown.** It can hold the member's own name and a date; nothing needs it.
 - **This design was checked by me reading it as a builder, not by a second reader.**
 
-## The one question
+## The one question, answered
 
-Should the two features be on for every signed-in member, or behind a switch on each account as photos are? Today
-it makes no difference to who can use them. I would build the first and record the decision as one to make before
-anyone beyond the founders is invited.
+On for every signed-in member, or behind a switch on each account as photos are? Felix chose on for everyone. It is
+to be decided again before anyone beyond the founders is invited, because the validation plan rules out
+address-book imports in live research.
 
 ## What approval covers
 
