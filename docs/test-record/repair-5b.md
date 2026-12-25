@@ -54,4 +54,6 @@ check), `routes/merge.ts`, `routes/photos.ts`, `routes/export.ts`. Seven files.
 
 ## Deployment
 
-Not deployed. One step when approved: the service. No migration and no site upload.
+Approved by Felix at 03:00 on 25 December 2026 ("merge"). One step: the service. No migration and no site upload.
+
+- **Service.** Merged into `main`. Waiting for the deploy-service workflow.
