@@ -65,4 +65,7 @@ photos) is still open, as recorded in the 2B report. The live scan change is not
 
 ## Deployment
 
-Not yet approved. One step: the site. No migration and no service deploy.
+Approved by Felix at 03:51 on 25 December 2026 ("yes"). One step: the site. No migration and no service deploy.
+
+- **Site.** `cuewho_test_site_repair5c_20261225_0351.zip` (sha256 `793595b11137a1b4…`, 3,827,232 bytes), seven files.
+  Merged into `main`. Waiting for Felix to upload it.
