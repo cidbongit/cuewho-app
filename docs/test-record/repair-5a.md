@@ -67,5 +67,5 @@ deploy and no site upload.
   tables, 24 policies, 12 migrations.
 - **The scheduler.** `pg_cron` 1.6.4 is installed. One job is listed and active: `cue-expire-old`, `17 2 * * *`,
   `select cue.expire_old()`, run as `postgres`. The service login cannot call the function.
-- **Not yet known.** That the job runs. Its first run is due at 02:17 UTC (03:17 Lagos); `cron.job_run_details`
-  will show it.
+- **The job runs.** Checked at 03:50 on 25 December: `cron.job_run_details` shows its first run at 03:17:00 Lagos,
+  succeeded, in 3 milliseconds.
