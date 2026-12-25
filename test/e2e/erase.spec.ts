@@ -31,7 +31,7 @@ test('deleting a person removes them, their notes, follow-ups, history and route
   const tunde = before.people.find(p => p.displayName === 'Tunde Afolayan').id
   await open(page); await person(page, 'Tunde Afolayan')
   await panel(page).getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(panel(page)).toContainText('Tunde Afolayan and their 1 commitments')
+  await expect(panel(page)).toContainText('Tunde Afolayan will be deleted, with everything saved on them: their notes, meetings, 1 follow-up, routes, history, pictures and other cards.')
   const code = await confirm(page, 'Delete contact')
   expect(code).toMatch(/^[0-9A-F]{4}-[0-9A-F]{4}$/)
   await expect(main(page)).not.toContainText('Tunde Afolayan')

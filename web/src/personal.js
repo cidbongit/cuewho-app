@@ -1643,7 +1643,7 @@ function mergeReview(aId,bId){
    ((o.merges||[]).length?hint(o.name+' was merged with '+listOf(o.merges.map(m=>m.name))+' not long ago. After this merge, that one can no longer be undone.','warm','TriangleAlert'):'')+
    (stale?para(count(stale,'shortlist')+' that named '+o.name+' will read as out of date.','meta'):'')+
    para('You can undo this for '+(db.user?.undoDays||30)+' days. After that it is permanent.','ink')+actionsRow(btn('Cancel',back),cta('Merge contacts',go,'UsersRound'))
- },{after(){let pick=val('keep');if(pick)pick.onchange=()=>{keepId=pick.value;draw()}}})
+ },{after(){let pick=val('keep');if(pick)pick.onchange=()=>{keepId=pick.value;draw();val('keep')?.focus({preventScroll:true})}}})
 }
 function pickFact(){modal('S09','Choose a person',()=>btn('Add person',()=>personEdit('',id=>factEdit(id)),'UserPlus')+db.people.filter(active).map(p=>wrap(avatar(p)+title(p.name,p.role)+ic('Plus'),()=>factEdit(p.id))).join(''))}
 function factBox(f){

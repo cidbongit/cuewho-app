@@ -104,6 +104,9 @@ test('the words match what happens: merging, deleting a contact, and the export 
   await expect(panel(page).locator('#dialogTitle')).toHaveText('Merge contacts')
   await expect(panel(page)).not.toContainText('Nothing is lost'); await expect(panel(page)).toContainText('What moves across')
   await expect(panel(page)).toContainText('N. Adeyemi becomes part of Ngozi Adeyemi. What moves, and what is left out, is listed here.')
+  // choosing the other one to keep redraws the screen; the keyboard stays on that choice
+  await panel(page).locator('select[name=keep]').focus(); await panel(page).locator('select[name=keep]').selectOption({ index: 1 })
+  await expect(panel(page)).toContainText('Ngozi Adeyemi becomes part of N. Adeyemi.'); expect(await focus(page)).toBe('keep')
   await panel(page).getByRole('button', { name: 'Cancel' }).click(); await panel(page).getByRole('button', { name: 'Back' }).click()
   // deleting: in the words the signed-in screens use, and naming what goes
   await panel(page).getByRole('button', { name: 'Delete', exact: true }).click()
