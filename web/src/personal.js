@@ -2314,6 +2314,10 @@ function miniCard(){
 // The phone's own picker hands over one contact; a connections file is read here, on the phone. Neither the address
 // book nor the file is ever sent, and nothing is saved until the member has reviewed the draft and pressed Save.
 const pickerOffered=()=>BUILD.picker&&'contacts' in navigator&&'ContactsManager' in window&&typeof navigator.contacts?.select==='function'
+// An Android browser other than Chrome, with no picker of its own (Samsung Internet from version 22, Firefox):
+// Chrome on the same phone has one, so the member is told where it is. Not shown in Chrome itself, on an iPhone or
+// on a computer, where opening Chrome would not help.
+const pickerElsewhere=()=>BUILD.picker&&!pickerOffered()&&/Android/i.test(navigator.userAgent)&&/SamsungBrowser|Firefox|OPR\/|EdgA|UCBrowser|MiuiBrowser|HuaweiBrowser/i.test(navigator.userAgent)
 async function bringFromPhone(){
  let got
  // Name, numbers and emails only: never the address or the picture. One contact.
@@ -2374,7 +2378,7 @@ function connectionsFile(){
 function scanEntry(){
  return wrap('<i>'+ic('FileText',20)+'</i>'+title('Type a note',live?'Type it, dictate it or paste a message, then review.':'Type it or paste a message, then review.')+ic('ChevronRight'),()=>voiceNote(),'vQuick vBar')+
   (BUILD.scan?`<div class="cw-invite">${wrap(miniCard()+title('Scan business card','Photograph the card or its QR code, then review the details.')+ic('ChevronRight'),()=>scanCard('phone'),'cw-invite-main')}<div class="cw-invite-links">${live?linkBtn('Scan a QR code',scanCode,'ScanLine'):''}${linkBtn('Choose photo',()=>scanCard('file'),'Image')}${live?'':linkBtn('Try sample card',()=>scanCard('sample'),'FlaskConical')+linkBtn('Try blurred card',()=>scanCard('blurred'),'Contrast')}</div></div>`:'')+
-  (live&&(pickerOffered()||BUILD.importFile)?`<section class="cw-bring"><h3>Someone you already know</h3>${pickerOffered()?menuRow('Pick from phone contacts','Choose one contact. CueWho receives only that one.','Smartphone',bringFromPhone):''}${BUILD.importFile?menuRow('Search your connections file','Your LinkedIn file, read on this phone. It is never sent.','FileText',connectionsFile):''}</section>`:'')
+  (live&&(pickerOffered()||BUILD.importFile)?`<section class="cw-bring"><h3>Someone you already know</h3>${pickerOffered()?menuRow('Pick from phone contacts','Choose one contact. CueWho receives only that one.','Smartphone',bringFromPhone):''}${BUILD.importFile?menuRow('Search your connections file','Your LinkedIn file, read on this phone. It is never sent.','FileText',connectionsFile):''}${pickerElsewhere()?'<p class="meta cw-bring-hint">To pick from your phone’s contacts, open CueWho in Chrome.</p>':''}</section>`:'')
 }
 function newSurface(w,h){
  let c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h))

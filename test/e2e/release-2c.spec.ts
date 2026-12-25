@@ -158,3 +158,24 @@ test('someone in the file who looks already saved can still be brought in as a s
   if (process.env.SHOTS) { await page.screenshot({ path: '/tmp/shot-file.png' }); await panel(page).getByRole('button', { name: 'Done' }).click(); await page.screenshot({ path: '/tmp/shot-capture.png', fullPage: false })
     await panel(page).locator('.cw-bring').scrollIntoViewIfNeeded(); await page.screenshot({ path: '/tmp/shot-capture2.png' }) }
 })
+
+// 25 December 2026: Samsung Internet has no contact picker (seen on a founder's phone). The row is rightly absent
+// there; a line now says where the picker is.
+const SAMSUNG = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/31.0 Chrome/148.0.0.0 Mobile Safari/537.36'
+const CHROME_ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Mobile Safari/537.36'
+const hint = (page: Page) => panel(page).locator('.cw-bring-hint')
+for (const [name, userAgent, withPicker, says] of [
+  ['an Android browser with no picker (Samsung Internet) says to open CueWho in Chrome', SAMSUNG, false, true],
+  ['Chrome on Android with its picker shows the row and no such line', CHROME_ANDROID, true, false],
+  ['Chrome on Android without a picker is not told to open Chrome', CHROME_ANDROID, false, false],
+  ['a computer or an iPhone is not told to open Chrome', '', false, false]] as const) {
+  test('where the picker is: ' + name, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...(userAgent ? { userAgent } : {}) }), page = await context.newPage()
+    if (withPicker) await picker(page, [])
+    await open(page); await capture(page)
+    await expect(panel(page).getByRole('button', { name: /Search your connections file/ })).toBeVisible()
+    await expect(panel(page).getByRole('button', { name: /Pick from phone contacts/ })).toHaveCount(withPicker ? 1 : 0)
+    if (says) await expect(hint(page)).toHaveText('To pick from your phone’s contacts, open CueWho in Chrome.'); else await expect(hint(page)).toHaveCount(0)
+    await context.close()
+  })
+}
