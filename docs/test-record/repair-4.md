@@ -70,4 +70,5 @@ difference after a real restore and stopped the reopening for no reason. The fin
 
 ## Deployment
 
-None. This repair changes no part of the running app.
+None. This repair changes no part of the running app. Felix approved the merge into `main` at 02:00 on 25 December
+2026 ("go").
