@@ -68,4 +68,9 @@ photos) is still open, as recorded in the 2B report. The live scan change is not
 Approved by Felix at 03:51 on 25 December 2026 ("yes"). One step: the site. No migration and no service deploy.
 
 - **Site.** `cuewho_test_site_repair5c_20261225_0351.zip` (sha256 `793595b11137a1b4…`, 3,827,232 bytes), seven files.
-  Merged into `main`. Waiting for Felix to upload it.
+  Merged into `main` (`e2002a3`). The copy in Felix's "Web App" folder has the same sha256. Felix uploaded it and
+  reported done at 03:54. Checked in the built-in browser straight after: the published `index.html` is the built
+  one (`185aa52fcd86b0ad…`, 9,529 bytes) and names `app.5c4a93fd2a4ca4b2.js` and `styles.c8886cde7a92886c.css`; the
+  script (904,692 bytes), the styles and the three reader files it names are each served whole, with the built
+  sizes and hashes. The response headers from `.htaccess` are in place (no framing, no indexing, no caching of the
+  page). The opening page draws. Nothing was checked signed in.
