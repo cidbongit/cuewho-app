@@ -68,6 +68,9 @@ difference after a real restore and stopped the reopening for no reason. The fin
    project). Needs a go-ahead with the cost shown; due before anyone beyond the founders is invited.
 3. Photos still have no deletion date (as recorded in the 2B upload safety report).
 
+Item 1 above was closed on 25 December 2026 by migration 13 (see `2C-patch-3.md`): a `merge` row names the contact it went
+into, and the replay follows it.
+
 ## Deployment
 
 None. This repair changes no part of the running app. Felix approved the merge into `main` at 02:00 on 25 December

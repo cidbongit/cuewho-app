@@ -71,3 +71,9 @@ Approved by Felix at 07:34 on 25 December 2026 ("yes"). One step: the site.
   `app.956e31758347b4a5.js` and `styles.c3a088d2a783e1c7.css`; the script (911,026 bytes), the styles (543,910
   bytes) and the three reader files are each served whole, with the hashes of the files in the zip. The script
   holds both fixes. The `.htaccess` headers are in place and the opening page draws. Nothing was checked signed in.
+
+## Correction, 25 December 2026
+
+This record said that uploading the site before deploying the service would leave nobody blocked when the notice
+changes. The review of release 2C showed that is not so: either order leaves members unable to accept the notice for
+the minutes between the two steps. See the last section of `docs/review/2026-12-25-release-2c-review.md`.
