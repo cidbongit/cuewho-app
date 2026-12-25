@@ -24,7 +24,7 @@ member never deleted: see "What was wrong with the earlier procedure".
   | `person`, `fact`, `link`, `task`, `project`, `request` | A member deleted that record | Yes |
   | `meeting` (since 2A) | A member deleted a "met" history line | Yes |
   | `photo` (since 2B) | A member removed a photo | Yes |
-  | `merge` (since 2D.2) | Two contacts were merged; the record id is the one merged away | **No** |
+  | `merge` (since 2D.2) | Two contacts were merged; the record id is the one merged away. Since migration 13 the row also names the contact it went into | **No** |
   | `unmerge` (since 2D.2) | A merge was undone; the record id is the contact that came back | **No** |
 
 - A photo is kept inside the database, so a backup holds photos too, and a restore brings back a removed one
@@ -40,8 +40,11 @@ which loses nothing. Two cases need action, and the replay script handles both:
 
 1. **A merge the backup holds was undone afterwards, and then one of the two was deleted.** In the backup the two
    are still one contact, so the deletion would find nothing. The undo is applied again first.
-2. **A contact was merged into another since the backup, and that other was then deleted** (or merged onward). The
-   member no longer has either. The restore brings the first one back on its own, so it is removed.
+2. **A contact was merged into another since the backup, and that other was then deleted.** The member no longer
+   has either. The restore brings the first one back on its own, so it is removed. The replay follows each such
+   merge to the contact it went into: if that one was deleted afterwards, the first goes; if it was merged onward,
+   the next one is asked the same; if the member still has it, the first is left as a contact of its own. A `merge`
+   row written before migration 13 does not say where the merge went, and is removed as before.
 
 ## Who does what
 
@@ -138,10 +141,10 @@ project's backups are was not confirmed.
   leaves the live one alone. That needs a go-ahead with the cost shown, and should be done before anyone beyond
   the founders is invited. It would also settle the 4-hour target in the engineering pack (X12), which this drill
   cannot: the database steps here took under a second on a few dozen rows.
-- **A contact merged into a second contact that was itself merged into a third, all since the backup.** The
-  ledger does not record which contact a merge went into, so the replay cannot tell this from "merged into a
-  deleted contact", and removes the first contact. The third contact is unaffected. Recording the kept contact's
-  id on a `merge` row (an id only) would close this; it is a database change and has not been made.
+- **A `merge` row written before migration 13** (25 December 2026) does not name the contact the merge went into.
+  For such a row the replay keeps the earlier rule, which removes a contact that was merged into a second that was
+  itself merged into a third, even though the member still has it. Such rows leave the ledger 35 days after they
+  were written. Text saved by the step 2 file as it was before migration 13 is read the same way.
 - **Sign-in records.** A member who signed up after the backup has no sign-in after the restore and has to be
   invited again. An account deleted after the backup has its sign-in removed again by the replay.
 - **Two members acting at the same moment as step 2.** Step 1 closes the service first for that reason.

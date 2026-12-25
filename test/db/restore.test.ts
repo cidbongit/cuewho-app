@@ -26,8 +26,10 @@ async function rehearse() {
 
 test('the story before the fault: what the members have is as each line says', async () => {
   const r = await rehearse()
-  expect(r.wanted).toMatchObject({ 'a contact that was only merged, never deleted, is there with its note': false })   // merged away: its note lives on the kept contact
-  const others = { ...r.wanted }; delete others['a contact that was only merged, never deleted, is there with its note']
+  // merged away: each one's note lives on the contact it was merged into, so before the fault these three lines are not yet true
+  const merged = ['a contact that was only merged, never deleted, is there with its note', 'a contact merged into a second that was merged into a third, none deleted, is there with its note']
+  for (const line of merged) expect([line, r.wanted[line]]).toEqual([line, false])
+  const others = { ...r.wanted }; for (const line of merged) delete others[line]
   expect(others).toEqual(TRUE(others))
   await r.back.close()
 }, 120_000)
@@ -57,6 +59,22 @@ test('after the saved ledger is replayed, every deletion made since the backup h
   const once = await count(); await r.back.owner.query(sql('restore-replay.sql')); expect(await count()).toEqual(once)
   // the check the procedure used to give fails on this correct database: it counted a merged contact as a deletion
   expect(Number((await r.back.owner.query('select count(*) as n from cue.erasures e join cue.people p on p.id = e.record_id'))[0].n)).toBeGreaterThan(0)
+  await r.back.close()
+}, 120_000)
+
+test('text saved before the ledger said where a merge went is still replayed, by the earlier rule', async () => {
+  const r = await rehearse()
+  await each(r.back, r.saved)
+  await r.back.owner.query('alter table cue_restore.erasures drop column keep_id')        // as the step 2 file wrote it before migration 13
+  await r.back.owner.query(sql('restore-replay.sql'))
+  const f = await r.s.facts(r.ids)
+  // the earlier rule: a merge never undone and no longer on record means the contact goes. Right for a deleted keeper...
+  expect(f['a contact merged into one that was then deleted is not there, nor its note']).toBe(true)
+  expect(f['a contact merged onward into one that was then deleted is not there, nor its note, nor the two it passed through']).toBe(true)
+  // ...and the known loss for a contact merged onward that the member still has, which keep_id is there to prevent
+  expect(f['a contact merged into a second that was merged into a third, none deleted, is there with its note']).toBe(false)
+  expect(await r.back.owner.query(sql('restore-check.sql'))).toEqual([])
+  expect((await r.back.owner.query('select count(*)::int as n from cue.erasures where keep_id is not null'))[0].n).toBe(0)
   await r.back.close()
 }, 120_000)
 

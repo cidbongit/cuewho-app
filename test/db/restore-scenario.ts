@@ -39,6 +39,10 @@ export function story(run: Run) {
       i.k4 = await person(A, 'Kept Four'); i.g4 = await person(A, 'Merged And Unmerged')
       i.meetOn = await person(A, 'Has Meetings'); i.meetGone = await meeting(A, i.meetOn); i.meetKept = await meeting(A, i.meetOn)
       i.photoOn = await person(A, 'Has A Photo'); i.photoGone = await photo(A, i.photoOn)
+      // three chains of two merges each, all made after the backup (tidy-up, 25 December)
+      i.c1 = await person(A, 'Chain First'); i.c1Fact = await fact(A, i.c1, 'still the member’s, inside the third'); i.c2 = await person(A, 'Chain Second'); i.c3 = await person(A, 'Chain Third')
+      i.d1 = await person(A, 'Chain To A Deleted One'); i.d1Fact = await fact(A, i.d1, 'deleted with the third'); i.d2 = await person(A, 'Chain Middle'); i.d3 = await person(A, 'Chain End, Deleted')
+      i.e1 = await person(A, 'Chain Then Undone'); i.e1Fact = await fact(A, i.e1, 'still the member’s, inside the second'); i.e2 = await person(A, 'Chain Undone Middle'); i.e3 = await person(A, 'Chain Undone End')
       i.bPerson = await person(B, 'Belongs To B'); i.bFact = await fact(B, i.bPerson, 'B note')
       return i
     },
@@ -51,6 +55,9 @@ export function story(run: Run) {
       await undo(A, i.m3); await erase(A, 'person', i.g3)                                      // the old merge undone, then that contact deleted
       const m4 = await merge(A, i.k4, i.g4); await undo(A, m4)                                 // merged and undone: nothing in the end
       await erase(A, 'meeting', i.meetGone); await erase(A, 'photo', i.photoGone)
+      await merge(A, i.c2, i.c1); await merge(A, i.c3, i.c2)                                   // merged onward, nothing deleted: the member still has all of it
+      await merge(A, i.d2, i.d1); await merge(A, i.d3, i.d2); await erase(A, 'person', i.d3)   // merged onward, then the last one deleted: all gone
+      await merge(A, i.e2, i.e1); const me = await merge(A, i.e3, i.e2); await undo(A, me)     // merged onward, the second merge undone: nothing deleted
       i.late = await person(A, 'Added After The Backup')                                       // lost by any restore: said in step 7
       await pause(); await as(B, 'select cue.erase_account()')                                 // a member deletes their account
     },
@@ -65,6 +72,9 @@ export function story(run: Run) {
       f['a contact that was only merged, never deleted, is there with its note'] = await there('people', i.k2) && await there('people', i.g2) && await there('facts', i.g2Fact)
       f['a contact unmerged and then deleted after the backup is not there, nor its note; the one it was merged into is, with its own note'] = !await there('people', i.g3) && !await there('facts', i.g3Fact) && await there('people', i.k3) && await there('facts', i.k3Fact)
       f['the photo a merge had set aside went with that contact; the kept contact’s photo is there, on it'] = !await there('photos', i.g3Photo) && (await owner('select 1 from cue.photos where id = $1 and person_id = $2', [i.k3Photo, i.k3])).length === 1
+      f['a contact merged into a second that was merged into a third, none deleted, is there with its note'] = await there('people', i.c1) && await there('facts', i.c1Fact) && await there('people', i.c2) && await there('people', i.c3)
+      f['a contact merged onward into one that was then deleted is not there, nor its note, nor the two it passed through'] = !await there('people', i.d1) && !await there('facts', i.d1Fact) && !await there('people', i.d2) && !await there('people', i.d3)
+      f['a contact merged onward, with the second merge undone, is there with its note'] = await there('facts', i.e1Fact) && await there('people', i.e2) && await there('people', i.e3)
       f['two contacts merged and unmerged are both there'] = await there('people', i.k4) && await there('people', i.g4)
       f['a deleted meeting is not there; the other meeting is'] = !await there('events', i.meetGone) && await there('events', i.meetKept)
       f['a deleted photo is not there; its contact is'] = !await there('photos', i.photoGone) && await there('people', i.photoOn)
