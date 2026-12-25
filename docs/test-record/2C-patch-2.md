@@ -55,3 +55,14 @@ Approved by Felix at 08:50 on 25 December 2026 ("YES"). One step: the site.
   `X-Frame-Options: DENY`, `noindex, nofollow`, `no-cache, must-revalidate`, `nosniff`.
 
 **Closed.** Not checked on live: anything signed in, and the hint on a real Samsung phone.
+
+## On Felix's phone, 09:20
+
+Felix was asked to check two things on his phone (Samsung, Android 10) and answered "done" to both, reporting no
+fault and sending no screenshot:
+
+1. Samsung Internet: the line "To pick from your phone's contacts, open CueWho in Chrome." shows in Quick capture.
+2. Chrome on the same phone, signed in: "Pick from phone contacts" shows, and the hint does not.
+
+This is his word that the checks were done, not something I saw. He did not say what he chose in the picker or
+whether he saved the person. "Search your connections file" with a real LinkedIn file: "not done".
