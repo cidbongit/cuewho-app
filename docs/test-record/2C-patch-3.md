@@ -69,7 +69,7 @@ code it fails (72 rows held instead of 0), and passes with it back.
 7. **Supabase tool pinned to 3.8.0.** It has been the stable release since 22 December, before the workflow's first
    run, so it is the version every deploy so far used. That is inferred from the release date, not read from a log:
    the deploy log does not print the version. The next deploy proves it.
-8. **Twenty-two minor findings were not all repaired.** Four were; the rest are listed in the review file with the
+8. **The twenty minor findings were not all repaired.** Four were; the rest are listed in the review file with the
    reason. The two that matter before anyone is invited are M15 and M20.
 
 ## Not proved
