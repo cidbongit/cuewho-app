@@ -70,6 +70,9 @@ fail on the code as it stood, except where said under "Honest notes".
 
 Approved by Felix at 01:30 on 25 December 2026 ("go"). Order: the service, then the site. No migration.
 
-- **Service.** Merged into `main`. Waiting for the deploy-service workflow.
+- **Service.** Merged into `main` (`580289b`). Felix ran the deploy-service workflow and reported green at 01:34.
+  Version 12 is active, deployed at 01:34:10 Lagos. All 33 deployed files are identical to `main` by sha256,
+  the changed `routes/meetings.ts` among them. From the test site's origin, without signing in: health answers 200;
+  reading people and editing a meeting each answer 401 E13.
 - **Site.** `cuewho_test_site_repair3_20261225_0126.zip` (sha256 `49a1a888b5549f7a…`), seven files, `index.html`
   sha256 `a37c986323d59ac2…`, script `app.a8eea9d28db1dd97.js`. Waiting for the upload.
