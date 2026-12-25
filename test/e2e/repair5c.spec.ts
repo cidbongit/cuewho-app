@@ -1,6 +1,7 @@
 // Repair 5, third batch (after the Stage 2 review): the screens' minor faults. Signed in as a founder.
 // Every person, number and organisation is invented.
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 const A = '00000000-0000-4000-8000-0000000000a1'
 const H = { authorization: `Bearer test:${A}:s1` }
 const panel = (page: Page) => page.locator('#panel'), main = (page: Page) => page.locator('#main')
@@ -166,4 +167,20 @@ test('the live scan reuses one picture surface while it looks: it does not make 
   const made = (await page.evaluate(() => (window as any).__made)) - start
   expect(made).toBeLessThanOrEqual(1)
   await expect(panel(page).locator('#cwScan')).toBeVisible()                            // still looking
+})
+
+test('the Excel copy shows a merge that can still be undone, as the service really gives it, and the account lines', async ({ page, request }) => {
+  const keep = await add(request, { displayName: 'Ngozi Adeyemi', organisation: 'Harbour Logistics', phones: [{ value: '+2348005550142', label: 'office', main: true }] })
+  const other = await add(request, { displayName: 'N. Adeyemi', organisation: 'Brightfield Farms', roleTitle: 'Founder', city: 'Ibadan', phones: [{ value: '+2348005550177', label: 'mobile', whatsapp: true, main: true }], emails: [{ value: 'ngozi@brightfield.example', main: true }] })
+  await send(request, 'post', `/people/${keep.id}/merge`, { otherId: other.id, otherVersion: other.version, phones: [{ value: '+2348005550142', label: 'office', whatsapp: false, main: true }], emails: [{ value: 'ngozi@brightfield.example', main: true }] }, keep.version)
+  await open(page); await page.getByRole('button', { name: 'Profile and settings' }).click(); await panel(page).getByRole('button', { name: /Profile and preferences/ }).click()
+  await main(page).getByRole('button', { name: 'Export your records' }).click(); await expect(panel(page)).toContainText('Your records are ready')
+  const [d] = await Promise.all([page.waitForEvent('download'), panel(page).getByRole('button', { name: /Everything, to read/ }).click()])
+  const text = readFileSync(await d.path()).toString('utf8')                              // the parts are stored uncompressed, so they can be read here
+  const cell = (v: string) => `<t xml:space="preserve">${v}</t>`
+  expect(text).toContain('<sheet name="Merges"')
+  for (const v of ['N. Adeyemi', 'Founder · Brightfield Farms · Ibadan', '+2348005550177 (Mobile, main, on WhatsApp); ngozi@brightfield.example (main)', 'Ngozi Adeyemi · Harbour Logistics', '+2348005550142 (Office, main)'])
+    expect(text, v).toContain(cell(v))
+  for (const v of ['Card colour', 'Violet', 'Photo keeping', 'Privacy notice accepted']) expect(text, v).toContain(cell(v))
+  expect(text).toMatch(/founder-test-2027-04, on \d{4}-\d\d-\d\d \d\d:\d\d \(Lagos time\)/)
 })
