@@ -68,4 +68,8 @@ fail on the code as it stood, except where said under "Honest notes".
 
 ## Deployment
 
-Not deployed. Order when approved: the service, then the site. No migration.
+Approved by Felix at 01:30 on 25 December 2026 ("go"). Order: the service, then the site. No migration.
+
+- **Service.** Merged into `main`. Waiting for the deploy-service workflow.
+- **Site.** `cuewho_test_site_repair3_20261225_0126.zip` (sha256 `49a1a888b5549f7a…`), seven files, `index.html`
+  sha256 `a37c986323d59ac2…`, script `app.a8eea9d28db1dd97.js`. Waiting for the upload.
