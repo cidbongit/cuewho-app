@@ -1,13 +1,27 @@
 // The only way the screens reach private records: signed requests to the CueWho service.
 import { StoreError } from './plan.js'
 
+// Characters the service refuses to keep: NUL and the other control characters (a tab and line ends are fine), and
+// either half of a broken character pair. Pasted text can carry them unseen, so they are taken out before sending;
+// the member could not find one to remove. The three that separate words or lines (vertical tab, form feed, NEL)
+// become a space, so the words either side stay apart. The screen's own copy is left as it is.
+const SEPARATES = /[\u000B\u000C\u0085]/g
+const UNKEEPABLE = /[\u0000-\u0008\u000E-\u001F\u007F-\u009F]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
+/** A request body (or any part of one) with every text in it cleaned. */
+export function tidy(v) {
+  if (typeof v === 'string') return v.replace(SEPARATES, ' ').replace(UNKEEPABLE, '')
+  if (Array.isArray(v)) return v.map(tidy)
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tidy(x)]))
+  return v
+}
+
 export function createApi(base, auth) {
   async function send(method, path, { body, key, version }) {
     const headers = { authorization: 'Bearer ' + await auth.token() }
     if (body !== undefined) headers['content-type'] = 'application/json'
     if (key) headers['idempotency-key'] = key
     if (version != null) headers['if-match'] = `"${version}"`
-    try { return await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' }) }
+    try { return await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(tidy(body)), cache: 'no-store' }) }
     catch { throw new StoreError('E12', 'Could not reach CueWho. Your text is still here. Try again.', true) }
   }
   /** Resolves with the response data, or throws a StoreError carrying the service's code and message. */

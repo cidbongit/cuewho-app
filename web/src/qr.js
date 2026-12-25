@@ -11,7 +11,7 @@ import { cardPhone, PLAIN_EMAIL } from './card.js'
 const LIMIT = { name: 120, role: 160, org: 160, website: 240, address: 240, city: 80 }
 const PHONE = /^\+?\d{6,15}$/
 const WEB = /^https?:\/\/[^\s"'<>]+$/i, DOMAIN = /^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)+([/?#][^\s"'<>]*)?$/i
-const plain = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+const plain = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
 const phoneOf = s => { const v = cardPhone(String(s ?? '').replace(/^tel:/i, '').split(/[;?]/)[0]); return PHONE.test(v) ? v : '' }
 // An email is taken only when it is a plain address. One carrying ?bcc=, a subject, a second address or an encoded
 // character is left out altogether: on a card it would become a mail link.
@@ -43,7 +43,16 @@ function quoted(s) { // quoted-printable, as older phones write names with accen
   return new TextDecoder().decode(new Uint8Array(bytes))
 }
 function vcard(text) {
-  const lines = text.replace(/=\r?\n/g, text.includes('QUOTED-PRINTABLE') ? '' : '=\n').replace(/\r?\n[ \t]/g, '').split(/\r?\n/)
+  // Only the first card in a code is read. Two people in one code are two contacts: they are never blended into one.
+  const end = /\r?\nEND:VCARD/i.exec(text)
+  const raw = (end ? text.slice(0, end.index) : text).replace(/\r?\n[ \t]/g, '').split(/\r?\n/), lines = []
+  // An older-format line written quoted-printable can end in "=", which means it carries on in the next line. Only
+  // such a line is joined to the next. Any other line that ends in "=" (a link, a picture) is whole as it stands.
+  for (let i = 0; i < raw.length; i++) {
+    let line = raw[i]
+    while (/^[^:]*QUOTED-PRINTABLE[^:]*:/i.test(line) && line.endsWith('=') && i + 1 < raw.length) line = line.slice(0, -1) + raw[++i]
+    lines.push(line)
+  }
   const fields = {}, tels = [], mails = []
   let formatted = '', built = ''
   // A line is: an optional group, a name, parameters, a colon, the value. A parameter in quotes may hold a colon.
@@ -88,7 +97,8 @@ function mecard(text) {
 /** What the text inside a QR code means. kind: contact, link, number, email, or other (nothing is taken). @returns {Code} */
 export function parseCode(raw) {
   if (typeof raw !== 'string') return nothing()
-  const text = raw.replace(/^\uFEFF/, '').trim().slice(0, 4000)
+  // NEL and the line and paragraph separators are not line ends in a code: inside a value each is read as a space.
+  const text = raw.replace(/^\uFEFF/, '').replace(/[\u0085\u2028\u2029]/g, ' ').trim().slice(0, 4000)
   if (/^BEGIN:VCARD/i.test(text)) return vcard(text)
   if (/^MECARD:/i.test(text)) return mecard(text)
   const out = nothing()

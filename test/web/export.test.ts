@@ -115,7 +115,7 @@ const all = {
 const sheet = (name: string) => sheetsOf(all).find(s => s.name === name)!.rows
 
 test('one sheet for each kind of record, in a fixed order, each with its header', () => {
-  expect(sheetsOf(all).map(s => [s.name, s.rows.length])).toEqual([['About', 6], ['People', 3], ['Notes', 3], ['Meetings', 2], ['Follow-ups', 3], ['History', 2], ['Routes', 2], ['Projects', 2], ['Questions', 3], ['Drafts', 3], ['My cards', 1], ['Other cards', 1]])
+  expect(sheetsOf(all).map(s => [s.name, s.rows.length])).toEqual([['About', 6], ['People', 3], ['Notes', 3], ['Meetings', 2], ['Follow-ups', 3], ['History', 2], ['Routes', 2], ['Projects', 2], ['Questions', 3], ['Drafts', 3], ['My cards', 1], ['Other cards', 1], ['Merges', 1]])
   for (const s of sheetsOf(all)) { expect([s.name, s.widths.length]).toEqual([s.name, s.rows[0].length]); for (const r of s.rows) expect([s.name, r.length]).toEqual([s.name, s.rows[0].length]) }
 })
 test('people are shown by name, stored codes in the screens’ words, and times in Lagos time', () => {
@@ -137,13 +137,13 @@ test('a question lists the people suggested in order; an out-of-date one says so
 })
 test('the About sheet says what the file is, when it was made and whose it is', () => {
   expect(sheet('About')).toEqual([['Your CueWho records', ''], ['Exported', '2026-12-23 16:37 (Lagos time)'], ['Member', 'Felix'], ['About this file', all.readme],
-    ['Sheets', 'People, Notes, Meetings, Follow-ups, History, Routes, Projects, Questions, Drafts, My cards, Other cards'], ['Times', 'Lagos time. Dates are days in Lagos.']])
+    ['Sheets', 'People, Notes, Meetings, Follow-ups, History, Routes, Projects, Questions, Drafts, My cards, Other cards, Merges'], ['Times', 'Lagos time. Dates are days in Lagos.']])
 })
 test('the workbook holds every sheet as its own part, named in order, and every cell is still text', () => {
   const parts = unzip(toXlsxAll(all))
-  expect(Object.keys(parts).filter(n => n.startsWith('xl/worksheets/'))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(i => `xl/worksheets/sheet${i}.xml`))
+  expect(Object.keys(parts).filter(n => n.startsWith('xl/worksheets/'))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(i => `xl/worksheets/sheet${i}.xml`))
   expect([...parts['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)" sheetId="(\d+)" r:id="rId(\d+)"\/>/g)].map(m => [m[1], m[2], m[3]])).toEqual(
-    ['About', 'People', 'Notes', 'Meetings', 'Follow-ups', 'History', 'Routes', 'Projects', 'Questions', 'Drafts', 'My cards', 'Other cards'].map((n, i) => [n, String(i + 1), String(i + 1)]))
+    ['About', 'People', 'Notes', 'Meetings', 'Follow-ups', 'History', 'Routes', 'Projects', 'Questions', 'Drafts', 'My cards', 'Other cards', 'Merges'].map((n, i) => [n, String(i + 1), String(i + 1)]))
   for (let i = 1; i <= 12; i++) { expect(parts['[Content_Types].xml']).toContain(`/xl/worksheets/sheet${i}.xml`); expect(parts['xl/_rels/workbook.xml.rels']).toContain(`Target="worksheets/sheet${i}.xml"`) }
   expect(parts['xl/_rels/workbook.xml.rels']).toContain('Target="styles.xml"')
   expect(cells(parts['xl/worksheets/sheet2.xml']).map(r => r.map(c => c[0]))).toEqual(sheet('People').map(r => r.filter((c: string) => c !== '')))
@@ -152,8 +152,8 @@ test('the workbook holds every sheet as its own part, named in order, and every 
   expect(Object.keys(unzip(toXlsx(all))).filter(n => n.startsWith('xl/worksheets/'))).toEqual(['xl/worksheets/sheet1.xml']) // "People and notes" is still one sheet
 })
 test('an empty account gives every sheet with its header and nothing else', () => {
-  expect(sheetsOf({}).map(s => [s.name, s.rows.length])).toEqual([['About', 6], ['People', 1], ['Notes', 1], ['Meetings', 1], ['Follow-ups', 1], ['History', 1], ['Routes', 1], ['Projects', 1], ['Questions', 1], ['Drafts', 1], ['My cards', 1], ['Other cards', 1]])
-  expect(Object.keys(unzip(toXlsxAll({}))).length).toBe(5 + 12)
+  expect(sheetsOf({}).map(s => [s.name, s.rows.length])).toEqual([['About', 6], ['People', 1], ['Notes', 1], ['Meetings', 1], ['Follow-ups', 1], ['History', 1], ['Routes', 1], ['Projects', 1], ['Questions', 1], ['Drafts', 1], ['My cards', 1], ['Other cards', 1], ['Merges', 1]])
+  expect(Object.keys(unzip(toXlsxAll({}))).length).toBe(5 + 13)
 })
 
 // Release 2A: meetings and the new person fields
@@ -162,7 +162,7 @@ test('the workbook has a Meetings sheet, and People shows the website, work addr
     history: [...all.history, { id: 'm1', personId: all.people[0].id, kind: 'met', happenedAt: '2026-12-20T11:00:00Z', summary: 'Forum · Eko Hotel', meeting: { event: 'Forum', venue: 'Eko Hotel', note: '=Spoke after the panel' } },
       { id: 'm2', personId: all.people[0].id, kind: 'met', happenedAt: '2026-12-10T09:00:00Z', summary: 'Coffee at the hub', meeting: null }] }
   const sheets = sheetsOf(d), names = sheets.map(s => s.name)
-  expect(names).toEqual(['About', 'People', 'Notes', 'Meetings', 'Follow-ups', 'History', 'Routes', 'Projects', 'Questions', 'Drafts', 'My cards', 'Other cards'])
+  expect(names).toEqual(['About', 'People', 'Notes', 'Meetings', 'Follow-ups', 'History', 'Routes', 'Projects', 'Questions', 'Drafts', 'My cards', 'Other cards', 'Merges'])
   const meetings = sheets.find(s => s.name === 'Meetings')!
   expect(meetings.rows[0]).toEqual(['Person', 'Date', 'Event or occasion', 'Where', 'Your note'])
   expect(meetings.rows.slice(1)).toEqual([[all.people[0].displayName, '2026-12-24', 'DFSummit · Abuja', '', ''], // a met line from before release 2A, on its Lagos day

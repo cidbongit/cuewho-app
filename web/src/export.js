@@ -38,6 +38,13 @@ function lagos(iso) {
 const TIES = ['Other', 'Met directly', 'Worked together'] // the screens' words for closeness 0, 1, 2
 const QUESTION = { ready: 'Ready', stale: 'Out of date', empty: 'No one found' }
 
+const ROUTE = { can_introduce: 'can introduce', introduced_before: 'introduced you before to', worked_with: 'worked with', other: 'has a link to' }
+const KIND = { mobile: 'Mobile', office: 'Office', home: 'Home', other: 'Other' }
+/** A merge's saved numbers and emails, each with what was marked on it. */
+const pointsOf = list => (Array.isArray(list) ? list : []).filter(x => x?.value).map(x => {
+  const marks = [x.kind === 'phone' ? KIND[x.label] ?? 'Mobile' : '', x.main ? 'main' : '', x.whatsapp ? 'on WhatsApp' : ''].filter(Boolean)
+  return text(x.value) + (marks.length ? ' (' + marks.join(', ') + ')' : '')
+}).join('; ')
 const OWN_LINE = { role: 'Role', organisation: 'Organisation', phone1: 'Phone', phone2: 'Second phone', email: 'Email', website: 'Website', city: 'City' }
 /**
  * Everything, as sheets a person can read: people by name, stored codes in the screens' words, times in Lagos time.
@@ -90,9 +97,24 @@ export function sheetsOf(data) {
     { name: 'Other cards', widths: [24, 8, 24, 26, 24, 30, 16, 30, 30],
       rows: [['Person', 'Card', 'Role', 'Organisation', 'Website', 'Work address', 'City', 'Phones', 'Emails'],
         ...people.flatMap(p => (p.otherCards ?? []).map((c, i) => [text(p.displayName), String(i + 2), text(c.roleTitle), text(c.organisation), text(c.website), text(c.workAddress), text(c.city), (c.phones ?? []).map(text).join('; '), (c.emails ?? []).map(text).join('; ')]))] },
+    // Merges that can still be undone (release 2D.2): what each one put together, so the copy shows what an undo would bring back.
+    { name: 'Merges', widths: [24, 17, 18, 24, 40, 44, 26, 14, 40, 44, 60],
+      rows: [['Kept contact', 'Merged', 'Can be undone until', 'Other contact, as it was', 'Its details', 'Its numbers and emails', 'How you knew them', 'Its status',
+        'Kept contact before the merge', 'Its numbers and emails before', 'Routes taken out'],
+        ...(data.merges ?? []).map(m => {
+          const o = m.other ?? {}, k = m.kept ?? {}, party = id => name(id) || text(o.displayName) // a route's end that is no longer a contact is the one that was merged away
+          return [name(m.keptId), lagos(m.mergedAt), lagos(m.undoUntil), text(o.displayName), [o.roleTitle, o.organisation, o.city, o.metAt ? 'Met: ' + o.metAt : ''].filter(Boolean).join(' · '), pointsOf(o.numbersAndEmails),
+            [o.relationship, TIES[o.tie]].filter(Boolean).join(' · '), named('state', o.state), [k.displayName, k.roleTitle, k.organisation, k.city].filter(Boolean).join(' · '), pointsOf(k.numbersAndEmails),
+            (m.routesTakenOut ?? []).map(r => `${party(r.viaId)} ${ROUTE[r.relation] ?? 'has a link to'} ${party(r.targetId)}${r.note ? ' (' + r.note + ')' : ''}`).join('; ')].map(text)
+        })] },
   ]
-  const about = { name: 'About', widths: [18, 100], rows: [['Your CueWho records', ''], ['Exported', data.exportedAt ? lagos(data.exportedAt) + ' (Lagos time)' : ''], ['Member', text(data.account?.displayName)],
+  const acc = data.account ?? {}
+  const about = { name: 'About', widths: [18, 100], rows: [['Your CueWho records', ''], ['Exported', data.exportedAt ? lagos(data.exportedAt) + ' (Lagos time)' : ''], ['Member', text(acc.displayName)],
     ['About this file', text(data.readme)], ['Sheets', sheets.map(s => s.name).join(', ')], ['Times', 'Lagos time. Dates are days in Lagos.']] }
+  // What the account itself holds beyond the name: the colour of the contact cards, whether photos are kept, and the notice accepted.
+  if (acc.cardColour) about.rows.push(['Card colour', cap(text(acc.cardColour))])
+  if (typeof acc.photos === 'boolean') about.rows.push(['Photo keeping', acc.photos ? 'On' : 'Off'])
+  if (acc.noticeVersion) about.rows.push(['Privacy notice accepted', text(acc.noticeVersion) + (acc.noticeAcceptedAt ? ', on ' + lagos(acc.noticeAcceptedAt) + ' (Lagos time)' : '')])
   // Photos stay in CueWho. The file says how many there are so the copy is honest about what it leaves out.
   const held = [[Number(data.photos?.selfies) || 0, 'meeting selfie'], [Number(data.photos?.cards) || 0, 'card picture'], [Number(data.photos?.contacts) || 0, 'contact photo']].filter(([n]) => n > 0)
   const total = held.reduce((n, [k]) => n + k, 0)

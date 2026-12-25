@@ -18,8 +18,9 @@ export function cardLines(card) {
   }
 }
 // A value can never end a line or start a new one: line breaks become the two characters "\n", and the marks a
-// contact file reads as separators are escaped.
-const esc = s => String(s).replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/,/g, '\\,').replace(/;/g, '\\;')
+// contact file reads as separators are escaped. A line break is any character a phone may read as one: the usual
+// three, and NEL, the line separator and the paragraph separator (U+0085, U+2028, U+2029).
+const esc = s => String(s).replace(/\\/g, '\\\\').replace(/\r\n|[\r\n\u0085\u2028\u2029]/g, '\\n').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/,/g, '\\,').replace(/;/g, '\\;')
 
 /** The card as a contact file (vCard 3.0), which any phone offers to save. */
 export function vcardOf(card) {
