@@ -48,4 +48,10 @@ takes on a phone, and lose the keyboard. Reading the code for that fault showed 
 Approved by Felix at 08:50 on 25 December 2026 ("YES"). One step: the site.
 
 - **Site.** `cuewho_test_site_2C_patch2_20261225_0850.zip` (sha256 `cc3bae3a051ff0d0…`, 3,829,474 bytes), seven files.
-  Merged into `main`. Waiting for Felix to upload it.
+  Merged into `main`. Felix uploaded it and said "DONE" at 08:53.
+  Checked at 08:54 from the built-in browser: `index.html` and the five files it and the app name
+  (`app.8dc3f28d8aec3ff3.js`, `styles.e1501348478d2af8.css`, the three reader files) are byte-for-byte
+  the files in the zip (sha256 of each compared). The page loads the new app file. Headers unchanged:
+  `X-Frame-Options: DENY`, `noindex, nofollow`, `no-cache, must-revalidate`, `nosniff`.
+
+**Closed.** Not checked on live: anything signed in, and the hint on a real Samsung phone.
