@@ -82,7 +82,10 @@ test('deleting a detail removes that one row, puts shortlists that rested on it 
   expect((await read('A', rid)).status).toBe('stale'); expect((await k.owner.query('select status from cue.requests where id = $1', [rid]))[0].status).toBe('stale')
   expect((await read('B', other)).status).toBe('ready'); expect(await census(B)).toEqual(beforeB)
   const ledger = await k.owner.query('select * from cue.erasures where id = $1', [receipt])
-  expect(Object.keys(ledger[0]).sort()).toEqual(['erased_at', 'expires_at', 'id', 'kind', 'record_id'])
+  // ids and times only. keep_id (migration 13) is the contact a merge went into, and is empty on every other kind of row
+  expect(Object.keys(ledger[0]).sort()).toEqual(['erased_at', 'expires_at', 'id', 'keep_id', 'kind', 'record_id'])
+  expect(ledger[0].keep_id).toBeNull()
+  expect((await k.owner.query(`select column_name c, data_type t from information_schema.columns where table_schema = 'cue' and table_name = 'erasures' and data_type not in ('uuid', 'timestamp with time zone') order by 1`))).toEqual([{ c: 'kind', t: 'text' }])
   expect([ledger[0].kind, ledger[0].record_id]).toEqual(['fact', fact])
   expect(Math.round((new Date(ledger[0].expires_at).getTime() - new Date(ledger[0].erased_at).getTime()) / 86_400_000)).toBe(35)
   expect(await erase(A, 'fact', fact)).toBeNull() // a second time: nothing there

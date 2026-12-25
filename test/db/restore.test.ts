@@ -66,6 +66,7 @@ test('text saved before the ledger said where a merge went is still replayed, by
   const r = await rehearse()
   await each(r.back, r.saved)
   await r.back.owner.query('alter table cue_restore.erasures drop column keep_id')        // as the step 2 file wrote it before migration 13
+  const named = async () => (await r.back.owner.query('select count(*)::int as n from cue.erasures where keep_id is not null'))[0].n as number, was = await named()
   await r.back.owner.query(sql('restore-replay.sql'))
   const f = await r.s.facts(r.ids)
   // the earlier rule: a merge never undone and no longer on record means the contact goes. Right for a deleted keeper...
@@ -74,7 +75,7 @@ test('text saved before the ledger said where a merge went is still replayed, by
   // ...and the known loss for a contact merged onward that the member still has, which keep_id is there to prevent
   expect(f['a contact merged into a second that was merged into a third, none deleted, is there with its note']).toBe(false)
   expect(await r.back.owner.query(sql('restore-check.sql'))).toEqual([])
-  expect((await r.back.owner.query('select count(*)::int as n from cue.erasures where keep_id is not null'))[0].n).toBe(0)
+  expect(await named()).toBe(was)                                                         // the rows put back name no contact; the backup's own rows are as they were
   await r.back.close()
 }, 120_000)
 
