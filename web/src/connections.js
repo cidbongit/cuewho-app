@@ -76,3 +76,20 @@ export function searchConnections(rows, query, limit = 50) {
   for (const r of rows) if (words.every(w => r.key.includes(w))) { if (shown.length < limit) shown.push(r); total++ }
   return { shown, total }
 }
+
+// One contact handed over by the phone's own picker (release 2C). Only its name, numbers and emails are read, even
+// if the phone hands over more. Numbers are put in the form CueWho keeps; one with no country code is kept as it is
+// for the member to complete. At most six numbers and four emails fit a contact: the rest are counted, not dropped
+// without a word.
+import { cardPhone } from './card.js'
+/** @returns {{name: string, phone: string, email: string, phones: object[], emails: object[], left: {phones: number, emails: number}}} */
+export function contactDraft(c) {
+  const list = v => Array.isArray(v) ? v.filter(x => typeof x === 'string') : []
+  const tels = [], mails = [], left = { phones: 0, emails: 0 }
+  for (const raw of list(c?.tel)) { const v = cardPhone(tidy(raw)).replace(/[^\d+]/g, ''); if (v && !tels.includes(v)) tels.push(v) }
+  for (const raw of list(c?.email)) { const v = tidy(raw).toLowerCase(); if (!v) continue; if (!PLAIN_EMAIL.test(v) || v.length > 160) left.emails++; else if (!mails.includes(v)) mails.push(v) }
+  left.phones += Math.max(0, tels.length - 6); left.emails += Math.max(0, mails.length - 4)
+  const phones = tels.slice(0, 6).map((value, i) => ({ value, label: 'mobile', whatsapp: false, main: i === 0 }))
+  const emails = mails.slice(0, 4).map((value, i) => ({ value, main: i === 0 }))
+  return { name: tidy(list(c?.name)[0]).slice(0, LIMIT.name), phone: phones[0]?.value ?? '', email: emails[0]?.value ?? '', phones, emails, left }
+}

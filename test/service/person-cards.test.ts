@@ -72,5 +72,5 @@ test('the export carries every card of every contact, and the account is on the 
   const ticket = (await k.call('B', 'POST', '/export', { body: {} })).json.data.ticket
   const d = (await k.call('B', 'GET', '/export/' + ticket)).json.data
   expect(d.people.find((x: any) => x.id === p).otherCards.map((c: any) => c.organisation)).toEqual(['Second Co'])
-  expect((await k.call('B', 'GET', '/account')).json.data).toMatchObject({ noticeVersion: 'founder-test-2027-04', noticeCurrent: true })
+  expect((await k.call('B', 'GET', '/account')).json.data).toMatchObject({ noticeVersion: 'founder-test-2027-05', noticeCurrent: true })
 })

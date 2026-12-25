@@ -74,7 +74,7 @@ test('a card is saved only after the current notice is accepted', async () => {
   await k.owner.query(`update cue.accounts set notice_version = 'founder-test-2027-02' where id = $1`, [B])
   expect(code(await save('B', [card()]))).toEqual([409, 'E19'])
   expect((await account('B')).cards).toEqual([])
-  await k.call('B', 'POST', '/account/notice', { body: { noticeVersion: 'founder-test-2027-04' } })
+  await k.call('B', 'POST', '/account/notice', { body: { noticeVersion: 'founder-test-2027-05' } })
   expect((await save('B', [card({ label: 'B’s card' })])).status).toBe(200)
 })
 test('each member has their own cards: neither reads nor changes the other’s, even by naming a card’s id', async () => {

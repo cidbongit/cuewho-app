@@ -182,5 +182,5 @@ test('the Excel copy shows a merge that can still be undone, as the service real
   for (const v of ['N. Adeyemi', 'Founder · Brightfield Farms · Ibadan', '+2348005550177 (Mobile, main, on WhatsApp); ngozi@brightfield.example (main)', 'Ngozi Adeyemi · Harbour Logistics', '+2348005550142 (Office, main)'])
     expect(text, v).toContain(cell(v))
   for (const v of ['Card colour', 'Violet', 'Photo keeping', 'Privacy notice accepted']) expect(text, v).toContain(cell(v))
-  expect(text).toMatch(/founder-test-2027-04, on \d{4}-\d\d-\d\d \d\d:\d\d \(Lagos time\)/)
+  expect(text).toMatch(/founder-test-2027-05, on \d{4}-\d\d-\d\d \d\d:\d\d \(Lagos time\)/)
 })

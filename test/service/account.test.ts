@@ -3,7 +3,7 @@ import { kit, A } from './kit.ts'
 let k: Awaited<ReturnType<typeof kit>>
 beforeAll(async () => { k = await kit({ accounts: false }) })
 afterAll(() => k.close())
-const good = { displayName: 'Felix Alaita', adult: true, noticeVersion: 'founder-test-2027-04' }
+const good = { displayName: 'Felix Alaita', adult: true, noticeVersion: 'founder-test-2027-05' }
 
 test('before the notice is accepted there is no account', async () => {
   const r = await k.call('A', 'GET', '/account')
@@ -20,7 +20,7 @@ test('accepting the notice creates the account under the signed-in identity', as
   const r = await k.call('A', 'POST', '/account', { body: { ...good, id: '00000000-0000-4000-8000-0000000000b1' } })
   expect(r.status).toBe(201); expect(r.json.data).toEqual({ id: A, version: 1 })
   const g = await k.call('A', 'GET', '/account')
-  expect(g.json.data).toMatchObject({ id: A, displayName: 'Felix Alaita', timezone: 'Africa/Lagos', noticeVersion: 'founder-test-2027-04', reminders: true, status: 'active', version: 1 })
+  expect(g.json.data).toMatchObject({ id: A, displayName: 'Felix Alaita', timezone: 'Africa/Lagos', noticeVersion: 'founder-test-2027-05', reminders: true, status: 'active', version: 1 })
 })
 test('accepting again does not make a second account', async () => {
   const r = await k.call('A', 'POST', '/account', { body: good })

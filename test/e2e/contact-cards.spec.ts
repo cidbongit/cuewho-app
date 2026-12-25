@@ -98,5 +98,5 @@ test('a name typed in Quick capture that matches someone is not offered as anoth
   await expect(panel(page)).toContainText('The privacy notice has changed'); await expect(panel(page)).toContainText('Save to my phone’s contacts'); await expect(panel(page)).toContainText('more than one card')
   await expect(panel(page)).not.toContainText('CueWho can now keep your own cards')            // that was the notice before; this member has accepted it
   await panel(page).getByRole('button', { name: 'Read the privacy notice' }).click()
-  await expect(panel(page)).toContainText('founder-test-2027-04'); await expect(panel(page)).toContainText('Your phone’s contacts')
+  await expect(panel(page)).toContainText('founder-test-2027-05'); await expect(panel(page)).toContainText('Your phone’s contacts')
 })

@@ -67,7 +67,7 @@ test('no value can start a new line in a contact file, by any of the characters 
 const person = (id: string, displayName: string) => ({ id, displayName, organisation: '', roleTitle: '', city: '', metAt: '', email: '', phoneE164: '', state: 'active' })
 const exported = {
   exportedAt: '2026-12-25T02:00:00Z', readme: 'Your CueWho records.',
-  account: { displayName: 'Felix', timezone: 'Africa/Lagos', reminders: true, cardColour: 'green', photos: true, noticeVersion: 'founder-test-2027-04', noticeAcceptedAt: '2026-12-24T21:40:00Z' },
+  account: { displayName: 'Felix', timezone: 'Africa/Lagos', reminders: true, cardColour: 'green', photos: true, noticeVersion: 'founder-test-2027-05', noticeAcceptedAt: '2026-12-24T21:40:00Z' },
   people: [person('p1', 'Ngozi Adeyemi'), person('p2', 'Tunde Okafor')],
   merges: [{ id: 'm1', keptId: 'p1', mergedAt: '2026-12-24T22:10:00Z', undoUntil: '2027-01-23T22:10:00Z',
     other: { displayName: 'N. Adeyemi', organisation: 'Brightfield Farms', roleTitle: 'Founder', city: 'Ibadan', email: 'ngozi@brightfield.example', phoneE164: '+2348005550177', metAt: 'Agri fair', website: '', workAddress: '',
@@ -81,7 +81,7 @@ test('the About sheet says the card colour, whether photos are kept, and the not
   const about = Object.fromEntries(rows('About').map(r => [r[0], r[1]]))
   expect(about['Card colour']).toBe('Green')
   expect(about['Photo keeping']).toBe('On')
-  expect(about['Privacy notice accepted']).toBe('founder-test-2027-04, on 2026-12-24 22:40 (Lagos time)')
+  expect(about['Privacy notice accepted']).toBe('founder-test-2027-05, on 2026-12-24 22:40 (Lagos time)')
   // a copy from a service that does not say these has no such lines
   expect(rows('About', { account: { displayName: 'Felix' } }).map(r => r[0])).not.toContain('Card colour')
 })

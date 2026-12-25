@@ -13,7 +13,7 @@ const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64')
 
 beforeAll(async () => { k = await kit() }, 60_000)
 afterAll(() => k.close())
-beforeEach(async () => { await k.owner.query(`update cue.accounts set photos = true, notice_version = 'founder-test-2027-04'`); await k.owner.query(`delete from cue.operations where command like 'photos.%' or command = 'export.create'`) })
+beforeEach(async () => { await k.owner.query(`update cue.accounts set photos = true, notice_version = 'founder-test-2027-05'`); await k.owner.query(`delete from cue.operations where command like 'photos.%' or command = 'export.create'`) })
 
 test('text holding a character that cannot be kept is refused plainly, not with a server error; ordinary line breaks are fine', async () => {
   for (const [what, name] of [['a NUL character', 'Ada\u0000Obi'], ['half of a character pair', 'Ada \ud83d'], ['a bell character', 'Ada\u0007 Obi'], ['a next-line control', 'Ada\u0085Obi'], ['a delete character', 'Ada\u007fObi']] as const)
@@ -51,7 +51,7 @@ test('the export holds everything CueWho keeps: the card colour and the notice a
   const m = await k.call('A', 'POST', '/people/' + keep.id + '/merge', { version: (await read('A', keep.id)).person.version, body: { otherId: gone.id, otherVersion: (await read('A', gone.id)).person.version, organisation: 'Other Co', phones: [{ value: '+2348030000702', main: true }], emails: [] } })
   expect(m.status).toBe(200)
   const t = (await k.call('A', 'POST', '/export')).json.data.ticket, d = (await k.call('A', 'GET', '/export/' + t)).json.data
-  expect(d.account).toMatchObject({ displayName: 'Founder A', cardColour: 'green', noticeVersion: 'founder-test-2027-04', photos: true }); expect(d.account.noticeAcceptedAt).toMatch(/^\d{4}-\d\d-\d\dT/)
+  expect(d.account).toMatchObject({ displayName: 'Founder A', cardColour: 'green', noticeVersion: 'founder-test-2027-05', photos: true }); expect(d.account.noticeAcceptedAt).toMatch(/^\d{4}-\d\d-\d\dT/)
   const row = d.merges.find((x: any) => x.id === m.json.data.mergeId)
   expect(row.other).toMatchObject({ displayName: 'Export Gone', organisation: 'Other Co', tie: 2, state: 'active' })
   expect(row.kept).toMatchObject({ displayName: 'Export Keep', organisation: 'Before Co', relationship: 'Client' })           // what the merge replaced is still held, so it is in the export
@@ -76,7 +76,7 @@ test('a member still on an earlier notice must accept the current one before ano
   expect(code(await k.call('A', 'PATCH', '/people/' + p.id, { version: p.version, body: { otherCards: [{ organisation: 'Second Co' }] } }))).toEqual([409, 'E19'])
   expect(code(await k.call('A', 'POST', '/people/' + p.id + '/merge', { version: p.version, body: { otherId: q.id, otherVersion: q.version, phones: [], emails: [] } }))).toEqual([409, 'E19'])
   expect((await k.call('A', 'PATCH', '/people/' + p.id, { version: p.version, body: { city: 'Lagos' } })).status).toBe(200)          // an ordinary edit is not held up
-  await k.owner.query(`update cue.accounts set notice_version = 'founder-test-2027-04' where id = $1`, [A])
+  await k.owner.query(`update cue.accounts set notice_version = 'founder-test-2027-05' where id = $1`, [A])
   const v = (await read('A', p.id)).person.version
   expect((await k.call('A', 'POST', '/people/' + p.id + '/merge', { version: v, body: { otherId: q.id, otherVersion: q.version, phones: [], emails: [] } })).status).toBe(200)
 })

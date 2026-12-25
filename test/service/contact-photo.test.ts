@@ -17,7 +17,7 @@ beforeAll(async () => { k = await kit(); ada = await add('A', 'Ada Obi') }, 60_0
 afterAll(() => k.close())
 beforeEach(async () => {
   await k.owner.query(`delete from cue.operations where command like 'photos.%'`)
-  await k.owner.query(`update cue.accounts set photos = true, notice_version = 'founder-test-2027-04'`)
+  await k.owner.query(`update cue.accounts set photos = true, notice_version = 'founder-test-2027-05'`)
 })
 
 test('a contact photo is saved with consent, shown on the person, read back by its owner, and holds nothing but the picture', async () => {
@@ -30,7 +30,7 @@ test('a contact photo is saved with consent, shown on the person, read back by i
   const text = Buffer.from(got.json.data.jpeg, 'base64').toString('latin1')
   for (const marker of ['EXIFMARKER', 'CameraMaker', 'XMPMARKER', 'COMMENTMARKER', 'Exif', 'GPS']) expect(text).not.toContain(marker)
   expect((await k.owner.query('select kind, width, height, notice_version, person_id, meeting_id, side, merge_id from cue.photos where id = $1', [r.json.data.id]))[0])
-    .toEqual({ kind: 'contact', width: 320, height: 320, notice_version: 'founder-test-2027-04', person_id: ada, meeting_id: null, side: null, merge_id: null })
+    .toEqual({ kind: 'contact', width: 320, height: 320, notice_version: 'founder-test-2027-05', person_id: ada, meeting_id: null, side: null, merge_id: null })
 })
 
 test('consent is needed every time, and a person holds one photo', async () => {
@@ -59,7 +59,7 @@ test('it needs photos switched on and the current notice; an archived person tak
   expect(code(await face('A', p, pic.face))).toEqual([403, 'E18'])
   await k.owner.query(`update cue.accounts set photos = true, notice_version = 'founder-test-2027-01' where id = $1`, [A])
   expect(code(await face('A', p, pic.face))).toEqual([409, 'E19'])
-  await k.owner.query(`update cue.accounts set notice_version = 'founder-test-2027-04' where id = $1`, [A])
+  await k.owner.query(`update cue.accounts set notice_version = 'founder-test-2027-05' where id = $1`, [A])
   expect(code(await face('A', RANDOM, pic.face))).toEqual([404, 'E14']); expect(code(await face('B', p, pic.face))).toEqual([404, 'E14'])
   await k.call('A', 'PATCH', '/people/' + p, { version: (await person('A', p)).version, body: { state: 'archived' } })
   expect(code(await face('A', p, pic.face))).toEqual([422, 'E07'])

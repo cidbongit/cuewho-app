@@ -74,3 +74,15 @@ test('a file of twenty thousand people is read and searched quickly', () => {
   expect(rows.length).toBe(20000); expect(hit.total).toBe(1)
   expect(t1 - t0).toBeLessThan(1500); expect(t2 - t1).toBeLessThan(200)
 })
+
+// ── One contact handed over by the phone's picker ────────────────────────────────────────────────────────────────
+import { contactDraft } from '../../web/src/connections.js'
+test('a picked contact becomes a draft: the first name, numbers in CueWho’s form once each, plain emails; what does not fit is counted', () => {
+  const d = contactDraft({ name: ['  Tunde\u0000 Okafor ', 'T. Okafor'], tel: ['0803 000 0181', '+234 803 000 0181', '+44 20 7946 0181', '(01) 234 5678', ''], email: ['Tunde@Okafor.example', 'not-an-address', 'tunde@okafor.example'], address: [{ city: 'Lagos' }], icon: ['blob'] } as any)
+  expect(d).toEqual({ name: 'Tunde Okafor', phone: '+2348030000181', email: 'tunde@okafor.example',
+    phones: [{ value: '+2348030000181', label: 'mobile', whatsapp: false, main: true }, { value: '+442079460181', label: 'mobile', whatsapp: false, main: false }, { value: '012345678', label: 'mobile', whatsapp: false, main: false }],
+    emails: [{ value: 'tunde@okafor.example', main: true }], left: { phones: 0, emails: 1 } })      // a number with no country code is kept for the member to complete; nothing of the address or picture is read
+  const many = contactDraft({ name: [], tel: Array.from({ length: 9 }, (_, i) => '+23480300002' + (10 + i)), email: Array.from({ length: 6 }, (_, i) => `a${i}@example.org`) })
+  expect([many.name, many.phones.length, many.emails.length, many.left]).toEqual(['', 6, 4, { phones: 3, emails: 2 }])
+  expect(contactDraft(null as any)).toEqual({ name: '', phone: '', email: '', phones: [], emails: [], left: { phones: 0, emails: 0 } })
+})

@@ -13,7 +13,9 @@ export { CARD_COLOURS }
 // and showing or sharing a card hands them to whoever receives it.
 // founder-test-2027-04 (release 2E.3) adds a contact's other cards, and "Save to my phone's contacts", which hands a
 // contact's details to the phone's own contacts, from where the phone may copy them to Google or Apple.
-export const NOTICE_VERSION = 'founder-test-2027-04'
+// founder-test-2027-05 (release 2C) says how a person is brought in from the phone's contact picker (one contact,
+// chosen by the member) and from a connections file (read on the phone, never sent).
+export const NOTICE_VERSION = 'founder-test-2027-05'
 /** How long a merge of two contacts can be undone. The database sets the same 30 days on each merge record. */
 export const UNDO_DAYS = 30
 /** Refuses (E19) until the member has accepted the notice in force: it is the one that says what is being kept. */
