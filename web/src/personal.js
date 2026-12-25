@@ -3170,8 +3170,8 @@ function landFocus(mark){
 }
 function dispatch(id,el){
  if(!id||!actions.has(id))return
- let fn=actions.get(id),mark=focusMark(el)
- if(!live){try{let r=fn();if(r&&typeof r.catch==='function')r.catch(e=>{console.error(e);problem(e?.message||'Something went wrong. Try again.')})}catch(e){console.error(e);toast('This view needs a refresh. Reopen it from the menu.')}return landFocus(mark)}
+ let fn=actions.get(id),pressed=focusMark(el) // where the keyboard was, to put it back after a redraw
+ if(!live){try{let r=fn();if(r&&typeof r.catch==='function')r.catch(e=>{console.error(e);problem(e?.message||'Something went wrong. Try again.')})}catch(e){console.error(e);toast('This view needs a refresh. Reopen it from the menu.')}return landFocus(pressed)}
  // Signed in. Run the action once as a dry run. If it reaches a save, undo the dry run, send the change to the
  // service, and only when the service has it run the action for real. If the save fails, the form is still open.
  // An action that does not save simply runs, once.
@@ -3181,7 +3181,7 @@ function dispatch(id,el){
  try{let r=fn();if(r&&typeof r.catch==='function')r.catch(e=>{console.error(e);problem(e?.message||'Something went wrong. Try again.')})}
  catch(e){if(e===SAVE)label=guard.label;else{guard=null;restoreInto(before);console.error(e);return toast('This view needs a refresh. Reopen it from the menu.')}}
  let g=guard;guard=null
- if(label===null){landFocus(mark);return caughtUp()} // an action that saved nothing; it may have closed a form the screens were waiting on
+ if(label===null){landFocus(pressed);return caughtUp()} // an action that saved nothing; it may have closed a form the screens were waiting on
  let after=clone(db);restoreInto(before);delete db.merging;delete db.unmerging
  // Put the screen back as it was when the button was pressed (the dry run may have closed a confirmation).
  stack=ui.stack;for(let [f,keep,sc,fo] of ui.frames){f.preserve=keep;f.scroll=sc;f.focus=fo}panel.replaceChildren(...ui.nodes);if(ui.open&&!panel.open){panel.showModal();document.body.classList.add('dialog')}panel.scrollTop=ui.scroll
@@ -3195,12 +3195,15 @@ function dispatch(id,el){
   // While it is read back the member may open another form, or type in the one that is open. That form is then left
   // exactly as it is (redrawing it wiped what was typed, and could leave a camera running behind a fresh view).
   // A view that was already open (the contact's page behind a receipt, say) is still redrawn with what was read.
-  let known=new Set(stack),typed=false;const mark=()=>{typed=true};panel.addEventListener('input',mark,true)
-  try{await hooks.store.refresh(db,result)}catch(e){if(e?.code!=='E13')toast('Saved. Reload to see it.');return}finally{panel.removeEventListener('input',mark,true)}
-  const asWas=!typed&&(!stack.length||known.has(stack.at(-1)))
+  // The same holds once they have put the cursor in a field of that form: a redraw would take the keyboard away,
+  // and what they typed next would go nowhere.
+  let known=new Set(stack),typed=false,focusWas=document.activeElement;const noteTyping=()=>{typed=true};panel.addEventListener('input',noteTyping,true)
+  const inField=()=>{let a=document.activeElement;return !!a&&a!==focusWas&&panel.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!/^(checkbox|radio|button|submit|file)$/.test(a.type||'')}
+  try{await hooks.store.refresh(db,result)}catch(e){if(e?.code!=='E13')toast('Saved. Reload to see it.');return}finally{panel.removeEventListener('input',noteTyping,true)}
+  const asWas=!typed&&!inField()&&(!stack.length||known.has(stack.at(-1)))
   if(result.reload&&live&&area!=='gate'){settleView();paint();if(panel.open&&asWas)draw()}
   else if(panel.open&&asWas)draw();else paint()
-  landFocus(mark)
+  landFocus(pressed)
  }).catch(e=>{
   if(!e?.code)console.error(e)
   // The record changed elsewhere, or the shortlist is out of date: read everything again and show the page as it now stands.
