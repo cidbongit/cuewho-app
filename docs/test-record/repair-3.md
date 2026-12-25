@@ -74,5 +74,11 @@ Approved by Felix at 01:30 on 25 December 2026 ("go"). Order: the service, then 
   Version 12 is active, deployed at 01:34:10 Lagos. All 33 deployed files are identical to `main` by sha256,
   the changed `routes/meetings.ts` among them. From the test site's origin, without signing in: health answers 200;
   reading people and editing a meeting each answer 401 E13.
-- **Site.** `cuewho_test_site_repair3_20261225_0126.zip` (sha256 `49a1a888b5549f7a…`), seven files, `index.html`
-  sha256 `a37c986323d59ac2…`, script `app.a8eea9d28db1dd97.js`. Waiting for the upload.
+- **Site.** `cuewho_test_site_repair3_20261225_0126.zip` (sha256 `49a1a888b5549f7a…`), seven files. Felix uploaded it and
+  reported done at 01:45. Checked in the built-in browser straight after: the published `index.html` is the built
+  one (`a37c986323d59ac2…`, 9,529 bytes) and names `app.a8eea9d28db1dd97.js` and `styles.c8886cde7a92886c.css`; the
+  script, the styles and the three reader files it names are each served whole, with the built sizes and hashes.
+  The published script holds "Part of this is saved" and no longer holds "nothing was saved". The page opens on
+  the sign-in view with no error.
+- **Not done on live.** Nothing was done with a signed-in account. The repaired behaviour is proven on the local
+  build and service only; live was checked for being the same files.
