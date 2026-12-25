@@ -1,5 +1,5 @@
 // The member's own account. The id is the verified sign-in identity; nothing here accepts an id from the client.
-import type { Route } from '../types.ts'
+import type { Ctx, Route } from '../types.ts'
 import { ApiError, field, noticeFirst } from '../errors.ts'
 import { LIMITS, oneOf, text } from '../rules/fields.ts'
 import { edit, sent, type Sets } from './util.ts'
@@ -16,6 +16,11 @@ export { CARD_COLOURS }
 export const NOTICE_VERSION = 'founder-test-2027-04'
 /** How long a merge of two contacts can be undone. The database sets the same 30 days on each merge record. */
 export const UNDO_DAYS = 30
+/** Refuses (E19) until the member has accepted the notice in force: it is the one that says what is being kept. */
+export async function currentNotice(ctx: Ctx): Promise<void> {
+  const acct = await ctx.sql.query<{ notice: string }>('select notice_version as notice from accounts where id = $1::uuid', [ctx.accountId])
+  if (acct[0]?.notice !== NOTICE_VERSION) throw noticeFirst()
+}
 const SELECT = `id, display_name as "displayName", timezone, notice_version as "noticeVersion", notice_version = '${NOTICE_VERSION}' as "noticeCurrent", photos, card_colour as "cardColour", ${UNDO_DAYS} as "undoDays", ${CARDS_JSON} as cards, ${MAX_CARDS} as "maxCards", 6 as "contactCards", reminders, status, version::int as version`
 
 export const accountRoutes: Route[] = [

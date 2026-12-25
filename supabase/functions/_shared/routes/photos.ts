@@ -54,7 +54,8 @@ const NEEDS = { selfie: 'Confirm that everyone in the photo is an adult and agre
 const TAKEN = { selfie: 'This meeting already has a photo. Remove it first.', card: 'This side of the card already has a picture. Remove it first.', contact: 'This person already has a photo. Remove it first.' }
 /** Checks, rebuilds and stores one photo. Throws without storing anything if any check fails. Returns the photo's id. */
 export async function storePhoto(ctx: Ctx, p: NewPhoto): Promise<string> {
-  const acct = await ctx.sql.query<{ photos: boolean; notice: string }>('select photos, notice_version as notice from accounts where id = $1::uuid', [ctx.accountId])
+  // The account row is held from here to the end of this save, so two uploads at once are counted one after the other.
+  const acct = await ctx.sql.query<{ photos: boolean; notice: string }>('select photos, notice_version as notice from accounts where id = $1::uuid for update', [ctx.accountId])
   if (!acct[0]?.photos) throw photosOff()
   if (acct[0].notice !== NOTICE_VERSION) throw noticeFirst()
   if (p.agreed !== true) throw field(NEEDS[p.kind])
@@ -81,6 +82,10 @@ export async function storePhoto(ctx: Ctx, p: NewPhoto): Promise<string> {
 export const photoRoutes: Route[] = [
   { method: 'POST', path: '/meetings/:id/photo', name: 'photos.selfie', maxBody: SELFIE_BODY, run: async (ctx, params, raw) => {
     const b = raw as Record<string, unknown>, mid = id(params.id)
+    // Nothing new is added to an archived or blocked contact: the meeting's person is checked as a new meeting's is.
+    const whose = await ctx.sql.query<{ personId: string }>(`select person_id as "personId" from events where id = $1::uuid and kind = 'met'`, [mid])
+    if (!whose.length) throw notFound()
+    await activePerson(ctx, whose[0].personId)
     await ensureMeeting(ctx, mid)
     return { status: 201, data: { id: await storePhoto(ctx, { kind: 'selfie', meetingId: mid, jpeg: b.jpeg, agreed: b.consent }) } }
   } },

@@ -5,6 +5,7 @@ import { ApiError, field, notFound } from '../errors.ts'
 import { LIMITS, oneOf, text } from '../rules/fields.ts'
 import { normaliseName } from '../rules/duplicates.ts'
 import { DAY, TS, edit, id, list, sent, type Sets } from './util.ts'
+import { currentNotice } from './account.ts'
 
 export const PERSON = `id, version::int as version, display_name as "displayName", coalesce(organisation,'') as organisation,
   coalesce(role_title,'') as "roleTitle", coalesce(city,'') as city, coalesce(email,'') as email, coalesce(phone_e164,'') as "phoneE164",
@@ -123,9 +124,12 @@ export function otherCardsOf(body: Record<string, unknown>) {
   if (!sent(body, 'otherCards')) return null
   if (!Array.isArray(body.otherCards)) throw field('Check the cards.')
   if (body.otherCards.length > MAX_CARDS - 1) throw field(`A contact can have up to ${MAX_CARDS} cards.`)
-  return body.otherCards.map((c, i) => {
+  const cards = body.otherCards.map((c, i) => {
     try { return otherCard(c) } catch (e) { if (e instanceof ApiError) throw new ApiError(e.status, e.code, `Card ${i + 2}: ${e.message}`, e.retryable, e.extra); throw e }
   })
+  const ids = cards.map(c => c.id).filter(Boolean)
+  if (new Set(ids).size !== ids.length) throw field('Two of the cards have the same id. Check the cards.')
+  return cards
 }
 const storePoints = (ctx: Ctx, personId: string, points: Point[] | null) => points
   ? ctx.sql.query('select cue.set_contact_points($1::uuid, $2::text::jsonb)', [personId, JSON.stringify(points)]) : null
@@ -206,6 +210,14 @@ export const peopleRoutes: Route[] = [
     const body = raw as Record<string, unknown>, cols = personColumns(body, false), pid = id(params.id)
     if (sent(body, 'state')) cols.state = ['', oneOf(body.state, 'status', STATES)]
     const points = await contactPoints(ctx, pid, body, cols), others = otherCardsOf(body)
+    if (others) {
+      // Another card is something new kept about the contact: the notice in force must be accepted, and the contact
+      // must be active, or be made active by this same save.
+      await currentNotice(ctx)
+      const now = await ctx.sql.query<{ state: string }>('select state from people where id = $1::uuid', [pid])
+      if (!now.length) throw notFound()
+      if (now[0].state !== 'active' && cols.state?.[1] !== 'active') throw new ApiError(422, 'E07', 'This person is archived or blocked. Make them active first.')
+    }
     if (others && !Object.keys(cols).length) cols.updated_at = ['::timestamptz', ctx.now.toISOString()] // a change to the other cards alone still moves the person's version on
     // The person row is changed first, with the version check. The numbers and the other cards follow only if that went through.
     const data = await edit(ctx.sql, 'people', pid, version!, cols)

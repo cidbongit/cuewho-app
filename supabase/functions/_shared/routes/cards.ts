@@ -2,7 +2,7 @@
 // details, kept with the account and seen by no one else. The code and the contact file are made on the phone;
 // the service only keeps the lines. Checks here are repeated by the table's own constraints.
 import { ApiError, field } from '../errors.ts'
-import { LIMITS, oneOf, text } from '../rules/fields.ts'
+import { LIMITS, oneOf, question, text } from '../rules/fields.ts'
 
 export const MAX_CARDS = 6
 export const CARD_COLOURS = ['violet', 'indigo', 'ink', 'green', 'coral'] as const
@@ -38,8 +38,10 @@ function one(raw: unknown): Stored {
   if (!Array.isArray(hidden) || hidden.some(h => !(CARD_LINES as readonly unknown[]).includes(h)) || new Set(hidden).size !== hidden.length) throw field('Check which lines are on the card.')
   return {
     id: typeof r.id === 'string' ? r.id.toLowerCase() : null,
-    label: text(r.label, 'Label', 40), displayName: text(r.displayName, 'Name', LIMITS.displayName, true),
-    roleTitle: text(r.roleTitle, 'Role', 160), organisation: text(r.organisation, 'Organisation', 160),
+    // The label, role and organisation are the member's own: a health word in them (a clinic, a specialism) is their
+    // work, not a detail about someone else. Identity, card and account numbers are still refused.
+    label: question(r.label, 'Label', 40), displayName: text(r.displayName, 'Name', LIMITS.displayName, true),
+    roleTitle: question(r.roleTitle, 'Role', 160), organisation: question(r.organisation, 'Organisation', 160),
     phone1: numbers[0] ?? '', phone2: numbers[1] ?? '', email, website, city: text(r.city, 'City', 80),
     colour: oneOf(r.colour, 'card colour', CARD_COLOURS), hidden: hidden as string[],
   }
@@ -49,10 +51,13 @@ export function cardsOf(body: unknown): Stored[] {
   const b = body as Record<string, unknown> | null
   if (!b || typeof b !== 'object' || Object.keys(b).some(k => k !== 'cards') || !Array.isArray(b.cards)) throw field('Check the cards.')
   if (b.cards.length > MAX_CARDS) throw field(`You can keep up to ${MAX_CARDS} cards.`)
-  return b.cards.map((c, i) => {
+  const cards = b.cards.map((c, i) => {
     try { return one(c) } catch (e) {
       if (e instanceof ApiError) throw new ApiError(e.status, e.code, `Card ${i + 1}: ${e.message}`, e.retryable, e.extra)
       throw e
     }
   })
+  const ids = cards.map(c => c.id).filter(Boolean)
+  if (new Set(ids).size !== ids.length) throw field('Two of the cards have the same id. Check the cards.')
+  return cards
 }

@@ -7,6 +7,7 @@ import { ApiError, changed, field, notFound } from '../errors.ts'
 import { receiptCode } from './erase.ts'
 import { MAX_CARDS, emailsOf, personColumns, phonesOf } from './people.ts'
 import { TS, id, sent } from './util.ts'
+import { currentNotice } from './account.ts'
 
 // A merge chooses the kept contact's details, numbers and emails. It does not change anything else about them.
 const NOT_HERE = ['state', 'email', 'phoneE164', 'noticeRef', 'source', 'keepSeparate']
@@ -22,6 +23,7 @@ function refusal(e: unknown): never {
 export const mergeRoutes: Route[] = [
   { method: 'POST', path: '/people/:id/merge', name: 'people.merge', edit: true, run: async (ctx, params, raw, version) => {
     const body = raw as Record<string, unknown>, keep = id(params.id)
+    await currentNotice(ctx) // a merge is described in the notice in force; an undo is never held up by it
     const have = async (pid: string) => (await ctx.sql.query<{ version: number }>('select version::int as version from people where id = $1::uuid', [pid]))[0]
     const kept = await have(keep)
     if (!kept) throw notFound()

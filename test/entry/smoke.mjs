@@ -148,6 +148,10 @@ r=await call(8791,'GET','/people/'+cardPid,{tok:TOK_A}); check('a person from a 
   r=await call(8791,'PATCH','/meetings/'+line.id,{tok:TOK_A,version:line.version,body:{venue:'Transcorp Hilton'}})
   const got=(await call(8791,'GET','/people/'+who.id,{tok:TOK_A})).json?.data?.events?.find(e=>e.id===line.id)
   check('a long earlier met line keeps all its words in the note when edited',r.status===200&&got?.meeting?.note===long&&got.meeting.event===long.slice(0,160)&&got.meeting.venue==='Transcorp Hilton',`${r.status} ${JSON.stringify(got?.meeting)}`) }
+// Repair 5, service batch: plain refusals where a server error used to come back, through the real entry and the real driver.
+r=await call(8791,'POST','/people',{tok:TOK_A,body:{displayName:'Nul\u0000 Name',noticeRef:'n'}}); check('a NUL character in text is refused plainly (422 E00), not a server error',r.status===422&&r.json?.error?.code==='E00',`${r.status} ${r.json?.error?.code}`)
+r=await call(8791,'POST','/people',{tok:TOK_A,body:{displayName:'Half \ud83d',noticeRef:'n'}}); check('half of a character pair is refused plainly (422 E00)',r.status===422&&r.json?.error?.code==='E00',`${r.status} ${r.json?.error?.code}`)
+r=await call(8791,'GET','/people/%E0%A4%A',{tok:TOK_A}); check('a path that is not properly written answers 404 E14',r.status===404&&r.json?.error?.code==='E14',`${r.status} ${r.json?.error?.code}`)
 r=await call(8791,'OPTIONS','/people',{origin:'https://test.cuewho.com'}); check('the test site origin is allowed',r.headers.get('access-control-allow-origin')==='https://test.cuewho.com',String(r.headers.get('access-control-allow-origin')))
 r=await call(8791,'OPTIONS','/people',{origin:'https://evil.example'}); check('another origin is not',r.headers.get('access-control-allow-origin')===null)
 // Release 1B: one question and one shortlist change, through the real entry under Deno.

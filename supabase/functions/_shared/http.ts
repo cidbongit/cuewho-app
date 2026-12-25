@@ -44,6 +44,17 @@ function canonical(v: unknown): string {
   if (v && typeof v === 'object') return '{' + Object.keys(v as object).sort().map(k => JSON.stringify(k) + ':' + canonical((v as any)[k])).join(',') + '}'
   return JSON.stringify(v) ?? 'null'
 }
+/** A part of the path, decoded. One that is not properly written comes out empty, which no record's id is: "not found". */
+const decoded = (part: string) => { try { return decodeURIComponent(part) } catch { return '' } }
+// Text the database cannot hold or the screens cannot show: a NUL, half of a character pair, and control characters
+// other than a tab and the two ordinary line ends. Looked for in every name and value of a request, at any depth.
+const UNKEEPABLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+function keepable(v: unknown): boolean {
+  if (typeof v === 'string') return !UNKEEPABLE.test(v)
+  if (Array.isArray(v)) return v.every(keepable)
+  if (v && typeof v === 'object') return Object.entries(v).every(([key, x]) => !UNKEEPABLE.test(key) && keepable(x))
+  return true
+}
 function match(routes: Route[], method: string, path: string): { route: Route; params: Record<string, string> } | null {
   const parts = path.split('/').filter(Boolean)
   for (const route of routes) {
@@ -51,7 +62,7 @@ function match(routes: Route[], method: string, path: string): { route: Route; p
     const want = route.path.split('/').filter(Boolean)
     if (want.length !== parts.length) continue
     const params: Record<string, string> = {}
-    if (want.every((w, i) => w.startsWith(':') ? (params[w.slice(1)] = decodeURIComponent(parts[i]), true) : w === parts[i])) return { route, params }
+    if (want.every((w, i) => w.startsWith(':') ? (params[w.slice(1)] = decoded(parts[i]), true) : w === parts[i])) return { route, params }
   }
   return null
 }
@@ -108,6 +119,7 @@ export async function handle(req: Request, deps: Deps, routes: Route[]): Promise
       catch (e) { if (e instanceof ApiError) return fail(e); throw e }
       try { body = JSON.parse(raw || '{}') } catch { return fail(new ApiError(400, 'E00', 'The request could not be read.')) }
       if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(new ApiError(400, 'E00', 'The request could not be read.'))
+      if (!keepable(body)) return fail(new ApiError(422, 'E00', 'That text holds a character CueWho cannot keep. Remove it and try again.'))
     }
 
     const now = deps.now()

@@ -28,7 +28,7 @@ test('the copy holds everything the member has saved, in the shapes the screens 
   const d = r.json.data
   expect(Object.keys(d).sort()).toEqual(['account', 'details', 'exportedAt', 'followUps', 'format', 'history', 'merges', 'myCards', 'people', 'photos', 'projects', 'questions', 'readme', 'routes'])
   expect([d.format, d.exportedAt, d.account.displayName]).toEqual(['cuewho-export-1', k.now().toISOString(), 'Founder A'])
-  expect(Object.keys(d.account).sort()).toEqual(['displayName', 'reminders', 'timezone'])
+  expect(Object.keys(d.account).sort()).toEqual(['cardColour', 'displayName', 'noticeAcceptedAt', 'noticeVersion', 'photos', 'reminders', 'timezone'])   // repair 5: the colour, the photos switch and the notice accepted are held, so they are here
   for (const [key, table] of [['people', 'people'], ['details', 'facts'], ['routes', 'links'], ['followUps', 'tasks'], ['history', 'events'], ['projects', 'projects'], ['questions', 'requests']])
     expect([key, d[key].length]).toEqual([key, await count(table)])
   expect(d.details.some((f: any) => f.kind === 'note' && f.body.startsWith('A-ONLY private note'))).toBe(true)
