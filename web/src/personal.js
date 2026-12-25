@@ -3108,9 +3108,10 @@ function dispatch(id,el){
   // The save is in. If reading it back fails, say that, and never "not saved".
   // While it is read back the member may open another form, or type in the one that is open. That form is then left
   // exactly as it is (redrawing it wiped what was typed, and could leave a camera running behind a fresh view).
-  let top=stack.at(-1),depth=stack.length,typed=false;const mark=()=>{typed=true};panel.addEventListener('input',mark,true)
+  // A view that was already open (the contact's page behind a receipt, say) is still redrawn with what was read.
+  let known=new Set(stack),typed=false;const mark=()=>{typed=true};panel.addEventListener('input',mark,true)
   try{await hooks.store.refresh(db,result)}catch(e){if(e?.code!=='E13')toast('Saved. Reload to see it.');return}finally{panel.removeEventListener('input',mark,true)}
-  const asWas=stack.length===depth&&stack.at(-1)===top&&!typed
+  const asWas=!typed&&(!stack.length||known.has(stack.at(-1)))
   if(result.reload&&live&&area!=='gate'){settleView();paint();if(panel.open&&asWas)draw()}
   else if(panel.open&&asWas)draw();else paint()
  }).catch(e=>{

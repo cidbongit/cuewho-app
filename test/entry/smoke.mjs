@@ -141,6 +141,13 @@ r=await call(8791,'GET','/people/'+cardPid,{tok:TOK_A}); check('a person from a 
   let got=(await call(8791,'GET','/people/'+keep.id,{tok:TOK_A})).json?.data?.person; check('a merge can leave out the kept contact’s own number and email',r.status===200&&got?.phoneE164==='+2348005550182'&&got.email==='',`${r.status} ${JSON.stringify([got?.phoneE164,got?.email])}`)
   r=await call(8791,'POST','/merges/'+mid+'/undo',{tok:TOK_A}); got=(await call(8791,'GET','/people/'+keep.id,{tok:TOK_A})).json?.data?.person
   check('and undoing it gives them back',r.status===200&&got?.phoneE164==='+2348005550181'&&got.email==='repair.keep@example.test'&&got.phones?.length===1&&got.emails?.length===1,`${r.status} ${JSON.stringify([got?.phones,got?.emails])}`) }
+// Repair 3: a long earlier "met" line keeps all its words when it is edited, through the real entry.
+{ const who=(await call(8791,'POST','/people',{tok:TOK_A,body:{displayName:'Long Line',noticeRef:'n',keepSeparate:true}})).json?.data
+  const long='Met at the Abuja infrastructure round table where we talked for an hour about the rail concession, the port access road, the dry dock financing and who to speak to at the ministry afterwards'
+  const line=(await call(8791,'POST','/events',{tok:TOK_A,body:{personId:who.id,kind:'met',happenedAt:'2026-12-10T09:00:00Z',summary:long}})).json?.data
+  r=await call(8791,'PATCH','/meetings/'+line.id,{tok:TOK_A,version:line.version,body:{venue:'Transcorp Hilton'}})
+  const got=(await call(8791,'GET','/people/'+who.id,{tok:TOK_A})).json?.data?.events?.find(e=>e.id===line.id)
+  check('a long earlier met line keeps all its words in the note when edited',r.status===200&&got?.meeting?.note===long&&got.meeting.event===long.slice(0,160)&&got.meeting.venue==='Transcorp Hilton',`${r.status} ${JSON.stringify(got?.meeting)}`) }
 r=await call(8791,'OPTIONS','/people',{origin:'https://test.cuewho.com'}); check('the test site origin is allowed',r.headers.get('access-control-allow-origin')==='https://test.cuewho.com',String(r.headers.get('access-control-allow-origin')))
 r=await call(8791,'OPTIONS','/people',{origin:'https://evil.example'}); check('another origin is not',r.headers.get('access-control-allow-origin')===null)
 // Release 1B: one question and one shortlist change, through the real entry under Deno.
