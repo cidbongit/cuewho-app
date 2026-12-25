@@ -137,10 +137,16 @@ export async function findCode(canvas, { quick = false } = {}) {
   // The whole picture first, then each overlapping quarter, where a small code in a corner is larger.
   const views = quick ? [[0, 0, W, H]] : [[0, 0, W, H], ...[[0, 0], [.4, 0], [0, .4], [.4, .4]].map(([fx, fy]) => [Math.round(W * fx), Math.round(H * fy), Math.round(W * .6), Math.round(H * .6)])]
   for (const [x, y, w, h] of views) {
-    const scale = Math.min(1, 1600 / Math.max(w, h)), k = document.createElement('canvas')
-    k.width = Math.max(1, Math.round(w * scale)); k.height = Math.max(1, Math.round(h * scale))
-    const t = k.getContext('2d', { willReadFrequently: true }); t.drawImage(canvas, x, y, w, h, 0, 0, k.width, k.height)
+    const scale = Math.min(1, 1600 / Math.max(w, h))
+    // The whole picture at its own size is read where it is, with no copy made. A live scan looks several times a
+    // second, and a phone keeps only so much picture memory (an iPhone stops giving any once its limit is passed).
+    let k = canvas, t = x === 0 && y === 0 && w === W && h === H && scale === 1 ? canvas.getContext('2d', { willReadFrequently: true }) : null
+    if (!t) {
+      k = document.createElement('canvas'); k.width = Math.max(1, Math.round(w * scale)); k.height = Math.max(1, Math.round(h * scale))
+      t = k.getContext('2d', { willReadFrequently: true }); t.drawImage(canvas, x, y, w, h, 0, 0, k.width, k.height)
+    }
     const got = decodePixels(t.getImageData(0, 0, k.width, k.height), quick)
+    if (k !== canvas) k.width = k.height = 0 // a copy is given back at once, not left for the browser to clear up
     if (got) return { text: got.text, box: { x: x + got.box.x / scale, y: y + got.box.y / scale, width: got.box.width / scale, height: got.box.height / scale } }
   }
   return null

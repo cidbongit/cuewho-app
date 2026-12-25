@@ -860,12 +860,14 @@ function reviewSpoken(text,pid,card,proj){
    if(!v.vName)return problem('Check the name on the card.')
    used=true;pop();if(!card.editing)pop();card.apply(info,v.vName);return
   }
-  function finish(existing=''){
+  function finish(existing='',patch={}){
    if(used)return
    if(existing&&!active(person(existing)))return problem('Select an active person.')
    used=true
    try{savePrivateChange('Reviewed capture saved',()=>{
     let p=existing?person(existing):addPerson(v.vName,{basis:'Fictional adult · notice 1.1',tie:info.met?1:0,entrySource:'Reviewed capture'})
+    // saved to someone already here, with the note's spelling of their name chosen: the name changes (it was ignored)
+    if(existing&&patch.name&&patch.name!==p.name){invalidate(k=>k.pid===p.id||k.target===p.id);p.name=patch.name}
     if(info.met)keepMeeting(p.id,{met:true,metOn:info.date,event:info.event,venue:info.venue,conversation:info.context},{})
     else if(info.context)addFact(p.id,info.context,{date:info.date,kind:'Private note',source:'Reviewed note'})
     addReviewEvidence(p.id,info)
@@ -875,7 +877,7 @@ function reviewSpoken(text,pid,card,proj){
   }
   if(v.voicePerson!=='new')return finish(v.voicePerson)
   let candidates=duplicates({name:v.vName})
-  if(candidates.length)return reviewDupe({name:v.vName},candidates,id=>finish(id))
+  if(candidates.length)return reviewDupe({name:v.vName},candidates,(id,patch)=>finish(id,patch),'note')
   finish()
  }
  modal('S23',card?'Add to card draft':'Review your note',()=>{
@@ -1253,6 +1255,10 @@ function pointsEditor(p={},scope=()=>panel){
   }else if(what==='main-e'){let was=f('email').value.trim();f('email').value=emails[i];if(was)emails[i]=was;else emails.splice(i,1)}
   draw()
   if(what==='add-p')f('op_'+(phones.length-1)).focus();else if(what==='add-e')f('oe_'+(emails.length-1)).focus()
+  // A row that is removed or made the main one takes its buttons with it. The keyboard goes to the next row's
+  // Remove, or to "Add another", or to the main field the value moved into.
+  else if(what==='del-p'||what==='del-e'){let k=what.slice(4),left=k==='p'?phones:emails;($(`[data-pt=del-${k}][data-i="${Math.min(i,left.length-1)}"]`,root)||$(`[data-pt=add-${k}]`,root))?.focus()}
+  else if(what==='main-p')f('phone').focus();else if(what==='main-e')f('email').focus()
  }
  return {
   html:()=>`<section class="cw-points" id="cwPoints"><div class="cw-ptmain">${select('phoneKind','The main number is',NUMBER_KINDS,main.label||'mobile')}${check('phoneWa','The main number is on WhatsApp',!!main.whatsapp)}</div><div id="cwPtP" class="cw-stack"></div><button type="button" class="link" data-pt="add-p">${ic('Plus')}<span>Add another number</span></button><div id="cwPtE" class="cw-stack"></div><button type="button" class="link" data-pt="add-e">${ic('Plus')}<span>Add another email</span></button></section>`,
@@ -1627,7 +1633,7 @@ function mergeReview(aId,bId){
    [db.events.filter(e=>e.pid===o.id&&!e.memory).length,'other line of history','other lines of history'],[links.length-between.length-same.length,'route'],[cardsOver,'card picture'],[o.photoId&&!k.photoId?1:0,'contact photo']].filter(([n])=>n>0).map(([n,one,many])=>count(n,one,many))
   let aside=[...cardsAside.map(c=>'card picture ('+(c.side===2?'back':'front')+')'),...(o.photoId&&k.photoId?['photo']:[])]
   let stale=db.runs.filter(r=>!r.stale&&Object.values(r.cards||{}).some(c=>c.pid===o.id||c.target===o.id)).length
-  return select('keep','Which one to keep',[[aId,label(person(aId))],[bId,label(person(bId))]],keepId)+hint(o.name+' becomes part of '+k.name+'. Nothing is lost.')+
+  return select('keep','Which one to keep',[[aId,label(person(aId))],[bId,label(person(bId))]],keepId)+hint(o.name+' becomes part of '+k.name+'. What moves, and what is left out, is listed here.')+
    `<section class="block cw-moves"><h3>What moves across</h3>${para(moves.length?listOf(moves)+(moves.length>1||!/^1 /.test(moves[0])?' move':' moves')+' to '+k.name+'.':'Nothing else is saved on '+o.name+'.','ink')}${between.length?para('The route between these two is removed: they are now one contact.','meta'):''}${same.length?para(count(same.length,'route')+' both already have '+(same.length===1?'is':'are')+' kept once.','meta'):''}</section>`+
    (aside.length?`<div class="cw-aside">${hint(o.name+'’s '+listOf(aside)+' will be set aside, because '+k.name+' already has one in the same place. '+(aside.length>1?'They come back if you undo, and are deleted after 30 days.':'It comes back if you undo, and is deleted after 30 days.'),'warm','Image')}</div>`:'')+
    (differ.length?block('Where they differ',...differ.map(([f,name])=>select('pick_'+f,name,[['keep','Keep · '+k[f]],['other','Use · '+o[f]]],'keep'))):'')+
@@ -2031,7 +2037,8 @@ function ownEdit(i){
   if(!cardPhone(v.mcPhone1)&&phones.length){hidden=hidden.filter(k=>k!=='phone1'&&k!=='phone2').concat(v.on_phone2===false?['phone1']:[])}
   let email=v.mcEmail.toLowerCase();if(email&&!/^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(email))return problem('Check the email address.',val('mcEmail'))
   if(v.mcWebsite&&(/^(?:javascript|data|file|vbscript):/i.test(v.mcWebsite)||/\s/.test(v.mcWebsite)))return problem('Enter a website such as example.org, or leave it empty.',val('mcWebsite'))
-  for(let [key,name,label] of [['','mcName','Name'],...OWN_LINES,['','mcLabel','Label']]){let kind=v[name]&&sensitive(v[name]);if(kind)return problem(`${label} looks like ${kind==='identity'?'an identity number':'a '+kind+' detail'}. Remove it and save again.`,val(name))}
+  // The role, organisation and label are the member's own work, so a health word is fine there (a clinic, a counsellor). The service has the same rule.
+  for(let [key,name,label] of [['','mcName','Name'],...OWN_LINES,['','mcLabel','Label']]){let kind=v[name]&&sensitive(v[name],{health:!['mcRole','mcOrg','mcLabel'].includes(name)});if(kind)return problem(`${label} looks like ${kind==='identity'?'an identity number':'a '+kind+' detail'}. Remove it and save again.`,val(name))}
   // A new card carries no id of its own: the service gives it one. An id made here was different on every press, so
   // a second press after a lost answer looked like a different save, and a third added the card twice.
   let next={...(fresh?{}:{id:c.id}),label:v.mcLabel,displayName:v.mcName,roleTitle:v.mcRole,organisation:v.mcOrg,phones,email,website:v.mcWebsite,city:v.mcCity,colour:CARD_COLOURS.some(x=>x[0]===v.mcColour)?v.mcColour:'violet',hidden}
@@ -2050,7 +2057,7 @@ function ownEdit(i){
  },true)
  modal('S29',fresh?'New card':'Edit card',()=>para('Fill in what you want on this card. Switch a line off to keep it here but leave it off the code and the contact file.','meta')+
   input('mcName','Name',c.displayName,'required maxlength="120" autocomplete="name"')+
-  OWN_LINES.map(([key,name,label,,attrs])=>`<div class="cw-ownline">${input(name,label,value(key),attrs)}${check('on_'+key,'On the card',!(c.hidden||[]).includes(key))}</div>`).join('')+
+  OWN_LINES.map(([key,name,label,,attrs])=>`<div class="cw-ownline">${input(name,label,value(key),attrs)}${check('on_'+key,'On the card',!(c.hidden||[]).includes(key),`aria-label="${label}: on the card"`)}</div>`).join('')+
   block('Card colour',para('So you can tell your cards apart at a glance.','meta'),`<input type="hidden" name="mcColour" value="${ownColour(c)}"><div class="cw-swatches" id="mcSwatches">${CARD_COLOURS.map(([k,name])=>`<button type="button" class="cw-swatch k-${k}" aria-label="${name}" aria-pressed="${ownColour(c)===k}" title="${name}" data-go="${on(()=>{val('mcColour').value=k;for(let b of $$('#mcSwatches .cw-swatch'))b.setAttribute('aria-pressed',String(b.classList.contains('k-'+k)))})}"></button>`).join('')}</div>`)+
   input('mcLabel','Label (only you see it)',c.label,'maxlength="40" placeholder="For example: Consulting"')+
   actionsRow(btn('Cancel',back),cta('Save card',save,'Check'))+(fresh?'':`<div class="cw-deck-links">${btn('Remove this card',remove,'Trash2','link danger')}</div>`),
@@ -2129,10 +2136,10 @@ function exportLive(){
    toast('Downloaded '+name+'. CueWho keeps no copy of it.')
   }
   modal('S29','Export your records',()=>hint('Your records are ready. Save the files you want, then close this. CueWho keeps no copy, and this one is dropped when you close.','good','Check')+
-   menuRow('Everything, to read','An Excel workbook with a sheet each for people, notes, follow-ups, history, routes, projects, questions and drafts.','FileText',()=>save('workbook'))+
+   menuRow('Everything, to read','An Excel workbook with a sheet for each kind of record: people, notes, meetings, follow-ups, history, routes, projects, questions, drafts, your own cards, contacts’ other cards and merges you can still undo.','FileText',()=>save('workbook'))+
    menuRow('People and notes','An Excel workbook with one row for every person and note.','Users',()=>save('people'))+
    menuRow('Everything, as a data file','A .json file with every record exactly as stored, for another system to read.','Download',()=>save('everything'))+
-   btn('Close',closeAll),{cleanup(){data=null}})
+   para('Photos are not in any of these files. They stay in CueWho, and the files say how many there are.','meta')+btn('Close',closeAll),{cleanup(){data=null}})
  },e=>{if(e?.recent)return signInAgain('export your records');if(e?.code!=='E13')toast(e?.message||'Could not export. Try again.')}).finally(()=>{saving=false})
 }
 function signInAgain(what){
@@ -2151,7 +2158,9 @@ function erase(kind,id){
  if(live){
   // Signed in, the service does the deleting. These lines say what it removes and what it leaves.
   titles.account='Delete account'
-  Object.assign(message,{brief:'Remove this revision with its shortlist, drafts and review answers. Follow-ups and history made from it stay.',link:'This removes the route. '+count+(count===1?' shortlist that used it reads':' shortlists that used it read')+' as out of date.',
+  let held=(p?.merges||[]).length
+  Object.assign(message,{person:(p?.name||'This contact')+' will be deleted, with everything saved on them: their notes, meetings, '+ts+(ts===1?' follow-up':' follow-ups')+', routes, history, pictures and other cards. '+
+    (count?count+(count===1?' shortlist that named them will read':' shortlists that named them will read')+' as out of date. ':'')+(held?'The '+(held===1?'contact':held+' contacts')+' merged into them not long ago '+(held===1?'goes':'go')+' too, and that merge can no longer be undone.':''),brief:'Remove this revision with its shortlist, drafts and review answers. Follow-ups and history made from it stay.',link:'This removes the route. '+count+(count===1?' shortlist that used it reads':' shortlists that used it read')+' as out of date.',
    account:'Everything you have saved in CueWho will be deleted, and so will your sign-in. You will need a new invitation to use CueWho again. The sign-in service keeps its own log of sign-in events (the email address used and the time), which deleting your account does not remove.'})
  }
  const gone=live?'This cannot be undone. A backup copy can exist for up to seven days, then it is gone too. Anything you exported or copied out stays where you put it.':'This cannot be undone. Copies outside this browser are unaffected.'
@@ -2609,7 +2618,8 @@ function meetingEdit(id,mid='',focusPhoto=false){
  }
  modal('S23',mid?'Edit meeting':'Add how you met',()=>phead(p)+meetingFields(photo,e)+localInfo()+actionsRow(btn('Cancel',back),cta('Save meeting',save,'Check'))+(mid?linkBtn('Delete meeting',()=>removeMemory(id,mid,false),'Trash2'):''),{captureSheet:true,after(){photo.bind();before=JSON.stringify(vals());if(focusPhoto)$('#cwPhoto')?.scrollIntoView({block:'center'})},guard:()=>photo.changed()||JSON.stringify(vals())!==before,cleanup:photo.clear})
 }
-function reviewDupe(draft,candidates,save){
+function reviewDupe(draft,candidates,save,from='card'){
+ const note=from==='note' // a typed note carries only a name: the words say "note", not "card"
  // Merge the card into someone already saved. What they lack is filled from the card. Where the two differ, the
  // member chooses for each detail; the saved value is the default.
  function use(p){
@@ -2618,10 +2628,15 @@ function reviewDupe(draft,candidates,save){
   // person does not have are offered too, ticked.
   const has=x=>[p[x.kind],...(p[x.kind+'s']||[]).map(y=>y.value)].some(y=>y&&(x.kind==='phone'?cardPhone(y)===x.value:String(y).toLowerCase()===x.value))
   let more=[...(draft.phones||[]).filter(x=>!x.main).map(x=>({kind:'phone',...x})),...(draft.emails||[]).filter(x=>!x.main).map(x=>({kind:'email',...x}))].filter(x=>!has(x))
-  const choice=k=>select('pick_'+k,cardFields[k],[['saved','Keep saved · '+p[k]],['card','Use the card’s · '+draft[k]],...(k==='phone'||k==='email'?[['both','Keep both']]:[])],'saved')
-  modal('S07','Merge into '+p.name,()=>phead(p)+para([p.org,p.email,p.phone,placeFor(p)].filter(Boolean).join(' · '),'cw-note')+hint('One contact is kept, with all previous meetings and notes. Choose what the card adds.')+(fill.length||more.length?block('Add from the card',...fill.map(k=>check('fill_'+k,cardFields[k]+' · '+draft[k],true)),...more.map((x,i)=>check('more_'+i,(x.kind==='phone'?'Phone':'Email')+' · '+x.value,true))):'')+(differ.length?block('Where they differ',...differ.map(choice)):'')+para(photosOn()?'The meeting, selfie, card picture and follow-up are added only if you selected them in the draft.':'The meeting and follow-up are added only if you selected them in the draft.')+actionsRow(btn('Back',pop),cta('Merge',()=>{
+  const choice=k=>select('pick_'+k,cardFields[k],[['saved','Keep saved · '+p[k]],['card','Use the '+from+'’s · '+draft[k]],...(k==='phone'||k==='email'?[['both','Keep both']]:[])],'saved')
+  modal('S07','Merge into '+p.name,()=>phead(p)+para([p.org,p.email,p.phone,placeFor(p)].filter(Boolean).join(' · '),'cw-note')+hint(note?'One contact is kept, with all previous meetings and notes. Your note is saved to them.':'One contact is kept, with all previous meetings and notes. Choose what the card adds.')+(fill.length||more.length?block('Add from the card',...fill.map(k=>check('fill_'+k,cardFields[k]+' · '+draft[k],true)),...more.map((x,i)=>check('more_'+i,(x.kind==='phone'?'Phone':'Email')+' · '+x.value,true))):'')+(differ.length?block('Where they differ',...differ.map(choice)):'')+para(note?'What you confirmed on the last screen is saved to this contact.':photosOn()?'The meeting, selfie, card picture and follow-up are added only if you selected them in the draft.':'The meeting and follow-up are added only if you selected them in the draft.')+actionsRow(btn('Back',pop),cta('Merge',()=>{
    let v=vals(),patch=Object.fromEntries([...fill.filter(k=>v['fill_'+k]),...differ.filter(k=>v['pick_'+k]==='card')].map(k=>[k,draft[k]]))
    let extra=[...differ.filter(k=>v['pick_'+k]==='both').map(k=>({kind:k,...((draft[k+'s']||[]).find(x=>x.main)||{}),value:draft[k]})),...more.filter((x,i)=>v['more_'+i])]
+   // What the contact would hold afterwards. A ticked number or email that will not fit is never dropped without a
+   // word: the merge stops here, where it can be put right.
+   let trial={phone:p.phone,email:p.email,phones:(p.phones||[]).map(x=>({...x})),emails:(p.emails||[]).map(x=>({...x})),...patch};alignPoints(trial)
+   for(let [kind,list,max,words] of [['phone','phones',6,'six phone numbers'],['email','emails',4,'four emails']])
+    if(trial[list].length+extra.filter(x=>x.kind===kind&&!trial[list].some(y=>y.value===x.value)).length>max)return problem(p.name+' can have up to '+words+'. Untick some, or use the '+from+'’s in place of a saved one.')
    pop();pop();save(p.id,patch,extra)
   },'UsersRound')))
  }
@@ -2635,7 +2650,7 @@ function reviewDupe(draft,candidates,save){
   let card={role:draft.role||'',org:draft.org||'',website:draft.website||'',address:draft.address||'',city:draft.city||'',phones:all.filter(x=>x.kind==='phone').map(x=>x.value),emails:all.filter(x=>x.kind==='email').map(x=>x.value)}
   pop();save(p.id,{},all.filter(x=>!held(x)),card)
  }
- modal('S07','Possible duplicate',()=>hint(cardly?'Someone in your network has a similar name, email or phone number. If this is another card of theirs, add it to them. Or merge the card into them, or keep both.':'Someone in your network has a similar name, email or phone number. Merge the card into them, or keep both.')+block('On the card',title(draft.name,[draft.role,draft.org,draft.phone,draft.email].filter(Boolean).join(' · ')))+block('Already in your network',...candidates.map(p=>active(p)?box(row(avatar(p),title(p.name,[p.org,p.role,p.email,p.phone,placeFor(p)].filter(Boolean).join(' · '))),cardly?cta('Add as another card for '+p.name,()=>another(p),'Plus'):'',cardly?btn('Merge into '+p.name,()=>use(p),'UsersRound'):cta('Merge into '+p.name,()=>use(p),'UsersRound')):box(title(p.name,p.state),para('You can review this record in My network.'))))+actionsRow(btn('Back to draft',pop),btn('Keep both',()=>{pop();save()},'UserPlus')))
+ modal('S07','Possible duplicate',()=>hint(note?'Someone in your network has a similar name. Save your note to them, or keep both as separate contacts.':cardly?'Someone in your network has a similar name, email or phone number. If this is another card of theirs, add it to them. Or merge the card into them, or keep both.':'Someone in your network has a similar name, email or phone number. Merge the card into them, or keep both.')+block(note?'In your note':'On the card',title(draft.name,[draft.role,draft.org,draft.phone,draft.email].filter(Boolean).join(' · ')))+block('Already in your network',...candidates.map(p=>active(p)?box(row(avatar(p),title(p.name,[p.org,p.role,p.email,p.phone,placeFor(p)].filter(Boolean).join(' · '))),cardly?cta('Add as another card for '+p.name,()=>another(p),'Plus'):'',cardly?btn('Merge into '+p.name,()=>use(p),'UsersRound'):cta('Merge into '+p.name,()=>use(p),'UsersRound')):box(title(p.name,p.state),para('You can review this record in My network.'))))+actionsRow(btn(note?'Back':'Back to draft',pop),btn('Keep both',()=>{pop();save()},'UserPlus')))
 }
 
 // A separable blur with replicated edge pixels. The source canvas is never modified.
@@ -2735,7 +2750,17 @@ function suppressEdgeArt(canvas){
 function scanCode(){
  if(!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){toast('This browser cannot show the camera here. Take a photo of the code instead.');return scanCard('phone')}
  let stream=null,closed=false,frame=null,timer=0,told='',asked=false
- function stop(){closed=true;clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());stream=null;document.removeEventListener('visibilitychange',hidden)}
+ // One picture surface for the whole scan, drawn over at each look and given back when the scan ends. A new one at
+ // every look (several a second) can pass the picture memory an iPhone allows, and the scan then stops finding codes.
+ let shot=null
+ function grab(v){
+  let scale=Math.min(1,960/Math.max(v.videoWidth,v.videoHeight)),w=Math.max(1,Math.round(v.videoWidth*scale)),h=Math.max(1,Math.round(v.videoHeight*scale))
+  if(!shot)shot=document.createElement('canvas')
+  if(shot.width!==w||shot.height!==h){shot.width=w;shot.height=h}
+  shot.getContext('2d',{willReadFrequently:true}).drawImage(v,0,0,w,h)
+  return shot
+ }
+ function stop(){closed=true;clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());stream=null;document.removeEventListener('visibilitychange',hidden);if(shot){shot.width=shot.height=0;shot=null}}
  function hidden(){if(document.hidden&&stack.at(-1)===frame){stop();pop();toast('Camera paused. Open it again when ready.')}}
  function fail(){
   stop()
@@ -2745,7 +2770,7 @@ function scanCode(){
  async function look(){
   if(closed||stack.at(-1)!==frame)return
   let v=$('#cwScan'),found=null
-  if(v?.videoWidth){try{found=await findCode(fitPixels(v,960),{quick:true})}catch{found=null}}
+  if(v?.videoWidth){try{found=await findCode(grab(v),{quick:true})}catch{found=null}}
   if(closed||stack.at(-1)!==frame)return
   if(found){
    let c=parseCode(found.text)
@@ -2792,7 +2817,7 @@ function scanCard(action='',given=null){
   else voiceNote('',ctx)
  }
  function renderOffer(){
-  $('#cwVoice',draft).innerHTML=wrap('<i>'+ic('Mic2')+'</i>'+title(review?'Edit meeting note':live?'Add a note':'Add a voice note',review?'Check the offer and promise before saving.':live?'Write what they offered and what you promised.':'Say what they offered and what you promised.'),annotate,'vQuick vBar')+
+  $('#cwVoice',draft).innerHTML=wrap('<i>'+ic('Mic2')+'</i>'+title(review?'Edit meeting note':'Add a note',review?'Check the offer and promise before saving.':'Write what they offered and what you promised.'),annotate,'vQuick vBar')+
    (review?box(para(review.offer||'Review the fields below.','ink'),row(tag(review.match?'Matching · '+review.topic:'Private only','lav'),linkBtn('Clear offer',()=>{review=null;renderOffer()},'Trash2'))):'')
  }
 
@@ -3032,7 +3057,7 @@ function scanCard(action='',given=null){
    target.scrollIntoView({block:'start'})
    if(to==='photo')$('button',target)?.focus({preventScroll:true});else val('event',draft).focus({preventScroll:true})
   }
-  raw.innerHTML=`<div class="cw-skip">${linkBtn(live?'Add a note':'Add voice note',annotate,live?'FileText':'Mic2')}${linkBtn('Add meeting details',()=>jump('event'),'CalendarDays')}${photosOn()?linkBtn('Add selfie',()=>jump('photo'),'Camera'):''}</div><details class="cw-printed"><summary>Text read from the card</summary><pre>${esc(text)}</pre>${linkBtn('Edit recognised text',paste,'Pencil')}${para(photosOn()?'CueWho keeps only the confirmed fields. The scanned text is discarded, and so is the card picture unless you tick “Keep a picture of this card”.':'CueWho keeps only the confirmed fields. The card image and scanned text are discarded.','meta')}</details>`
+  raw.innerHTML=`<div class="cw-skip">${linkBtn('Add a note',annotate,'FileText')}${linkBtn('Add meeting details',()=>jump('event'),'CalendarDays')}${photosOn()?linkBtn('Add selfie',()=>jump('photo'),'Camera'):''}</div><details class="cw-printed"><summary>Text read from the card</summary><pre>${esc(text)}</pre>${linkBtn('Edit recognised text',paste,'Pencil')}${para(photosOn()?'CueWho keeps only the confirmed fields. The scanned text is discarded, and so is the card picture unless you tick “Keep a picture of this card”.':'CueWho keeps only the confirmed fields. The card image and scanned text are discarded.','meta')}</details>`
   // Every other number and email on the card is kept beside the main ones, for the member to check, mark or remove.
   const mainP=cardPhone(val('phone',draft).value),mainE=val('email',draft).value.trim().toLowerCase()
   pts.offer(result.phones.map(cardPhone).filter(x=>x&&x!==mainP),result.emails.map(x=>x.toLowerCase()).filter(x=>x&&x!==mainE))
@@ -3082,10 +3107,28 @@ function scanCard(action='',given=null){
 }
 
 function verifySession(){return true}
+// When an action redraws the page or the form, the control that was pressed is replaced by a new one, and the
+// keyboard was left nowhere. It is put on the same control in what is now shown (the same field, or the button with
+// the same words, counted from the top), or else on the form's title or the page. Focus that is somewhere is left alone.
+const wordsOf=x=>(x.getAttribute('aria-label')||x.innerText||'').trim()
+function focusMark(el){
+ if(!el?.getAttribute)return null
+ let name=el.getAttribute('name')||'',label=name?'':wordsOf(el),root=el.closest('#panel')?panel:app
+ return {name,label,nth:label?$$('button,a,summary',root).filter(x=>wordsOf(x)===label).indexOf(el):0}
+}
+function landFocus(mark){
+ // (`document` here is this layer; the page's own body is where the keyboard falls when its control is removed)
+ let a=document.activeElement
+ if(a&&a.isConnected&&a!==a.ownerDocument.body&&a!==a.ownerDocument.documentElement)return
+ let root=panel.open?panel:app,again=null
+ if(mark?.name)again=$(`[name="${CSS.escape(mark.name)}"]`,root)
+ else if(mark?.label){let same=$$('button,a,summary',root).filter(x=>!x.disabled&&wordsOf(x)===mark.label);again=same[mark.nth]||same[0]}
+ ;(again||(panel.open?$('#dialogTitle'):$('#main')))?.focus({preventScroll:true})
+}
 function dispatch(id,el){
  if(!id||!actions.has(id))return
- let fn=actions.get(id)
- if(!live){try{let r=fn();if(r&&typeof r.catch==='function')r.catch(e=>{console.error(e);problem(e?.message||'Something went wrong. Try again.')})}catch(e){console.error(e);toast('This view needs a refresh. Reopen it from the menu.')}return}
+ let fn=actions.get(id),mark=focusMark(el)
+ if(!live){try{let r=fn();if(r&&typeof r.catch==='function')r.catch(e=>{console.error(e);problem(e?.message||'Something went wrong. Try again.')})}catch(e){console.error(e);toast('This view needs a refresh. Reopen it from the menu.')}return landFocus(mark)}
  // Signed in. Run the action once as a dry run. If it reaches a save, undo the dry run, send the change to the
  // service, and only when the service has it run the action for real. If the save fails, the form is still open.
  // An action that does not save simply runs, once.
@@ -3095,7 +3138,7 @@ function dispatch(id,el){
  try{let r=fn();if(r&&typeof r.catch==='function')r.catch(e=>{console.error(e);problem(e?.message||'Something went wrong. Try again.')})}
  catch(e){if(e===SAVE)label=guard.label;else{guard=null;restoreInto(before);console.error(e);return toast('This view needs a refresh. Reopen it from the menu.')}}
  let g=guard;guard=null
- if(label===null)return caughtUp() // an action that saved nothing; it may have closed a form the screens were waiting on
+ if(label===null){landFocus(mark);return caughtUp()} // an action that saved nothing; it may have closed a form the screens were waiting on
  let after=clone(db);restoreInto(before);delete db.merging;delete db.unmerging
  // Put the screen back as it was when the button was pressed (the dry run may have closed a confirmation).
  stack=ui.stack;for(let [f,keep,sc,fo] of ui.frames){f.preserve=keep;f.scroll=sc;f.focus=fo}panel.replaceChildren(...ui.nodes);if(ui.open&&!panel.open){panel.showModal();document.body.classList.add('dialog')}panel.scrollTop=ui.scroll
@@ -3114,6 +3157,7 @@ function dispatch(id,el){
   const asWas=!typed&&(!stack.length||known.has(stack.at(-1)))
   if(result.reload&&live&&area!=='gate'){settleView();paint();if(panel.open&&asWas)draw()}
   else if(panel.open&&asWas)draw();else paint()
+  landFocus(mark)
  }).catch(e=>{
   if(!e?.code)console.error(e)
   // The record changed elsewhere, or the shortlist is out of date: read everything again and show the page as it now stands.
