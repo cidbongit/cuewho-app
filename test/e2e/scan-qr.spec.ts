@@ -101,3 +101,17 @@ test('practice mode has no camera scan', async ({ page }) => {
   await page.goto('/'); await page.getByRole('button', { name: /practice/i }).click(); await page.locator('#platCapture').click()
   await expect(panel(page).getByRole('button', { name: 'Scan business card' })).toBeVisible(); await expect(panel(page).getByRole('button', { name: 'Scan a QR code' })).toHaveCount(0)
 })
+
+// Tidy-up, 25 December 2026. A contact holds six numbers and four emails; a code with more says so on the draft.
+test('a code with more numbers than a contact holds: the draft says how many were left out', async ({ page }) => {
+  const many = ['BEGIN:VCARD', 'VERSION:3.0', 'FN:Kemi Lawal', ...Array.from({ length: 8 }, (_, i) => 'TEL:+234803000070' + i), 'EMAIL:kemi@lawal.example', 'END:VCARD'].join('\r\n')
+  await camera(page, many); await start(page)
+  await expect(field(page, 'name')).toHaveValue('Kemi Lawal')
+  await expect(panel(page).locator('#cwCode')).toContainText('2 more numbers in the code were left out: a contact holds six.')
+  await expect(panel(page).locator('#cwCode')).toContainText('Check each one before you save.')
+})
+test('a code that fits says nothing about anything left out', async ({ page }) => {
+  await camera(page, CARD); await start(page)
+  await expect(panel(page).locator('#cwCode')).toContainText('QR code read.')
+  await expect(panel(page).locator('#cwCode')).not.toContainText('left out')
+})

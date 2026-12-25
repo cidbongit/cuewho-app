@@ -17,9 +17,9 @@ const phoneOf = s => { const v = cardPhone(String(s ?? '').replace(/^tel:/i, '')
 // character is left out altogether: on a card it would become a mail link.
 const emailOf = s => { const v = String(s ?? '').trim().toLowerCase(); return PLAIN_EMAIL.test(v) && v.length <= 160 ? v : '' }
 const webOf = s => { const v = String(s ?? '').trim(); return v.length <= LIMIT.website && (WEB.test(v) || DOMAIN.test(v)) ? v : '' }
-/** @typedef {{kind: 'contact'|'link'|'number'|'email'|'other', values: Record<string, string>, phones: {value: string, label: string, whatsapp: boolean}[], emails: string[], main: {label: string, whatsapp: boolean}}} Code */
+/** @typedef {{kind: 'contact'|'link'|'number'|'email'|'other', values: Record<string, string>, phones: {value: string, label: string, whatsapp: boolean}[], emails: string[], main: {label: string, whatsapp: boolean}, left: {phones: number, emails: number}}} Code */
 /** @returns {Code} */
-const nothing = () => ({ kind: 'other', values: {}, phones: [], emails: [], main: { label: 'mobile', whatsapp: false } })
+const nothing = () => ({ kind: 'other', values: {}, phones: [], emails: [], main: { label: 'mobile', whatsapp: false }, left: { phones: 0, emails: 0 } })
 
 /** The details a card of numbers and emails comes to: the main ones in `values`, the rest beside them. */
 function contact(fields, tels, mails) {
@@ -32,6 +32,8 @@ function contact(fields, tels, mails) {
   const addresses = [...new Set(mails.filter(Boolean))]
   if (addresses[0]) v.email = addresses[0]
   out.emails = addresses.slice(1, 4)
+  // A contact holds six numbers and four emails. What a code has beyond that is counted, so the screen can say so.
+  out.left = { phones: Math.max(0, numbers.length - 6), emails: Math.max(0, addresses.length - 4) }
   out.kind = Object.keys(v).length ? 'contact' : 'other'
   return out
 }

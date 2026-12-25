@@ -39,10 +39,10 @@ test('the shorter MECARD form is read too', () => {
   expect(JSON.stringify(c)).not.toMatch(/golf|1980/)
 })
 test('a code that is only a link gives the link and says it is a link; a WhatsApp link with a number gives the number, marked', () => {
-  expect(parseCode('https://cards.example/p/musa-bello?ref=qr')).toEqual({ kind: 'link', values: { website: 'https://cards.example/p/musa-bello?ref=qr' }, phones: [], emails: [], main: { label: 'mobile', whatsapp: false } })
+  expect(parseCode('https://cards.example/p/musa-bello?ref=qr')).toEqual({ kind: 'link', values: { website: 'https://cards.example/p/musa-bello?ref=qr' }, phones: [], emails: [], main: { label: 'mobile', whatsapp: false }, left: { phones: 0, emails: 0 } })
   expect(parseCode('WWW.Example.org/team')).toMatchObject({ kind: 'link', values: { website: 'WWW.Example.org/team' } })
   for (const wa of ['https://wa.me/2348030000301', 'https://wa.me/+2348030000301?text=Hello', 'https://api.whatsapp.com/send?phone=2348030000301&text=Hi', 'https://api.whatsapp.com/send/?phone=%2B2348030000301'])
-    expect([wa, parseCode(wa)]).toEqual([wa, { kind: 'number', values: { phone: '+2348030000301' }, phones: [], emails: [], main: { label: 'mobile', whatsapp: true } }])
+    expect([wa, parseCode(wa)]).toEqual([wa, { kind: 'number', values: { phone: '+2348030000301' }, phones: [], emails: [], main: { label: 'mobile', whatsapp: true }, left: { phones: 0, emails: 0 } }])
   expect(parseCode('https://wa.me/qr/ABCDEFGH1234').kind).toBe('link') // a WhatsApp code with no number in it is only a link
 })
 test('a code that holds a number or an email gives that', () => {
@@ -53,7 +53,7 @@ test('a code that holds a number or an email gives that', () => {
 test('anything else is not a contact card, and nothing is taken from it', () => {
   for (const other of ['WIFI:T:WPA;S:Office;P:secret-password;;', 'Table 12', '', '   ', 'bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', 'javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'file:///etc/passwd',
     'BEGIN:VEVENT\nSUMMARY:Launch\nEND:VEVENT', 'tel:', 'mailto:not-an-address', null, undefined, 42])
-    expect([String(other), parseCode(other as any)]).toEqual([String(other), { kind: 'other', values: {}, phones: [], emails: [], main: { label: 'mobile', whatsapp: false } }])
+    expect([String(other), parseCode(other as any)]).toEqual([String(other), { kind: 'other', values: {}, phones: [], emails: [], main: { label: 'mobile', whatsapp: false }, left: { phones: 0, emails: 0 } }])
 })
 test('what a code holds is kept within the lengths of the form, and stays plain text', () => {
   const long = 'BEGIN:VCARD\nFN:' + 'A'.repeat(400) + '\nORG:<img src=x onerror=alert(1)>\nTITLE:' + 'T'.repeat(400) + '\nURL:javascript:alert(1)\nEMAIL:not an email\nTEL:call me\n' + Array.from({ length: 12 }, (_, i) => 'TEL:+23480300005' + String(i).padStart(2, '0')).join('\n') + '\nEND:VCARD'
@@ -111,4 +111,16 @@ test('a home address is not taken however the code writes it: a quoted label bef
   // a work address written the same ways is still taken
   for (const text of [vc('ADR;LABEL="Suite 5: Marina Towers";TYPE=WORK:;;12 Marina Rd;Lagos;;;NG'), vc('item1.ADR;type=pref:;;12 Marina Rd;Lagos;;;NG', 'item1.X-ABLabel:_$!<Work>!$_'), vc('ADR;TYPE=HOME:;;4 Private Close;Kaduna;;;Nigeria', 'ADR;TYPE=WORK:;;12 Marina Rd;Lagos;;;NG')])
     expect(parseCode(text).values).toMatchObject({ address: '12 Marina Rd, Lagos, NG', city: 'Lagos' })
+})
+
+// Tidy-up, 25 December 2026: a contact holds six numbers and four emails. A code with more used to lose the rest
+// without a word; now it says how many it left out, so the screen can tell the member.
+test('a code with more numbers or emails than a contact holds says how many it left out', () => {
+  const tel = (n: number) => Array.from({ length: n }, (_, i) => 'TEL:+23480300006' + String(i).padStart(2, '0'))
+  const mail = (n: number) => Array.from({ length: n }, (_, i) => `EMAIL:a${i}@many.example`)
+  const big = parseCode(['BEGIN:VCARD', 'FN:Many Lines', ...tel(9), 'TEL:+2348030000600', ...mail(6), 'END:VCARD'].join('\n')) // one number twice: counted once
+  expect(big.phones).toHaveLength(5); expect(big.emails).toHaveLength(3)
+  expect(big.left).toEqual({ phones: 3, emails: 2 })
+  expect(parseCode(['BEGIN:VCARD', 'FN:Just Fits', ...tel(6), ...mail(4), 'END:VCARD'].join('\n')).left).toEqual({ phones: 0, emails: 0 })
+  expect(parseCode('https://cards.example/p/x').left).toEqual({ phones: 0, emails: 0 })
 })

@@ -2974,7 +2974,8 @@ function scanCard(action='',given=null){
   if(c.values.phone&&val('phone',draft).value===c.values.phone){let kind=val('phoneKind',draft),wa=val('phoneWa',draft);if(kind)kind.value=c.main.label;if(wa)wa.checked=!!c.main.whatsapp}
   pts.offer(c.phones,c.emails);n+=c.phones.length+c.emails.length
   let link=c.kind==='link'?webAddress(c.values.website):''
-  box.innerHTML=c.kind==='contact'?hint('QR code read. '+n+' '+(n===1?'detail':'details')+' taken from it. Check each one before you save.','good','ScanLine')
+  let more=(k,one,many,holds)=>k?k+' more '+(k===1?one:many)+' in the code '+(k===1?'was':'were')+' left out: a contact holds '+holds+'. ':''
+  box.innerHTML=c.kind==='contact'?hint('QR code read. '+n+' '+(n===1?'detail':'details')+' taken from it. '+more(c.left?.phones,'number','numbers','six')+more(c.left?.emails,'email','emails','four')+'Check each one before you save.','good','ScanLine')
    :c.kind==='link'?hint('This code is a link, not a card. CueWho has not opened it. It is in Website: open it yourself to read the details, then type them here.','','Link2')+(link?`<p><a class="link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${ic('ExternalLink',15)}<span>Open link</span></a></p>`:'')
    :c.kind==='number'?hint(c.main.whatsapp?'This code is a WhatsApp link. The number is in Phone, marked On WhatsApp.':'This code holds a phone number. It is in Phone.','','ScanLine')
    :hint('This code holds an email address. It is in Email.','','ScanLine')
