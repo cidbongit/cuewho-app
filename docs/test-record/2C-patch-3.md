@@ -83,4 +83,22 @@ code it fails (72 rows held instead of 0), and passes with it back.
 
 ## Deployment
 
-Not yet approved. Two steps, in this order: migration 13 on the live database; then the site. No service deploy.
+Approved by Felix at 22:25 on 25 December 2026 ("apply migration 13 to the live database, merge `tidy-loose-ends` into
+`main` on GitHub, and put the site zip in your "Web App" folder"). Two steps: the migration, then the site. No service
+deploy.
+
+- **Migration 13.** Applied at 22:28 (recorded by Supabase as `20261225212822 tidy`, the thirteenth).
+  - *Before, read only:* twelve migrations; the ledger had five columns and five rows, one of them a merge; no merge
+    was on record; `merge_people` and `undo_merge` had the fingerprints of migrations 11 and 12.
+  - *How:* not by sending the 27,000 characters of the file, which would have had to be retyped. A short form
+    (`docs/ops/applied/migration-13-as-applied-live.sql`) adds the column and its rule, then changes the two functions
+    where they stand. It refuses to run unless each function is exactly as migrations 11 and 12 left it, and unless
+    each result has the fingerprint of the function in the file. It was rehearsed first on a test database put back
+    to migration 12: text, owner, grants and settings came out identical to a database built from the file, and a
+    second run was refused.
+  - *After, read only:* the ledger has the sixth column `keep_id` and the rule `keep_id IS NULL OR kind = 'merge'`;
+    its five rows are there, none naming a contact; `merge_people` is `491fc09d…` and `undo_merge` is `1445b29c…`,
+    the fingerprints of the file's functions; both are still owned by `postgres`, run by `cue_service`, with the
+    same search path; the service's login still cannot read the ledger.
+- **Site.** `cuewho_test_site_2C_patch3_20261225_2230.zip` (sha256 `9e8189c7e4c795c2…`, 3,830,345 bytes), seven files.
+  Merged into `main`. Waiting for Felix to upload it.
