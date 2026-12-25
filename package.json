@@ -9,7 +9,8 @@
     "test": "vitest run",
     "build": "node tools/build.mjs",
     "dev": "node --experimental-strip-types tools/dev-server.ts",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "restore-drill": "node --experimental-strip-types tools/restore-drill.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.0",

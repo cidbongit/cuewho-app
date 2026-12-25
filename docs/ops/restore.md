@@ -1,8 +1,12 @@
 # Restoring the CueWho database from a backup
 
-Status: written for release 1C on 23 December 2026. **These steps have not been run.** The restore exercise in the
-engineering pack (X12: restore within 4 hours, lose at most 15 minutes of changes) is not part of Stage 1 and
-needs its own go-ahead, because it restores the live project.
+Status: rewritten on 25 December 2026 (repair 4, after the independent review of Stage 2). Steps 2, 4 and 5 have
+been rehearsed, on a database built here from the migration files, with a real backup file made by `pg_dump` and
+restored by `pg_restore` (`npm run restore-drill`; the result is at the end). **Steps 1, 3, 6 and 7 have not been
+run:** they happen in the Supabase dashboard on the live project, and a rehearsal of those needs its own go-ahead.
+
+The earlier version of this page (release 1C) is withdrawn. Followed as written, it would have deleted contacts the
+member never deleted: see "What was wrong with the earlier procedure".
 
 ## What exists
 
@@ -10,53 +14,131 @@ needs its own go-ahead, because it restores the live project.
   day for seven days. Point-in-time recovery is a paid add-on and is not switched on.
 - So a restore can lose up to a day of changes, and a deleted record can still exist in a backup for up to seven
   days. The screens and the privacy notice say "up to seven days" for that reason.
-- `cue.erasures` is the deletion ledger: one row per deletion with the receipt id, the kind of record, the
-  record's id and the time. Rows are kept for 35 days, longer than any backup. It holds no names and no text.
+- `cue.erasures` is the ledger. Rows are kept for 35 days, longer than any backup. It holds a receipt id, a kind,
+  a record id and a time: no names and no text. Since release 2D.2 it holds two kinds of row that are **not**
+  deletions:
+
+  | Kind | What it records | Is it a deletion? |
+  |---|---|---|
+  | `account` | A member deleted their account | Yes |
+  | `person`, `fact`, `link`, `task`, `project`, `request` | A member deleted that record | Yes |
+  | `meeting` (since 2A) | A member deleted a "met" history line | Yes |
+  | `photo` (since 2B) | A member removed a photo | Yes |
+  | `merge` (since 2D.2) | Two contacts were merged; the record id is the one merged away | **No** |
+  | `unmerge` (since 2D.2) | A merge was undone; the record id is the contact that came back | **No** |
+
+- A photo is kept inside the database, so a backup holds photos too, and a restore brings back a removed one
+  until the replay below removes it again.
 
 ## Why the ledger matters
 
-A backup taken before a deletion still contains the deleted record. Restoring it would bring the record back.
-Before the service is reopened after a restore, every deletion made since the backup was taken has to be applied
-again.
+A backup taken before a deletion still contains the deleted record. Restoring it brings the record back. Before the
+service is reopened after a restore, every deletion made since the backup has to be applied again.
+
+Merges need care. A merge made since the backup is simply lost by the restore: the two contacts are back as two,
+which loses nothing. Two cases need action, and the replay script handles both:
+
+1. **A merge the backup holds was undone afterwards, and then one of the two was deleted.** In the backup the two
+   are still one contact, so the deletion would find nothing. The undo is applied again first.
+2. **A contact was merged into another since the backup, and that other was then deleted** (or merged onward). The
+   member no longer has either. The restore brings the first one back on its own, so it is removed.
+
+## Who does what
+
+- **Felix**, in the Supabase dashboard: steps 1, 3 and 6 (closing the service, choosing the backup, reopening).
+- **Claude**, through the Supabase connector, each statement approved by Felix: steps 2, 4 and 5. The three files
+  are in this folder and are run exactly as they are.
 
 ## Steps
 
-1. Close the service first. In the Supabase dashboard, set the edge function `api` secret `CUE_DB_URL` to an
-   invalid value, or remove the Vault entry `cue_service_login`; the function then answers 500 to everything
-   (this behaviour is tested in `test/entry/smoke.mjs`). Members see "Something went wrong" and nothing is read
-   or written.
-2. Before restoring, copy the ledger out of the current database, because the restore will replace it with the
-   older one:
-
-   ```sql
-   select id, kind, record_id, erased_at, expires_at from cue.erasures order by erased_at;
-   ```
-
-   Save the result somewhere outside the database. It holds ids and times only.
-3. In the Supabase dashboard: Database, Backups, choose the backup, Restore. The project is unavailable while it
-   runs.
-4. Apply the saved deletions again, oldest first, as the database owner. For each saved row with
-   `erased_at` later than the backup's time:
-
-   - `kind = 'account'`: `delete from cue.accounts where id = '<record_id>'; delete from auth.users where id = '<record_id>';`
-   - any other kind: delete the row with that id from its table (`people`, `facts`, `links`, `tasks`, `projects`,
-     `requests`). Deleting a person removes their notes, follow-ups, history and routes with them.
-
-   Then put the saved ledger rows back into `cue.erasures`, so the record of each deletion survives the restore.
-5. Check before reopening:
-   - `select count(*) from cue.erasures e join cue.people p on p.id = e.record_id;` (and the same for the other
-     tables) returns 0: nothing in the ledger still exists.
-   - `docs/ops/schema-fingerprint.sql` gives the same digests as a database built from the migration files.
+1. **Close the service.** In the Supabase dashboard, set the edge function `api` secret `CUE_DB_URL` to an invalid
+   value, or remove the Vault entry `cue_service_login`. The function then answers 500 to everything (tested in
+   `test/entry/smoke.mjs`). Members see "Something went wrong" and nothing is read or written. Do this first, so
+   nothing is deleted between step 2 and step 3.
+2. **Copy the ledger out.** Run `restore-save.sql` on the live database, as the database owner. It returns one
+   piece of text. Keep that text outside the database (a file on Felix's computer, and in the chat). It holds ids
+   and times only: the ledger, and which contacts are at that moment merged into another.
+3. **Restore.** In the Supabase dashboard: Database, Backups, choose the backup, Restore. The project is
+   unavailable while it runs. Note which backup was chosen and its time.
+4. **Apply the deletions again**, on the restored database, as the database owner:
+   - a. Run the text saved in step 2. It makes a schema of its own, `cue_restore`, beside the restored data, and
+     ends by saying how many rows it holds.
+   - b. Run `restore-replay.sql`. It is one statement: if any part fails nothing is changed, and it can be run
+     again. It works out for itself which ledger rows are newer than the backup (those the restored ledger does
+     not hold), so no time is typed in. It applies them oldest first, handles the two merge cases above, and puts
+     every saved ledger row back.
+   - c. Read what it did: `select kind, did, count(*) from cue_restore.report group by 1, 2;`
+5. **Check before reopening.**
+   - Run `restore-check.sql`. It must return no rows. Each row it returns is something the ledger says was
+     deleted that still exists.
+   - Run `schema-fingerprint.sql` and compare with a database built from the migration files. Every value must be
+     equal, with one allowance: after a restore from a logical backup, `cons` can differ (three constraints are
+     worded with fewer brackets, with the same meaning). `cons_flat` must be equal. The values after migration 11:
+     `cols 8f52e07d…`, `cons 481bf45b…`, `cons_flat 65e19455…`, `idx 94050dff…`, `pol 74448f0b…`,
+     `trg 47a49350…`, `fn a3fb7f18…`, `rls ecbb7971…`, 25 tables, 24 policies.
    - Sessions: sign-ins ended before the backup time are valid again in a restored `auth` schema. Sign everyone
      out (Authentication, Users, sign out all) so each member signs in afresh.
-6. Reopen: restore the function's secret or the Vault entry, then run the live checks in the test record (health,
-   401 without a token, a founder reads their own people).
-7. Tell the members what happened, what time the data was restored to, and that anything they saved after that
-   time needs entering again.
+   - Remove the working schema when the checks have passed: `drop schema cue_restore cascade;`
+6. **Reopen.** Put back the function's secret or the Vault entry, then run the live checks in the latest test
+   record: health, 401 without a token, a founder reads their own people.
+7. **Tell the members** what happened, the time the data was restored to, and that anything saved after that time
+   needs entering again. A merge made after that time needs making again; a merge undone after that time has been
+   undone again for them.
+
+## What was wrong with the earlier procedure
+
+- It said to delete "the row with that id from its table" for every ledger row newer than the backup. For a
+  `merge` row that id is a contact the member merged, not one they deleted: the contact would have been deleted,
+  with the notes the member still had.
+- Its check, "nothing in the ledger still exists", fails on a correct database as soon as one merge has been
+  undone, because the contact that came back is in the ledger. On 25 December 2026 the live ledger already held
+  one `merge` row and one `unmerge` row.
+- It did not know `meeting` and `photo` rows.
+- It asked for the backup's time to be typed in. The replay now needs none.
+
+A test (`test/db/restore.test.ts`) now fails if a new kind of ledger row is added to the database without the
+replay being taught it.
+
+## The drill of 25 December 2026
+
+`npm run restore-drill`, on PostgreSQL built here from the eleven migration files. Two invented members. Before
+the backup: fifteen contacts, a merge, two meetings, a photo, one deletion. After it: three contacts deleted, a
+note deleted, three merges, two undos, a meeting and a photo removed, a contact added, and one member's account
+deleted.
+
+| Step | Time (one run) | Result |
+|---|---|---|
+| Backup taken (`pg_dump`, custom format) | 72 ms | 167 KB |
+| Step 2: ledger and live merges copied out | 1 ms | 20 lines, ids and times only |
+| Step 3: backup restored (`pg_restore`) | 251 ms | On the backup alone, 7 of the 12 lines below were wrong: deleted things were back |
+| Step 4a: saved text run | 4 ms | |
+| Step 4b: replay | 23 ms | 3 contacts, 1 note, 1 meeting, 1 photo and 1 account deleted again; 1 undo applied again; 1 contact removed that had been merged into a deleted one; 3 merges left alone |
+| Step 5: check | 1 ms | No rows |
+| Step 5: schema | 50 ms | Equal, with `cons` worded differently and `cons_flat` equal |
+| Replay run a second time | 3 ms | Nothing changed |
+
+After the restore and the replay, all twelve were as they should be: an untouched contact and its note there; a
+contact deleted before the backup not there; a contact deleted after it, and its note, not there; a deleted note
+gone and its contact kept; a contact merged into a deleted one gone; a contact that was only merged still there
+with its note; a contact unmerged and then deleted gone, and the one it had been merged into kept; two contacts
+merged and unmerged both there; a deleted meeting gone and the other kept; a deleted photo gone; the deleted
+account, its contacts and its sign-in gone; the other account there.
+
+The drill found one thing the earlier page had wrong: its schema check would have failed after a real restore,
+for the bracket wording above. Supabase's own pages say small databases are backed up logically; which kind this
+project's backups are was not confirmed.
 
 ## Not covered
 
-- A restore to a second project to rehearse this without touching the live one. That is the sensible way to run
-  X12 and should be done before anyone beyond the founders is invited.
-- Step 4 by script. It is written out by hand above; with two members that is workable. It should become a
-  reviewed script before the pilot.
+- **The restore in the dashboard itself, and closing and reopening the service.** The honest way to rehearse them
+  is Supabase's "restore to a new project", which makes a second, separately billed project from a backup and
+  leaves the live one alone. That needs a go-ahead with the cost shown, and should be done before anyone beyond
+  the founders is invited. It would also settle the 4-hour target in the engineering pack (X12), which this drill
+  cannot: the database steps here took under a second on a few dozen rows.
+- **A contact merged into a second contact that was itself merged into a third, all since the backup.** The
+  ledger does not record which contact a merge went into, so the replay cannot tell this from "merged into a
+  deleted contact", and removes the first contact. The third contact is unaffected. Recording the kept contact's
+  id on a `merge` row (an id only) would close this; it is a database change and has not been made.
+- **Sign-in records.** A member who signed up after the backup has no sign-in after the restore and has to be
+  invited again. An account deleted after the backup has its sign-in removed again by the replay.
+- **Two members acting at the same moment as step 2.** Step 1 closes the service first for that reason.
