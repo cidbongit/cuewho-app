@@ -51,9 +51,21 @@ check), `routes/merge.ts`, `routes/photos.ts`, `routes/export.ts`. Seven files.
    check changes in the third batch.
 4. **The readable Excel export does not yet show the new lines.** The complete copy (JSON) does. Third batch.
 5. No second reviewer read this branch.
+6. **On the live address, a badly written path does not reach the service.** Checked after the deploy: Supabase's
+   front door (Cloudflare) answers such a path itself with "400 Bad Request", before the service sees it. The
+   service's own "Not found" answer is tested locally and is the second line of defence; it is not what a caller
+   on the live address receives. The screens never write such a path.
+7. **The deploy workflow fetches "latest" each run**, which is why GitHub's limit could stop it. Fixing the tool to
+   one version would remove that lookup. Not changed; Felix's decision.
 
 ## Deployment
 
 Approved by Felix at 03:00 on 25 December 2026 ("merge"). One step: the service. No migration and no site upload.
 
-- **Service.** Merged into `main`. Waiting for the deploy-service workflow.
+- **Service.** Merged into `main` (`7b52b4b`). The first run of the deploy-service workflow (03:01) failed before
+  the deploy step: the step that fetches the Supabase command-line tool asked GitHub for the latest version and
+  was refused ("rate limit exceeded"). Nothing was deployed by it; version 12 stayed active, checked. Felix ran the
+  same run again and reported green at 03:09. Version 13 is active, deployed at 03:09:04 Lagos. All 33 deployed
+  files are identical to `main` by sha256; `http.ts` holds both new refusals and `routes/merge.ts` the notice
+  check. From the test site's origin, without signing in: health answers 200; reading people, making a merge and
+  the export each answer 401 E13.
