@@ -45,4 +45,7 @@ takes on a phone, and lose the keyboard. Reading the code for that fault showed 
 
 ## Deployment
 
-Not yet approved. One step: the site.
+Approved by Felix at 08:50 on 25 December 2026 ("YES"). One step: the site.
+
+- **Site.** `cuewho_test_site_2C_patch2_20261225_0850.zip` (sha256 `cc3bae3a051ff0d0…`, 3,829,474 bytes), seven files.
+  Merged into `main`. Waiting for Felix to upload it.
