@@ -46,3 +46,20 @@ test('a page that does not know its own script name (a local build) never checks
   const e = env([page('app.bbbbbbbbbbbbbbbb.js')], null)
   await e.w.check(); expect(e.calls.length).toBe(0); expect(e.shown).toEqual([])
 })
+
+// 25 December 2026: a founder's phone kept an old page across a release that changed the privacy notice. The old page
+// offered the old notice, which the service refused, and the bar could not be seen under the notice screen. The
+// screens can now ask outright whether this page is out of date.
+test('asked outright, the page says whether a different build is published, without waiting its minute, and shows the bar', async () => {
+  const e = env([page('app.aaaaaaaaaaaaaaaa.js'), page('app.bbbbbbbbbbbbbbbb.js'), page('app.bbbbbbbbbbbbbbbb.js')])
+  expect(await e.w.stale()).toBe(false); expect(e.shown).toEqual([])
+  expect(await e.w.stale()).toBe(true); expect(e.shown).toEqual(['app.bbbbbbbbbbbbbbbb.js'])       // straight away, not a minute later
+  expect(await e.w.stale()).toBe(true); expect(e.shown).toEqual(['app.bbbbbbbbbbbbbbbb.js'])       // the bar is shown once
+  expect(e.calls.every(c => c[0] === '/' && c[1].cache === 'no-store' && c[1].credentials === 'omit')).toBe(true)
+})
+test('asked outright with no network, an error page or an unreadable page, the answer is no; a local build is never out of date', async () => {
+  const e = env([new Error('offline'), 503, '<html>no script here</html>'])
+  expect([await e.w.stale(), await e.w.stale(), await e.w.stale()]).toEqual([false, false, false]); expect(e.shown).toEqual([])
+  const local = env([page('app.bbbbbbbbbbbbbbbb.js')], null)
+  expect(await local.w.stale()).toBe(false); expect(local.calls).toEqual([])
+})

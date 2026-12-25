@@ -271,6 +271,8 @@ html:has(#personalLayer){scroll-padding-top:calc(var(--headH) + 10px)}
    screen; on a narrow one, above the bottom tabs and clear of where a toast appears. */
 #newVersion{position:fixed;top:calc(11px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:45;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:8px 8px 8px 16px;border-radius:14px;background:#211b38;color:#fff;font-size:.92rem;line-height:1.35;box-shadow:0 8px 30px #170d3c35}
 #newVersion[hidden]{display:none}
+/* On an open form the bar sits at the foot of the form, clear of its title and its Close button. */
+dialog #newVersion{top:auto;bottom:calc(14px + env(safe-area-inset-bottom));max-width:min(calc(100% - 24px),546px)}dialog:not(.centered) #newVersion{left:auto;right:min(50%,285px);transform:translateX(50%)}
 #newVersion button{flex:none;min-height:38px;padding:0 14px;border:0;border-radius:10px;background:#fff;color:#211b38;font:inherit;font-weight:600;cursor:pointer}
 #newVersion button:focus-visible{outline:2px solid #b9a8ff;outline-offset:2px}
 @media (max-width:900px){#newVersion{top:auto;bottom:calc(142px + env(safe-area-inset-bottom))}}

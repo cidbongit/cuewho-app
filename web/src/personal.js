@@ -1904,14 +1904,26 @@ async function enter(){
  await enterLive()
 }
 // The notice has changed since this member accepted it. They read and accept the new one before going in.
-function noticeChanged(had=''){
+// A page left open across a release is itself out of date: it would offer the notice it was built with, which the
+// service no longer takes, and the member could never get past it. It says so and offers a reload instead.
+function updated(){
+ closeAll();area='gate';paint()
+ modal('S04','CueWho has been updated',()=>para('This page was opened before the update, so it cannot show you the current privacy notice. Reload it to carry on. Nothing you have saved is affected.')+actionsRow(btn('Not now',async()=>{await hooks.auth.signOut(false);lock('')}),cta('Reload',()=>location.reload(),'Check')))
+}
+async function noticeChanged(had=''){
+ if(await hooks.outOfDate?.())return updated()
  closeAll();area='gate';paint()
  // What is new depends on the notice this member last accepted. Someone coming from before release 2D.2 is also told what that release added.
  // 0: from the notice just before this one. 1: from the one before that (before a contact's other cards). 2: before the member's own cards. 3: earlier still.
  const behind=had==='founder-test-2027-04'?0:had==='founder-test-2027-03'?1:had==='founder-test-2027-02'?2:3
  modal('S04','The privacy notice has changed',()=>para('You can now bring in someone you already know. “Pick from phone contacts” opens your phone’s own picker: you choose one contact, and CueWho receives that contact’s name, numbers and emails as a draft, and nothing else from your address book. “Search your connections file” reads a file you choose on your phone, so that you can search it; the file is never sent to CueWho. Only a person you review and save is kept.')+(behind>=1?para('A contact can now have more than one card, for someone with more than one business or role. And “Save to my phone’s contacts” hands a contact’s name, business details, numbers and emails to your phone’s own contacts, when you tap it. Once there, your phone may copy them to Google or Apple.'):'')+(behind>=2?para('CueWho can now keep your own cards: your name, role, organisation, phone numbers, email, website and city, for each business or role you add. Nobody sees a card until you show its QR code or share it as a contact file. Showing or sharing a card hands those details to whoever receives it.'):'')+(behind>=3?para('CueWho can also keep a photo of a contact, when you choose to and they have agreed; several numbers for a person, with a mark for the ones on WhatsApp; and, for 30 days, the record that lets you undo a merge of two contacts. Tapping “WhatsApp” or “Open in maps” hands that number or address to WhatsApp or Google.')+para('The notice also covers the selfie and the card picture, as before. It says how each is kept, who can see it and how to remove it.'):para('Everything else in the notice is as before.'))+para('Nothing you have already saved has changed.','meta')+linkBtn('Read the privacy notice',()=>notice(true),'ShieldCheck')+check('accept','I have read and accept the updated privacy notice.',false,'required')+actionsRow(btn('Not now',async()=>{await hooks.auth.signOut(false);lock('')}),cta('Accept and continue',async()=>{
   if(!valid())return
-  try{await hooks.store.acceptNotice(NOTICE)}catch(e){return problem(e.message)}
+  try{await hooks.store.acceptNotice(NOTICE)}catch(e){
+   // Refused as "not the current notice": this page and the service disagree about which notice is current.
+   if(e?.code!=='E00')return problem(e.message)
+   if(await hooks.outOfDate?.())return updated()
+   return problem(e.message+' CueWho may be part-way through an update. Try again in a few minutes.')
+  }
   await enterLive()
  },'Check')))
 }

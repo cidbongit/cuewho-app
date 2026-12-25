@@ -39,7 +39,8 @@ if (__DEV__) {
   if (as) { let ended = () => {}; auth = { token: async () => `test:${as}:${session}`, refresh: async () => false, signedIn: async () => true, signOut: async () => {}, forget() {}, set ended(fn) { ended = fn }, get ended() { return ended } } }
 }
 const store = createServiceStore(createApi(__API_BASE__, auth))
-const api = personal(scoped, platformAccount, { stage: { BUILD, SIGNED_IN }, store, auth, reader: __READER__ })
+let watcher = null // set below; the screens ask it whether this page is out of date
+const api = personal(scoped, platformAccount, { stage: { BUILD, SIGNED_IN }, store, auth, reader: __READER__, outOfDate: () => watcher ? watcher.stale() : false })
 // A reload: show a neutral page while the kept sign-in is checked, then the member's own page or the sign-in page.
 api.opening()
 auth.signedIn().then(yes => yes ? api.enter() : api.gate(), () => api.gate())
@@ -49,10 +50,16 @@ newer.id = 'newVersion'; newer.hidden = true; newer.setAttribute('role', 'status
 newer.innerHTML = '<span>A new version of CueWho is available.</span><button type="button">Reload</button>'
 newer.querySelector('button').onclick = () => location.reload()
 document.body.append(newer)
-watchVersion({
+// An open form covers the page and everything on it, so while a form is open the bar sits on the form, where it can
+// be seen and pressed; when the forms close it goes back to the page. (A form redraws by replacing its contents,
+// which takes the bar out: it is put back each time.)
+const form = document.getElementById('panel')
+const place = () => { if (newer.hidden) return; const home = form?.open ? form : document.body; if (newer.parentNode !== home) home.append(newer) }
+if (form) new MutationObserver(place).observe(form, { childList: true, attributes: true, attributeFilter: ['open'] })
+watcher = watchVersion({
   running: document.querySelector('script[src^="app."]')?.getAttribute('src') ?? null,
   fetchFn: (url, init) => fetch(url, init),
-  show: () => { newer.hidden = false },
+  show: () => { newer.hidden = false; place() },
   visible: () => document.visibilityState === 'visible',
   onVisible: fn => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fn() }),
   every: (fn, ms) => setInterval(fn, ms),
