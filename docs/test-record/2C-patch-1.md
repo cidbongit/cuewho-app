@@ -62,4 +62,7 @@ Files: `web/src/version.js`, `main.js`, `personal.js`, `styles.css`.
 
 ## Deployment
 
-Not yet approved. One step: the site.
+Approved by Felix at 07:34 on 25 December 2026 ("yes"). One step: the site.
+
+- **Site.** `cuewho_test_site_2C_patch1_20261225_0734.zip` (sha256 `440a17f7331c2b04…`, 3,829,253 bytes), seven files.
+  Merged into `main`. Waiting for Felix to upload it.
