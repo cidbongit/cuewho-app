@@ -3,6 +3,11 @@
 const unique = a => [...new Set(a)], clean = x => String(x || '').trim()
 const norm = s => clean(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
+// A plain email address: a name, one @, a host with a dot. Nothing a mail link would read as more than an address
+// (no ?, &, #, %, comma, slash or space), so a link made from it cannot carry a hidden copy, subject or body.
+export const PLAIN_EMAIL=/^[a-z0-9][a-z0-9._+'-]*@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i
+/** The mail link for an address, or '' when it is not a plain address. */
+export const mailLink=v=>typeof v==='string'&&v.length<=160&&PLAIN_EMAIL.test(v)?'mailto:'+v:''
 export function cardPhone(s){
  let v=String(s||'').trim().replace(/^(\+\d{1,3})\s*\(0\)/,'$1').replace(/[\s().‐‑–—-]/g,'').replace(/^00/,'+')
  if(/^0[789]\d{9}$/.test(v))return '+234'+v.slice(1)

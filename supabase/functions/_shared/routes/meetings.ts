@@ -15,6 +15,10 @@ export const MEETING_LIMITS = { event: 160, venue: 140, note: 800 }
 const noon = (day: string) => new Date(`${day}T12:00:00+01:00`).toISOString()
 const metOn = (ctx: Ctx, v: unknown) => isoDate(v, 'The date you met', { notAfter: ctx.today })
 const summaryOf = (event: string, venue: string) => [event, venue].filter(Boolean).join(' · ') || 'Met in person'
+// A `met` line from before release 2A has no meeting: its summary is what the screen showed as the event. A summary
+// longer than an event may be is not cut: the event takes the start of it, and all of it is carried into the note.
+const earlier = (summary: string) => summary === 'Met in person' ? { event: '', carried: '' }
+  : { event: summary.slice(0, MEETING_LIMITS.event), carried: summary.length > MEETING_LIMITS.event ? summary : '' }
 const words = (b: Record<string, unknown>) => ({
   event: text(b.event, 'Event or occasion', MEETING_LIMITS.event), venue: text(b.venue, 'Where you met', MEETING_LIMITS.venue),
   note: text(b.note, 'Your meeting note', MEETING_LIMITS.note) })
@@ -43,11 +47,15 @@ export const meetingRoutes: Route[] = [
     if (!rows.length) throw notFound()
     const was = rows[0]
     if (was.version !== version) throw changed()
-    // A `met` line from before this release has no meeting yet: its summary is what the screen showed as the event.
-    const now = { event: was.has ? was.event ?? '' : was.summary === 'Met in person' ? '' : was.summary.slice(0, MEETING_LIMITS.event), venue: was.venue ?? '', note: was.note ?? '' }
+    const old = was.has ? null : earlier(was.summary)
+    const now = { event: old ? old.event : was.event ?? '', venue: was.venue ?? '', note: was.note ?? '' }
     if (sent(b, 'event')) now.event = text(b.event, 'Event or occasion', MEETING_LIMITS.event)
     if (sent(b, 'venue')) now.venue = text(b.venue, 'Where you met', MEETING_LIMITS.venue)
     if (sent(b, 'note')) now.note = text(b.note, 'Your meeting note', MEETING_LIMITS.note)
+    if (old?.carried) {
+      now.note = now.note ? old.carried + '\n' + now.note : old.carried
+      if (now.note.length > MEETING_LIMITS.note) throw field(`Keep your meeting note under ${MEETING_LIMITS.note - old.carried.length - 1} characters. The words written on this line before are kept with it.`)
+    }
     const args: unknown[] = [mid, version, summaryOf(now.event, now.venue)]
     let when = ''
     if (sent(b, 'metOn')) { args.push(noon(metOn(ctx, b.metOn))); when = ', happened_at = $4::timestamptz' }
@@ -68,6 +76,6 @@ export async function ensureMeeting(ctx: Ctx, mid: string): Promise<void> {
     `select coalesce(e.summary,'') as summary, m.id is not null as has from events e left join meetings m on m.id = e.id where e.id = $1::uuid and e.kind = 'met'`, [mid])
   if (!rows.length) throw notFound()
   if (rows[0].has) return
-  const event = rows[0].summary === 'Met in person' ? null : rows[0].summary.slice(0, MEETING_LIMITS.event) || null
-  await ctx.sql.query(`insert into meetings(id, owner_id, event, created_at, updated_at) values($1::uuid, $2::uuid, $3, $4::timestamptz, $4::timestamptz)`, [mid, ctx.accountId, event, ctx.now.toISOString()])
+  const old = earlier(rows[0].summary)
+  await ctx.sql.query(`insert into meetings(id, owner_id, event, note, created_at, updated_at) values($1::uuid, $2::uuid, $3, $4, $5::timestamptz, $5::timestamptz)`, [mid, ctx.accountId, old.event || null, old.carried || null, ctx.now.toISOString()])
 }

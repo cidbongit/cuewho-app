@@ -169,6 +169,14 @@ test('a met line from before release 2A can take a selfie, and keeps showing wha
   expect((await lines('A', p))[0]).toMatchObject({ summary: 'Coffee at the hub', meeting: { event: 'Coffee at the hub' } })
   const spoke = (await k.call('A', 'POST', '/events', { body: { personId: p, kind: 'spoke', happenedAt: '2026-12-11T09:00:00Z', summary: 'Call' } })).json.data
   expect(code(await selfie('A', spoke.id, pic.baseline))).toEqual([404, 'E14'])
+  // repair 3: a long line keeps all its words when the selfie gives it its meeting, and when it is edited afterwards
+  const long = 'Met at the Abuja infrastructure round table where we talked for an hour about the rail concession, the port access road, the dry dock financing and who to speak to at the ministry afterwards'
+  const big = (await k.call('A', 'POST', '/events', { body: { personId: p, kind: 'met', happenedAt: '2026-12-12T09:00:00Z', summary: long } })).json.data
+  expect((await selfie('A', big.id, pic.full)).status).toBe(201)
+  const got = async () => (await lines('A', p)).find((e: any) => e.id === big.id)
+  expect((await got()).meeting).toMatchObject({ event: long.slice(0, 160), note: long })
+  expect((await k.call('A', 'PATCH', '/meetings/' + big.id, { version: (await got()).version, body: { venue: 'Hilton' } })).status).toBe(200)
+  expect((await got()).meeting.note).toBe(long)
 })
 
 test('the export says how many photos are held and contains none of them', async () => {

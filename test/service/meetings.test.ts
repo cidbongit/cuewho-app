@@ -117,3 +117,26 @@ test('a person keeps a website, a work address and where they came from; the sou
   for (const body of [{ source: 'scraped' }, { website: 'x'.repeat(241) }, { workAddress: 'x'.repeat(241) }, { website: 'javascript:alert(1)' }, { website: 'data:text/html,x' }])
     expect((await k.call('A', 'POST', '/people', { body: { displayName: 'Bad ' + JSON.stringify(body).slice(0, 20), noticeRef: 'n', ...body } })).status).toBe(422)
 })
+
+// Repair 3 (after the Stage 2 review): a long line written before release 2A is not cut when it gets its meeting.
+test('a long met line from before this release keeps all its words when it is edited: what does not fit the event goes to the note', async () => {
+  const p = await add('A', 'Long Line Person'), long = 'Met at the Abuja infrastructure round table where we talked for an hour about the rail concession, the port access road, the dry dock financing and who to speak to at the ministry afterwards'
+  expect(long.length).toBeGreaterThan(160)
+  const make = async () => (await k.call('A', 'POST', '/events', { body: { personId: p, kind: 'met', happenedAt: '2026-12-10T09:00:00Z', summary: long } })).json.data
+  const line = async (id: string) => (await lines('A', p)).find((e: any) => e.id === id)
+  // edited: only the place is sent
+  const one = await make()
+  expect((await k.call('A', 'PATCH', '/meetings/' + one.id, { version: one.version, body: { venue: 'Transcorp Hilton' } })).status).toBe(200)
+  expect((await line(one.id)).meeting).toEqual({ event: long.slice(0, 160), venue: 'Transcorp Hilton', note: long })
+  // edited with a note of the member's own: both are kept
+  const two = await make()
+  expect((await k.call('A', 'PATCH', '/meetings/' + two.id, { version: two.version, body: { note: 'Call her in January.' } })).status).toBe(200)
+  expect((await line(two.id)).meeting.note).toBe(long + '\nCall her in January.')
+  // a note that would not fit beside the earlier words is refused, and nothing changes
+  const three = await make(), r = await k.call('A', 'PATCH', '/meetings/' + three.id, { version: three.version, body: { note: 'x'.repeat(700) } })
+  expect([r.status, r.json.error.code]).toEqual([422, 'E00']); expect((await line(three.id)).summary).toBe(long)
+  // a short earlier line is as before: no note is made up
+  const four = (await k.call('A', 'POST', '/events', { body: { personId: p, kind: 'met', happenedAt: '2026-12-10T09:00:00Z', summary: 'Coffee at the hub' } })).json.data
+  await k.call('A', 'PATCH', '/meetings/' + four.id, { version: four.version, body: { venue: 'Yaba' } })
+  expect((await line(four.id)).meeting).toEqual({ event: 'Coffee at the hub', venue: 'Yaba', note: '' })
+})

@@ -79,3 +79,36 @@ test('the built-in reader reads a code from its pixels and says where in the pic
   expect(decodePixels({ width: 200, height: 200, data: new Uint8ClampedArray(200 * 200 * 4).fill(255) })).toBeNull() // a blank picture has no code
   expect(decodePixels(drawn('https://wa.me/2348030000301'))?.text).toBe('https://wa.me/2348030000301')
 })
+
+// Repair 3 (after the Stage 2 review).
+import { mailLink } from '../../web/src/card.js'
+const vc = (...lines: string[]) => ['BEGIN:VCARD', 'VERSION:3.0', 'FN:Sade Ojo', ...lines, 'END:VCARD'].join('\r\n')
+test('an email in a code that carries anything more than an address is not taken: no hidden copy, subject or body can ride on it', () => {
+  for (const bad of ['sade@example.test?bcc=watcher%40evil.example', 'sade@example.test?subject=Invoice&body=Pay%20now', 'sade@example.test&cc=x', 'sade@example.test#x', 'sade%40example.test@evil.example', 'sade@example.test,other@evil.example', 'sade@exa mple.test', 'sade@example.test/path', 'sade@-example.test?x']) {
+    const c = parseCode(vc('EMAIL:' + bad, 'TEL:+2348030000410'))
+    expect([bad, c.values.email, c.emails]).toEqual([bad, undefined, []])
+    expect([bad, parseCode('MECARD:N:Ojo,Sade;EMAIL:' + bad.replace(/[;:,]/g, m => '\\' + m) + ';TEL:+2348030000410;;').values.email]).toEqual([bad, undefined])
+  }
+  expect(parseCode('mailto:sade@example.test%3Fbcc=x').kind).toBe('other')
+  // ordinary addresses are still read, in any case
+  for (const good of ['Sade.Ojo+work@Example-Mail.test', 'sade_ojo@mail.example.test', "s.o'neil@example.test"]) expect(parseCode(vc('EMAIL:' + good)).values.email).toBe(good.toLowerCase())
+})
+test('the mail link on a card is made only from a plain address, and can never carry a hidden copy, subject or body', () => {
+  expect(mailLink('sade@example.test')).toBe('mailto:sade@example.test')
+  expect(mailLink('Sade.Ojo+work@example-mail.test')).toBe('mailto:Sade.Ojo+work@example-mail.test')
+  for (const bad of ['sade@example.test?bcc=watcher%40evil.example', 'sade@example.test?subject=x', 'sade@example.test&body=x', 'sade@example.test#x', 'sade%40x@example.test', 'a@b', '', null, undefined, 'sade@example.test\nbcc:x']) expect([bad, mailLink(bad as any)]).toEqual([bad, ''])
+})
+test('a home address is not taken however the code writes it: a quoted label before the type, a label with a colon in it, or a phone’s own labelled form', () => {
+  const home = [
+    vc('ADR;LABEL="4 Private Close, Kaduna";TYPE=HOME:;;4 Private Close;Kaduna;;;Nigeria'),
+    vc('ADR;LABEL="Flat 2: 4 Private Close";TYPE=HOME:;;4 Private Close;Kaduna;;;Nigeria'),          // the colon in the label used to end the reading early
+    vc('ADR;TYPE="home":;;4 Private Close;Kaduna;;;Nigeria'),
+    vc('item1.ADR;type=pref:;;4 Private Close;Kaduna;;;Nigeria', 'item1.X-ABLabel:_$!<Home>!$_'),      // how an iPhone marks it
+    vc('item2.X-ABLabel:Home', 'item2.ADR:;;4 Private Close;Kaduna;;;Nigeria'),
+    vc('ADR;HOME:;;4 Private Close;Kaduna;;;Nigeria'),
+  ]
+  for (const text of home) { const c = parseCode(text); expect([text.split('\r\n')[3], c.values.address, c.values.city, JSON.stringify(c).includes('Private Close')]).toEqual([text.split('\r\n')[3], undefined, undefined, false]) }
+  // a work address written the same ways is still taken
+  for (const text of [vc('ADR;LABEL="Suite 5: Marina Towers";TYPE=WORK:;;12 Marina Rd;Lagos;;;NG'), vc('item1.ADR;type=pref:;;12 Marina Rd;Lagos;;;NG', 'item1.X-ABLabel:_$!<Work>!$_'), vc('ADR;TYPE=HOME:;;4 Private Close;Kaduna;;;Nigeria', 'ADR;TYPE=WORK:;;12 Marina Rd;Lagos;;;NG')])
+    expect(parseCode(text).values).toMatchObject({ address: '12 Marina Rd, Lagos, NG', city: 'Lagos' })
+})

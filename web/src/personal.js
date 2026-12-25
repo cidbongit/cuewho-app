@@ -1,7 +1,7 @@
 // CueWho Personal workspace. Lifted from demo 1.1 by tools/extract-demo.mjs, then edited for release 1A.
 import { sensitive } from '../../supabase/functions/_shared/rules/restricted.ts'
 import { toXlsx, toXlsxAll, fileName, XLSX_TYPE } from './export.js'
-import { cardPhone, parseBusinessCard } from './card.js'
+import { cardPhone, parseBusinessCard, mailLink } from './card.js'
 import { findCode, parseCode } from './qr.js'
 import { cardLines, vcardOf, plainText, codeOf, fileName as cardFileName, contactVcard, contactFileName } from './owncard.js'
 export function personal(document, platformAccount, hooks) {
@@ -1331,7 +1331,7 @@ function contactCard(p,edit){
  // One line of the card. Anything longer than the line is cut to it, and an arrow at the end opens it.
  const fold=(el,cls,inner,attrs='',tail='')=>`<div class="cw-brow"><${el} class="${cls}"${attrs}>${inner}</${el}>${tail}<button type="button" class="cw-bmore" aria-expanded="false" aria-label="Show all of it" hidden>${ic('ChevronDown',15)}</button></div>`
  const line=(icon,text,href,label,tail='')=>!text?'':href?fold('a','cw-bline',ic(icon,15)+cut(text),` href="${esc(href)}"${/^https:|^http:/.test(href)?out:''} aria-label="${esc(label+' '+text)}"`,tail):fold('span','cw-bline',ic(icon,15)+cut(text),'',tail)
- const tel=v=>/^\+?\d{6,15}$/.test(v||'')?'tel:'+v:'',mail=v=>/^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(v||'')?'mailto:'+v:''
+ const tel=v=>/^\+?\d{6,15}$/.test(v||'')?'tel:'+v:'',mail=mailLink
  // A number the member marked as on WhatsApp opens a chat with it. The number goes to WhatsApp only on that tap.
  const chat=x=>x?.whatsapp&&/^\+\d{7,15}$/.test(x.value)?`<a class="cw-bwa" href="https://wa.me/${x.value.slice(1)}"${out} aria-label="Open a WhatsApp chat with ${esc(x.value)}">WhatsApp</a>`:''
  // The main number and email show; a count at the end of the line opens the others.
@@ -1350,7 +1350,7 @@ function contactCard(p,edit){
 function othersBlock(p){
  let list=p.others||[];if(!list.length)return ''
  const out=' target="_blank" rel="noopener noreferrer"',line=(icon,text,href='')=>!text?'':`<span class="cw-other-ln">${ic(icon,15)}${href?`<a href="${esc(href)}"${/^https?:/.test(href)?out:''}>${esc(text)}</a>`:`<span>${esc(text)}</span>`}</span>`
- return `<section class="cw-others" aria-label="Other cards"><h3>${list.length===1?'1 more card':list.length+' more cards'}</h3>${list.map((c,i)=>`<div class="cw-other"><strong>${esc(c.org||c.role||'Card '+(i+2))}</strong>${c.org&&c.role?`<span class="cw-other-role">${esc(c.role)}</span>`:''}${(c.phones||[]).map(v=>line('Phone',v,/^\+\d{7,15}$/.test(v)?'tel:'+v:'')).join('')}${(c.emails||[]).map(v=>line('Mail',v,'mailto:'+v)).join('')}${line('Globe2',c.website,webAddress(c.website))}${line('MapPin',[c.address,c.city].filter(Boolean).join(', '))}${active(p)?`<div class="cw-other-acts">${linkBtn('Make this the main card',()=>mainCard(p.id,i),'Star')}${linkBtn('Remove this card',()=>dropCard(p.id,i),'Trash2')}</div>`:''}</div>`).join('')}</section>`
+ return `<section class="cw-others" aria-label="Other cards"><h3>${list.length===1?'1 more card':list.length+' more cards'}</h3>${list.map((c,i)=>`<div class="cw-other"><strong>${esc(c.org||c.role||'Card '+(i+2))}</strong>${c.org&&c.role?`<span class="cw-other-role">${esc(c.role)}</span>`:''}${(c.phones||[]).map(v=>line('Phone',v,/^\+\d{7,15}$/.test(v)?'tel:'+v:'')).join('')}${(c.emails||[]).map(v=>line('Mail',v,mailLink(v))).join('')}${line('Globe2',c.website,webAddress(c.website))}${line('MapPin',[c.address,c.city].filter(Boolean).join(', '))}${active(p)?`<div class="cw-other-acts">${linkBtn('Make this the main card',()=>mainCard(p.id,i),'Star')}${linkBtn('Remove this card',()=>dropCard(p.id,i),'Trash2')}</div>`:''}</div>`).join('')}</section>`
 }
 // The chosen card's business details change places with the main card's. Numbers and emails stay with the person.
 function mainCard(pid,i){

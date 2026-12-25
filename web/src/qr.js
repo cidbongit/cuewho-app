@@ -6,14 +6,16 @@
 // ever taken from it. A photo, a birthday, a note and a home address are left where they are. A link is never
 // opened or fetched: it is handed to the member as a link.
 import { decodeQR } from 'qr/decode.js'
-import { cardPhone } from './card.js'
+import { cardPhone, PLAIN_EMAIL } from './card.js'
 
 const LIMIT = { name: 120, role: 160, org: 160, website: 240, address: 240, city: 80 }
-const EMAIL = /^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/, PHONE = /^\+?\d{6,15}$/
+const PHONE = /^\+?\d{6,15}$/
 const WEB = /^https?:\/\/[^\s"'<>]+$/i, DOMAIN = /^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)+([/?#][^\s"'<>]*)?$/i
 const plain = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
 const phoneOf = s => { const v = cardPhone(String(s ?? '').replace(/^tel:/i, '').split(/[;?]/)[0]); return PHONE.test(v) ? v : '' }
-const emailOf = s => { const v = String(s ?? '').trim().toLowerCase(); return EMAIL.test(v) && v.length <= 160 ? v : '' }
+// An email is taken only when it is a plain address. One carrying ?bcc=, a subject, a second address or an encoded
+// character is left out altogether: on a card it would become a mail link.
+const emailOf = s => { const v = String(s ?? '').trim().toLowerCase(); return PLAIN_EMAIL.test(v) && v.length <= 160 ? v : '' }
 const webOf = s => { const v = String(s ?? '').trim(); return v.length <= LIMIT.website && (WEB.test(v) || DOMAIN.test(v)) ? v : '' }
 /** @typedef {{kind: 'contact'|'link'|'number'|'email'|'other', values: Record<string, string>, phones: {value: string, label: string, whatsapp: boolean}[], emails: string[], main: {label: string, whatsapp: boolean}}} Code */
 /** @returns {Code} */
@@ -44,9 +46,14 @@ function vcard(text) {
   const lines = text.replace(/=\r?\n/g, text.includes('QUOTED-PRINTABLE') ? '' : '=\n').replace(/\r?\n[ \t]/g, '').split(/\r?\n/)
   const fields = {}, tels = [], mails = []
   let formatted = '', built = ''
+  // A line is: an optional group, a name, parameters, a colon, the value. A parameter in quotes may hold a colon.
+  const LINE = /^(?:([\w-]+)\.)?([A-Za-z-]+)((?:;(?:[^:"]|"[^"]*")*)?):(.*)$/
+  // A phone may say what an address is on a separate line of the same group (item1.X-ABLabel). Read those first.
+  const labels = {}
+  for (const line of lines) { const m = LINE.exec(line.trim()); if (m && m[1] && m[2].toUpperCase() === 'X-ABLABEL') labels[m[1].toUpperCase()] = m[4].toUpperCase() }
   for (const line of lines) {
-    const m = /^(?:[\w-]+\.)?([A-Za-z-]+)((?:;[^:]*)?):(.*)$/.exec(line.trim()); if (!m) continue
-    const name = m[1].toUpperCase(), params = m[2].toUpperCase(), value = /QUOTED-PRINTABLE/.test(params) ? quoted(m[3]) : m[3]
+    const m = LINE.exec(line.trim()); if (!m) continue
+    const group = labels[(m[1] ?? '').toUpperCase()] ?? '', name = m[2].toUpperCase(), params = m[3].toUpperCase(), value = /QUOTED-PRINTABLE/.test(params) ? quoted(m[4]) : m[4]
     const types = new Set(params.replace(/"/g, '').split(/[;,=]/).map(x => x.trim()).filter(Boolean))
     const one = () => unescape(value), many = () => parts(value, ';').map(unescape)
     if (name === 'FN') formatted ||= one()
@@ -56,7 +63,8 @@ function vcard(text) {
     else if (name === 'TEL') { if (!types.has('FAX')) tels.push({ value: phoneOf(one()), label: types.has('CELL') || types.has('MOBILE') || types.has('IPHONE') ? 'mobile' : types.has('WORK') ? 'office' : types.has('HOME') ? 'home' : 'mobile' }) }
     else if (name === 'EMAIL') mails.push(emailOf(one()))
     else if (name === 'URL') fields.website ||= webOf(one())
-    else if (name === 'ADR' && !fields.address && !(types.has('HOME') && !types.has('WORK'))) {
+    // An address is taken unless it says home and does not say work, by its type or by its group's label.
+    else if (name === 'ADR' && !fields.address && !((types.has('HOME') || /HOME/.test(group)) && !(types.has('WORK') || /WORK/.test(group)))) {
       const a = many().map(x => x.trim()); fields.address = a.filter(Boolean).join(', '); fields.city = a[3] ?? ''
     }
   }
