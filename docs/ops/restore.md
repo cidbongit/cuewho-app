@@ -73,9 +73,12 @@ which loses nothing. Two cases need action, and the replay script handles both:
      deleted that still exists.
    - Run `schema-fingerprint.sql` and compare with a database built from the migration files. Every value must be
      equal, with one allowance: after a restore from a logical backup, `cons` can differ (three constraints are
-     worded with fewer brackets, with the same meaning). `cons_flat` must be equal. The values after migration 11:
-     `cols 8f52e07d…`, `cons 481bf45b…`, `cons_flat 65e19455…`, `idx 94050dff…`, `pol 74448f0b…`,
-     `trg 47a49350…`, `fn a3fb7f18…`, `rls ecbb7971…`, 25 tables, 24 policies.
+     worded with fewer brackets, with the same meaning). `cons_flat` must be equal. The values after migration 12:
+     `cols 8f52e07d…`, `cons f9b55bfe…`, `cons_flat 67d91d1d…`, `idx 94050dff…`, `pol e3f12db6…`,
+     `trg 47a49350…`, `fn af88cfe2…`, `rls ecbb7971…`, 25 tables, 24 policies.
+   - The daily clearing (migration 12) is a scheduled job outside the `cue` schema. A restore may or may not bring
+     it back: check `select jobname, schedule, command from cron.job;` shows `cue-expire-old`, and if it does not,
+     schedule it again: `select cron.schedule('cue-expire-old', '17 2 * * *', 'select cue.expire_old()');`
    - Sessions: sign-ins ended before the backup time are valid again in a restored `auth` schema. Sign everyone
      out (Authentication, Users, sign out all) so each member signs in afresh.
    - Remove the working schema when the checks have passed: `drop schema cue_restore cascade;`

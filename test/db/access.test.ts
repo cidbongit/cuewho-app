@@ -34,7 +34,13 @@ test('every table is closed by forced row rules, and every rule keys on the sign
   const policies = await t.owner.query(`select tablename, cmd, roles::text roles, qual, with_check from pg_policies where schemaname = 'cue' order by tablename`)
   expect(policies.length).toBe(24)
   const owner = /^\(\(?(owner_id|id) = \(?NULLIF\(current_setting\('cue\.account_id'::text, true\), ''::text\)\)?::uuid\)?\)$/
-  for (const p of policies) { expect([p.tablename, p.cmd, p.roles]).toEqual([p.tablename, 'ALL', '{public}']); expect([p.tablename, owner.test(String(p.qual)), owner.test(String(p.with_check))]).toEqual([p.tablename, true, true]) }
+  // One table asks more of a row being written, never less (repair 5): a photo must also not be filed under a merge, and its account must have photos on.
+  const more: Record<string, RegExp> = { photos: /^\(\(owner_id = \(NULLIF\(current_setting\('cue\.account_id'::text, true\), ''::text\)\)::uuid\) AND \(merge_id IS NULL\) AND \(EXISTS \( SELECT 1 FROM cue\.accounts a WHERE \(\(a\.id = photos\.owner_id\) AND a\.photos\)\)\)\)$/ }
+  for (const p of policies) {
+    expect([p.tablename, p.cmd, p.roles]).toEqual([p.tablename, 'ALL', '{public}'])
+    const check = String(p.with_check).replace(/\s+/g, ' ')
+    expect([p.tablename, owner.test(String(p.qual)), (more[String(p.tablename)] ?? owner).test(check), check]).toEqual([p.tablename, true, true, check])
+  }
   expect(policies.map((p: any) => p.tablename)).not.toContain('erasures') // no rule at all: closed to everyone but the two functions
 })
 test('with no account set, the service login sees and can write nothing', async () => {

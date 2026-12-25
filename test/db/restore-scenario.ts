@@ -25,7 +25,7 @@ export function story(run: Run) {
   return {
     /** What exists when the backup is taken. */
     async before() {
-      for (const [id, name] of [[A, 'Founder A'], [B, 'Founder B']]) await owner(`insert into cue.accounts(id,subject_key,display_name,notice_version,accepted_at,status) values($1::uuid,$1::text,$2,'n',now(),'active')`, [id, name])
+      for (const [id, name] of [[A, 'Founder A'], [B, 'Founder B']]) await owner(`insert into cue.accounts(id,subject_key,display_name,notice_version,accepted_at,status,photos) values($1::uuid,$1::text,$2,'n',now(),'active',true)`, [id, name])
       const i: Record<string, string> = {}
       i.stay = await person(A, 'Stays Untouched'); i.stayFact = await fact(A, i.stay, 'kept note')
       i.oldGone = await person(A, 'Deleted Before The Backup'); await erase(A, 'person', i.oldGone)
@@ -34,6 +34,7 @@ export function story(run: Run) {
       i.k1 = await person(A, 'Kept Then Deleted'); i.g1 = await person(A, 'Merged Into The Deleted One'); i.g1Fact = await fact(A, i.g1, 'deleted with the contact it was merged into')
       i.k2 = await person(A, 'Kept Two'); i.g2 = await person(A, 'Only Merged, Never Deleted'); i.g2Fact = await fact(A, i.g2, 'the member still has this')
       i.k3 = await person(A, 'Kept Three'); i.k3Fact = await fact(A, i.k3, 'kept three own note'); i.g3 = await person(A, 'Merged Before The Backup'); i.g3Fact = await fact(A, i.g3, 'unmerged then deleted after the backup')
+      i.k3Photo = await photo(A, i.k3); i.g3Photo = await photo(A, i.g3)                       // each has a photo: the merge sets the second aside
       i.m3 = await merge(A, i.k3, i.g3)                                                        // merged before the backup: the backup holds them as one
       i.k4 = await person(A, 'Kept Four'); i.g4 = await person(A, 'Merged And Unmerged')
       i.meetOn = await person(A, 'Has Meetings'); i.meetGone = await meeting(A, i.meetOn); i.meetKept = await meeting(A, i.meetOn)
@@ -63,6 +64,7 @@ export function story(run: Run) {
       f['a contact merged into one that was then deleted is not there, nor its note'] = !await there('people', i.k1) && !await there('people', i.g1) && !await there('facts', i.g1Fact)
       f['a contact that was only merged, never deleted, is there with its note'] = await there('people', i.k2) && await there('people', i.g2) && await there('facts', i.g2Fact)
       f['a contact unmerged and then deleted after the backup is not there, nor its note; the one it was merged into is, with its own note'] = !await there('people', i.g3) && !await there('facts', i.g3Fact) && await there('people', i.k3) && await there('facts', i.k3Fact)
+      f['the photo a merge had set aside went with that contact; the kept contact’s photo is there, on it'] = !await there('photos', i.g3Photo) && (await owner('select 1 from cue.photos where id = $1 and person_id = $2', [i.k3Photo, i.k3])).length === 1
       f['two contacts merged and unmerged are both there'] = await there('people', i.k4) && await there('people', i.g4)
       f['a deleted meeting is not there; the other meeting is'] = !await there('events', i.meetGone) && await there('events', i.meetKept)
       f['a deleted photo is not there; its contact is'] = !await there('photos', i.photoGone) && await there('people', i.photoOn)
