@@ -106,7 +106,13 @@ export function createServiceStore(api) {
         const version = s.version && typeof s.version === 'object' ? versions.get(s.version.of) : s.version
         let data
         try { data = await api.request(s.method, s.path.map(swap).join(''), { body: swap(s.body), key: stepKeys[i], version }) }
-        catch (e) { if (s.erase && e.code === 'E12') e.message = 'Could not reach CueWho. Try again to finish deleting.'; throw e } // "nothing was saved" would be the wrong thing to say here
+        catch (e) {
+          if (s.erase && e.code === 'E12') e.message = 'Could not reach CueWho. Try again to finish deleting.'
+          // An earlier step of this save is already on the service. The screen must say so, not "not saved". Pressing
+          // the button again replays those steps from their one-time keys and sends only what is left.
+          if (i > 0 && e && typeof e === 'object') e.partial = true
+          throw e
+        }
         for (const [slot, local] of Object.entries(s.makes ?? {})) {
           const made = slot === 'self' ? data : data?.[slot]
           if (made?.id) { ids.set(local, made.id); versions.set(local, made.version) }

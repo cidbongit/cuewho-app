@@ -8,7 +8,7 @@ export function createApi(base, auth) {
     if (key) headers['idempotency-key'] = key
     if (version != null) headers['if-match'] = `"${version}"`
     try { return await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' }) }
-    catch { throw new StoreError('E12', 'Could not reach CueWho, so nothing was saved. Your text is still here. Try again.', true) }
+    catch { throw new StoreError('E12', 'Could not reach CueWho. Your text is still here. Try again.', true) }
   }
   /** Resolves with the response data, or throws a StoreError carrying the service's code and message. */
   async function request(method, path, opts = {}) {

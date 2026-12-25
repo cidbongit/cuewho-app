@@ -7,7 +7,7 @@ import { cardLines, vcardOf, plainText, codeOf, fileName as cardFileName, contac
 export function personal(document, platformAccount, hooks) {
 const {BUILD,SIGNED_IN}=hooks.stage,READER=hooks.reader||{}
 // Release 1A. live: signed in, with records kept by the service. guard: the save in progress (see dispatch).
-let live=false,liveId='',guard=null,saving=false,lastSource='typed',lastCode={email:'',at:0}
+let live=false,liveId='',guard=null,saving=false,catchUp=false,lastSource='typed',lastCode={email:'',at:0}
 const SAVE={},LOCAL_ONLY=new Set(['Due prompt shown','Advanced simulation date'])
 // Shared classification for explicit funding, review and introduction requests.
 function briefIntent(raw){
@@ -587,7 +587,8 @@ function leave(fn){if(saving)return;if(fn===closeAll&&stack.at(-1)?.opts.nested)
 function pop(){const removed=stack.pop();removed?.opts.cleanup?.();draw();if(removed?.opts.cleanup)cleanSheetActions()}
 function cleanSheetActions(){let live=new Set($$('[data-go],[data-change],[data-input]').flatMap(e=>Object.values(e.dataset)));for(let x of stack)for(let p of x.preserve||[])for(let a of [p,...$$('[data-go],[data-change],[data-input]',p)])for(let k of Object.values(a.dataset))live.add(k);for(let k of actions.keys())if(!live.has(k))actions.delete(k)}
 function back(){leave(pop)}
-function closeAll(){for(let f of [...stack].reverse())f.opts.cleanup?.();let t=$('#toast');if(t)document.body.append(t);stack=[];if(panel.open)panel.close();document.body.classList.remove('dialog');panel.innerHTML='';prune();let target=returnFocus?.isConnected?returnFocus:rememberFocus&&$$('button',app).find(x=>(x.innerText||x.getAttribute('aria-label'))===rememberFocus);(target||$('#main'))?.focus({preventScroll:true});returnFocus=null}
+function closeAll(){if(!guard)queueMicrotask(caughtUp)
+ for(let f of [...stack].reverse())f.opts.cleanup?.();let t=$('#toast');if(t)document.body.append(t);stack=[];if(panel.open)panel.close();document.body.classList.remove('dialog');panel.innerHTML='';prune();let target=returnFocus?.isConnected?returnFocus:rememberFocus&&$$('button',app).find(x=>(x.innerText||x.getAttribute('aria-label'))===rememberFocus);(target||$('#main'))?.focus({preventScroll:true});returnFocus=null}
 function ask(h,s,yes,fn,danger=false,cancel='Cancel'){modal('',h,()=>para(s,'ink')+actionsRow(btn(cancel,pop),btn(yes,fn,'','btn '+(danger?'danger':'primary'))),{center:true})}
 function replace(s,h,fn,opts){if(stack.length)stack.pop();modal(s,h,fn,opts)}
 function resetLayer(fn){closeAll();fn()}
@@ -1355,9 +1356,26 @@ function othersBlock(p){
 // The chosen card's business details change places with the main card's. Numbers and emails stay with the person.
 function mainCard(pid,i){
  let p=person(pid),c=p?.others?.[i];if(!c||!active(p))return
- let was={id:c.id,role:p.role||'',org:p.org||'',website:p.website||'',address:p.address||'',city:p.city||'',phones:[],emails:[]}
- Object.assign(p,{role:c.role||'',org:c.org||'',website:c.website||'',address:c.address||'',city:c.city||''})
- if(was.role||was.org||was.website||was.address||was.city)p.others.splice(i,1,was);else p.others.splice(i,1)
+ const same=(kind,a,b)=>kind==='phone'?cardPhone(a)===cardPhone(b):String(a).toLowerCase()===String(b).toLowerCase()
+ const held=kind=>(p[kind+'s']?.length?p[kind+'s'].map(x=>x.value):p[kind]?[p[kind]]:[])
+ // What was on the main card alone stays listed on it when it steps down: the contact's numbers and emails that no other card lists.
+ const alone=kind=>held(kind).filter(v=>!p.others.some(o=>(o[kind+'s']||[]).some(x=>same(kind,x,v))))
+ // The promoted card's own numbers and emails join the contact's, where they are not there already. A contact holds six numbers and four emails.
+ const fresh=kind=>(c[kind+'s']||[]).filter(v=>!held(kind).some(x=>same(kind,x,v)))
+ let morePhones=fresh('phone'),moreEmails=fresh('email')
+ if(held('phone').length+morePhones.length>6)return toast('This card has a number that is not on '+p.name+' yet, and a contact holds six numbers. Remove a number first.')
+ if(held('email').length+moreEmails.length>4)return toast('This card has an email that is not on '+p.name+' yet, and a contact holds four emails. Remove an email first.')
+ // The card that steps down gets no id of its own here: the service gives it one. (Taking the promoted card's id sent it away with that card when a merge was undone.)
+ let was={role:p.role||'',org:p.org||'',website:p.website||'',address:p.address||'',city:p.city||'',phones:alone('phone'),emails:alone('email')}
+ // The city is the contact's: a card with none does not blank it.
+ Object.assign(p,{role:c.role||'',org:c.org||'',website:c.website||'',address:c.address||'',city:c.city||p.city||''})
+ if(morePhones.length||moreEmails.length){
+  alignPoints(p)
+  p.phones=[...(p.phones||[]),...morePhones.map(v=>({value:v,label:'office',whatsapp:false,main:false}))];p.emails=[...(p.emails||[]),...moreEmails.map(v=>({value:v,main:false}))]
+  if(p.phones.length&&!p.phones.some(x=>x.main))p.phones[0].main=true;if(p.emails.length&&!p.emails.some(x=>x.main))p.emails[0].main=true
+  p.phone=p.phones.find(x=>x.main)?.value||'';p.email=p.emails.find(x=>x.main)?.value||''
+ }
+ if(was.role||was.org||was.website||was.address||was.city)p.others.splice(i,1,was);else p.others.splice(i,1) // a main card with no business details leaves no card behind
  invalidate(k=>k.pid===pid||k.target===pid);commit('Contact cards changed')
  if(panel.open)draw();toast('Main card changed.')
 }
@@ -1994,6 +2012,9 @@ function ownMain(i){
  list.unshift(list.splice(i,1)[0]);commit('My cards changed')
  ownAt=0;if(panel.open)draw();toast('This is now your main card. It opens first.')
 }
+// Two cards are the same card when every line on them is the same, whatever their ids.
+const OWN_KEYS=['label','displayName','roleTitle','organisation','phones','email','website','city','colour','hidden'],OTHER_KEYS=['role','org','website','address','city','phones','emails']
+const sameCard=(x,y,keys)=>keys.every(k=>{const flat=v=>Array.isArray(v)?v.join('\n'):v||'';return flat(x[k])===flat(y[k])})
 function ownEdit(i){
  const fresh=i<0,list=ownCards()
  if(fresh&&list.length>=ownMax())return toast('You have the most cards CueWho keeps. Remove one to add another.')
@@ -2011,9 +2032,14 @@ function ownEdit(i){
   let email=v.mcEmail.toLowerCase();if(email&&!/^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(email))return problem('Check the email address.',val('mcEmail'))
   if(v.mcWebsite&&(/^(?:javascript|data|file|vbscript):/i.test(v.mcWebsite)||/\s/.test(v.mcWebsite)))return problem('Enter a website such as example.org, or leave it empty.',val('mcWebsite'))
   for(let [key,name,label] of [['','mcName','Name'],...OWN_LINES,['','mcLabel','Label']]){let kind=v[name]&&sensitive(v[name]);if(kind)return problem(`${label} looks like ${kind==='identity'?'an identity number':'a '+kind+' detail'}. Remove it and save again.`,val(name))}
-  let next={id:fresh?crypto.randomUUID():c.id,label:v.mcLabel,displayName:v.mcName,roleTitle:v.mcRole,organisation:v.mcOrg,phones,email,website:v.mcWebsite,city:v.mcCity,colour:CARD_COLOURS.some(x=>x[0]===v.mcColour)?v.mcColour:'violet',hidden}
+  // A new card carries no id of its own: the service gives it one. An id made here was different on every press, so
+  // a second press after a lost answer looked like a different save, and a third added the card twice.
+  let next={...(fresh?{}:{id:c.id}),label:v.mcLabel,displayName:v.mcName,roleTitle:v.mcRole,organisation:v.mcOrg,phones,email,website:v.mcWebsite,city:v.mcCity,colour:CARD_COLOURS.some(x=>x[0]===v.mcColour)?v.mcColour:'violet',hidden}
   let cards=ownCards(),at=fresh?cards.length:i
-  if(fresh)cards.push(next);else cards[i]=next
+  let twin=fresh?cards.findIndex(x=>sameCard(x,next,OWN_KEYS)):-1
+  if(!fresh)cards[i]=next
+  else if(twin>=0)at=twin // it is already there (an earlier press reached the service): nothing more to add
+  else cards.push(next)
   commit('My cards changed')
   pop();ownAt=at;if(panel.open)draw();else myCardsAt(at)
   toast(fresh?'Card added.':'Card saved.')
@@ -2533,6 +2559,8 @@ function meetingCheck(v){
  if(v.met===false)return true
  if(!v.metOn||v.metOn>day())return problem('Choose the date you met, up to today.',val('metOn'))
  if(restricted([v.event,v.venue,v.conversation].join(' ')))return problem('Remove sensitive details from your meeting note.')
+ // The service refuses these too. Checked here first, so a contact is never saved with its meeting left behind.
+ for(let [name,label] of [['event','Event or occasion'],['venue','Where you met'],['conversation','Your meeting note']]){let kind=v[name]&&sensitive(v[name]);if(kind)return problem(`${label} looks like ${kind==='identity'?'an identity number':'a '+kind+' detail about a person'}. Remove it and save again.`,val(name))}
  return true
 }
 function keepMeeting(pid,v,photo,mid=''){
@@ -2604,7 +2632,7 @@ function reviewDupe(draft,candidates,save){
   if((p.others||[]).length>=5)return problem(p.name+' already has six cards. Remove one from their page first.')
   let all=[...(draft.phones?.length?draft.phones:draft.phone?[{value:draft.phone,main:true}]:[]).map(x=>({kind:'phone',...x})),...(draft.emails?.length?draft.emails:draft.email?[{value:draft.email,main:true}]:[]).map(x=>({kind:'email',...x}))]
   const held=x=>[p[x.kind],...(p[x.kind+'s']||[]).map(y=>y.value)].some(y=>y&&(x.kind==='phone'?cardPhone(y)===x.value:String(y).toLowerCase()===x.value))
-  let card={id:crypto.randomUUID(),role:draft.role||'',org:draft.org||'',website:draft.website||'',address:draft.address||'',city:draft.city||'',phones:all.filter(x=>x.kind==='phone').map(x=>x.value),emails:all.filter(x=>x.kind==='email').map(x=>x.value)}
+  let card={role:draft.role||'',org:draft.org||'',website:draft.website||'',address:draft.address||'',city:draft.city||'',phones:all.filter(x=>x.kind==='phone').map(x=>x.value),emails:all.filter(x=>x.kind==='email').map(x=>x.value)}
   pop();save(p.id,{},all.filter(x=>!held(x)),card)
  }
  modal('S07','Possible duplicate',()=>hint(cardly?'Someone in your network has a similar name, email or phone number. If this is another card of theirs, add it to them. Or merge the card into them, or keep both.':'Someone in your network has a similar name, email or phone number. Merge the card into them, or keep both.')+block('On the card',title(draft.name,[draft.role,draft.org,draft.phone,draft.email].filter(Boolean).join(' · ')))+block('Already in your network',...candidates.map(p=>active(p)?box(row(avatar(p),title(p.name,[p.org,p.role,p.email,p.phone,placeFor(p)].filter(Boolean).join(' · '))),cardly?cta('Add as another card for '+p.name,()=>another(p),'Plus'):'',cardly?btn('Merge into '+p.name,()=>use(p),'UsersRound'):cta('Merge into '+p.name,()=>use(p),'UsersRound')):box(title(p.name,p.state),para('You can review this record in My network.'))))+actionsRow(btn('Back to draft',pop),btn('Keep both',()=>{pop();save()},'UserPlus')))
@@ -3030,7 +3058,8 @@ function scanCard(action='',given=null){
    if(existing&&!Object.keys(patch).length&&!extra.length&&!card&&!v.met&&!v.follow&&!shots.length)return problem('There are no new details to add to this person.')
    savePrivateChange('Contact capture confirmed',()=>{
     let p=existing?person(existing):addPerson(info.name,{...info,...kept,phone:kept.phones[0]?.value||'',email:kept.emails[0]?.value||'',tie:v.met?1:0,basis:'Fictional adult · notice 1.0',entrySource:scanned?'Business card':'Manual'})
-    if(existing&&card)p.others=[...(p.others||[]),card] // another card of the same person: beside the one they have
+    // another card of the same person: beside the one they have. If an earlier press already reached the service, it is there: not added twice.
+    if(existing&&card&&!(p.others||[]).some(o=>sameCard(o,card,OTHER_KEYS)))p.others=[...(p.others||[]),card]
     if(existing&&(Object.keys(patch).length||extra.length)){
      invalidate(k=>k.pid===p.id||k.target===p.id);Object.assign(p,patch);alignPoints(p)
      // numbers and emails the member chose to keep as well, up to six numbers and four emails
@@ -3066,7 +3095,7 @@ function dispatch(id,el){
  try{let r=fn();if(r&&typeof r.catch==='function')r.catch(e=>{console.error(e);problem(e?.message||'Something went wrong. Try again.')})}
  catch(e){if(e===SAVE)label=guard.label;else{guard=null;restoreInto(before);console.error(e);return toast('This view needs a refresh. Reopen it from the menu.')}}
  let g=guard;guard=null
- if(label===null)return
+ if(label===null)return caughtUp() // an action that saved nothing; it may have closed a form the screens were waiting on
  let after=clone(db);restoreInto(before);delete db.merging;delete db.unmerging
  // Put the screen back as it was when the button was pressed (the dry run may have closed a confirmation).
  stack=ui.stack;for(let [f,keep,sc,fo] of ui.frames){f.preserve=keep;f.scroll=sc;f.focus=fo}panel.replaceChildren(...ui.nodes);if(ui.open&&!panel.open){panel.showModal();document.body.classList.add('dialog')}panel.scrollTop=ui.scroll
@@ -3075,11 +3104,15 @@ function dispatch(id,el){
   guard={phase:'replay',minted:g.minted,ids:result.ids,i:0,receipts:result.receipts,made:result.made}
   try{fn()}finally{guard=null}
   if(db.user&&before.user){if(db.user.v==null)db.user.v=before.user.v;db.user.id=before.user.id}
-  saving=false;if(el){el.disabled=false;el.removeAttribute('aria-busy')} // the save is done; what follows only re-reads it
+  saving=false;catchUp=false;if(el){el.disabled=false;el.removeAttribute('aria-busy')} // the save is done; what follows only re-reads it
   // The save is in. If reading it back fails, say that, and never "not saved".
-  try{await hooks.store.refresh(db,result)}catch(e){if(e?.code!=='E13')toast('Saved. Reload to see it.');return}
-  if(result.reload&&live&&area!=='gate'){settleView();paint();if(panel.open)draw()}
-  else if(panel.open)draw();else paint()
+  // While it is read back the member may open another form, or type in the one that is open. That form is then left
+  // exactly as it is (redrawing it wiped what was typed, and could leave a camera running behind a fresh view).
+  let top=stack.at(-1),depth=stack.length,typed=false;const mark=()=>{typed=true};panel.addEventListener('input',mark,true)
+  try{await hooks.store.refresh(db,result)}catch(e){if(e?.code!=='E13')toast('Saved. Reload to see it.');return}finally{panel.removeEventListener('input',mark,true)}
+  const asWas=stack.length===depth&&stack.at(-1)===top&&!typed
+  if(result.reload&&live&&area!=='gate'){settleView();paint();if(panel.open&&asWas)draw()}
+  else if(panel.open&&asWas)draw();else paint()
  }).catch(e=>{
   if(!e?.code)console.error(e)
   // The record changed elsewhere, or the shortlist is out of date: read everything again and show the page as it now stands.
@@ -3087,8 +3120,17 @@ function dispatch(id,el){
   if(e?.code==='E15')hooks.store.loadAll(db).then(()=>{if(live&&area!=='gate')paint()}).catch(()=>{})
   // The record was deleted on another device: read everything again, close what was open on it, and say so.
   if(e?.code==='E14')return hooks.store.loadAll(db).then(()=>{if(!live||area==='gate')return;closeAll();settleView();paint();toast('This record no longer exists.')}).catch(()=>problem('This record no longer exists. Reload to see what is left.'))
-  if(e?.code!=='E13')problem(e?.message||'Not saved. Your text is still here. Try again.')
+  // Part of a save in several steps is already on the service, or the account's photo or notice setting has moved on:
+  // the screens are behind. They catch up when the form is closed; pressing the button again finishes the save.
+  if(e?.partial||e?.code==='E18'||e?.code==='E19')catchUp=true
+  if(e?.code!=='E13')problem(e?.partial?'Part of this is saved, and part is not. '+(e?.message||'Try again.')+' Press the button again to finish it.':e?.message||'Not saved. Your text is still here. Try again.')
  }).finally(()=>{saving=false;if(el){el.disabled=false;el.removeAttribute('aria-busy')}})
+}
+// After a save that went in only in part, the screens are behind the service until everything is read again. That
+// is done once the form is closed (an open form is left alone, so pressing its button again can finish the save).
+function caughtUp(){
+ if(!catchUp||!live||saving||guard||stack.length)return
+ catchUp=false;hooks.store.loadAll(db).then(()=>{if(live&&area!=='gate'&&!stack.length){settleView();paint()}}).catch(()=>{})
 }
 function settleView(){
  // After everything is read again, the page may be showing a shortlist that is gone.
