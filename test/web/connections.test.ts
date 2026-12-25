@@ -86,3 +86,46 @@ test('a picked contact becomes a draft: the first name, numbers in CueWho’s fo
   expect([many.name, many.phones.length, many.emails.length, many.left]).toEqual(['', 6, 4, { phones: 3, emails: 2 }])
   expect(contactDraft(null as any)).toEqual({ name: '', phone: '', email: '', phones: [], emails: [], left: { phones: 0, emails: 0 } })
 })
+
+// After the independent review of release 2C (25 December 2026). Invented people and numbers.
+import { looksBinary as bin, readConnections as readC, searchConnections as findC, contactDraft as draftC } from '../../web/src/connections.js'
+const utf8 = (s: string) => new TextEncoder().encode(s)
+
+test('LinkedIn’s file since 20 December 2026: names only, with the three columns gone or left empty', () => {
+  const notes = 'Notes:\n"When exporting your connection data, you may notice that some of the email addresses are missing."\n\n'
+  for (const text of [notes + 'First Name,Last Name,URL,Connected On\nAda,Obi,https://www.linkedin.example/in/ada-obi,12 Mar 2024\nBola,Sani,https://www.linkedin.example/in/bola-sani,03 Jan 2023\n',
+    notes + 'First Name,Last Name,URL,Email Address,Company,Position,Connected On\nAda,Obi,https://www.linkedin.example/in/ada-obi,,,,12 Mar 2024\nBola,Sani,https://www.linkedin.example/in/bola-sani,,,,03 Jan 2023\n']) {
+    const r = readC(text)
+    expect(r.rows.map(x => [x.name, x.org, x.role, x.email])).toEqual([['Ada Obi', '', '', ''], ['Bola Sani', '', '', '']])
+    expect(findC(r.rows, 'bola').shown.map(x => x.name)).toEqual(['Bola Sani'])
+    expect(JSON.stringify(r)).not.toMatch(/linkedin|2024|2023/)            // the profile address and the date are still left where they are
+  }
+})
+
+test('a number with an extension is cut at the extension, not run together into a longer number', () => {
+  const d = (tel: string) => draftC({ name: ['Kemi Lawal'], tel: [tel] }).phones.map((p: any) => p.value)
+  expect(d('+44 20 7946 0000 x123')).toEqual(['+442079460000'])
+  expect(d('+234 803 123 4567;ext=9')).toEqual(['+2348031234567'])
+  expect(d('+1 (212) 555-0100 ext. 22')).toEqual(['+12125550100'])
+  expect(d('+234 803 123 4567,,88#')).toEqual(['+2348031234567'])
+  expect(d('+234 803 123 4567 p 12')).toEqual(['+2348031234567'])
+  expect(d('+234 (803) 123-4567')).toEqual(['+2348031234567'])                // brackets, spaces and dashes are not extensions
+  // a "number" with no digits is not a number: it is counted as left out, like an email that is not one
+  const junk = draftC({ name: ['Kemi Lawal'], tel: ['+', '++', 'call me', '+2348031234567'] })
+  expect(junk.phones.map((p: any) => p.value)).toEqual(['+2348031234567']); expect(junk.left.phones).toBe(3)
+})
+
+test('a page, a drawing or a formatted document is refused by its first bytes, whatever its name', () => {
+  for (const [what, text] of [['a web page', '<!DOCTYPE html><html><body>First Name,Last Name\nAda,Obi</body></html>'], ['a web page', '  \n<html>First Name,Last Name'], ['a web page', '\uFEFF<svg xmlns="http://www.w3.org/2000/svg"></svg>'],
+    ['a web page', '<?xml version="1.0"?><rows/>'], ['a formatted document', '{\\rtf1\\ansi First Name,Last Name}'], ['a formatted document', '%!PS-Adobe-3.0']] as const) expect([text.slice(0, 12), bin(utf8(text))]).toEqual([text.slice(0, 12), what])
+  expect(bin(utf8('Notes:\n"a < b"\n\nFirst Name,Last Name\nAda,Obi'))).toBe('')                                     // a real file is still text
+  expect(bin(utf8('\uFEFFFirst Name,Last Name\nAda,Obi'))).toBe('')
+})
+
+test('marks that hide or reorder letters are taken out of a name, a company and a picked contact', () => {
+  const sly = 'Ada\u202Egnp.exe\u202C O\u200Bbi\u00AD', r = readC('First Name,Last Name,Company\n' + sly + ',Lawal,Acme\u2066 Ltd\u2069\n')
+  expect([r.rows[0].name, r.rows[0].org]).toEqual(['Adagnp.exe Obi Lawal', 'Acme Ltd'])
+  expect(draftC({ name: [sly], tel: [] }).name).toBe('Adagnp.exe Obi')
+  const flood = readC('First Name,Last Name\na' + '\u0301'.repeat(119) + ',Obi\n').rows[0].name                          // one letter under 119 accents
+  expect([...flood].filter(c => /\p{M}/u.test(c)).length).toBeLessThanOrEqual(4)
+})

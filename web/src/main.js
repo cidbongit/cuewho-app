@@ -47,14 +47,29 @@ auth.signedIn().then(yes => yes ? api.enter() : api.gate(), () => api.gate())
 // A tab left open is told when a newer build is published. It is never reloaded for the member.
 const newer = document.createElement('div')
 newer.id = 'newVersion'; newer.hidden = true; newer.setAttribute('role', 'status')
-newer.innerHTML = '<span>A new version of CueWho is available.</span><button type="button">Reload</button>'
-newer.querySelector('button').onclick = () => location.reload()
+// Reload is the member's choice, and it asks first when it would cost them something: typing not yet saved, or a
+// connections file they would have to choose again.
+const offer = (ask = '') => {
+  newer.innerHTML = ask ? `<span>${ask}</span><button type="button" data-v="no">Not now</button><button type="button" data-v="go">Reload anyway</button>`
+    : '<span>A new version of CueWho is available.</span><button type="button" data-v="ask">Reload</button>'
+  newer.classList.toggle('asking', !!ask)
+}
+offer()
+newer.onclick = e => {
+  const v = e.target.closest('button')?.dataset.v; if (!v) return
+  if (v === 'no') { offer(); return newer.querySelector('button').focus() }
+  const lose = v === 'ask' ? api.unsaved() : ''
+  if (!lose) return location.reload()
+  offer(lose === 'file' ? 'Reload now? The file you chose will have to be chosen again.' : 'Reload now? What you have typed will be lost.')
+  newer.querySelector('[data-v=no]').focus()
+}
 document.body.append(newer)
 // An open form covers the page and everything on it, so while a form is open the bar sits on the form, where it can
 // be seen and pressed; when the forms close it goes back to the page. (A form redraws by replacing its contents,
 // which takes the bar out: it is put back each time.)
 const form = document.getElementById('panel')
 const place = () => { if (newer.hidden) return; const home = form?.open ? form : document.body; if (newer.parentNode !== home) home.append(newer) }
+if (__DEV__) window.__cwLock = () => api.lock() // for the tests: what signing out and the idle lock do to open screens
 if (form) new MutationObserver(place).observe(form, { childList: true, attributes: true, attributeFilter: ['open'] })
 watcher = watchVersion({
   running: document.querySelector('script[src^="app."]')?.getAttribute('src') ?? null,

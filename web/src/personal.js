@@ -573,7 +573,7 @@ const restricted=s=>/\b(?:passport number|medical diagnosis|credit card|national
 const risky=s=>restricted(s)||/@|https?:\/\/|\+?\d[\d\s()-]{8,}\d/i.test(s)
 const writing=(s)=>{if(!s)return problem('Please complete the required fields.');if(restricted(s))return problem('This looks sensitive. Remove the restricted information before continuing.');let kind=sensitive(s);if(kind)return problem(kind==='identity'?'This looks like an identity number. Remove it and save again.':'This looks like a '+kind+' detail about a person. Remove it and save again.');return true}
 const asking=s=>{if(!live)return writing(s);if(!s)return problem('Please complete the required fields.');if(restricted(s))return problem('This looks sensitive. Remove the restricted information before continuing.');let kind=sensitive(s,{health:false});if(kind)return problem(kind==='identity'?'This looks like an identity number. Remove it and save again.':'This looks like a '+kind+' detail about a person. Remove it and save again.');return true}
-function modal(s,h,fn,opts={}){if(stack.some(a=>a.opts.captureSheet)&&!opts.captureSheet&&!opts.guard)opts.backOnly=true;if(panel.open&&stack.at(-1)?.opts?.guard){let a=stack.at(-1);a.preserve=[...panel.children].filter(n=>n.id!=='toast');a.scroll=panel.scrollTop;a.focus=document.activeElement}if(!stack.length){returnFocus=document.activeElement;rememberFocus=returnFocus?.innerText||returnFocus?.getAttribute('aria-label')||''}visit(s);stack.push({s,h,fn,opts});draw()}
+function modal(s,h,fn,opts={}){if(stack.some(a=>a.opts.captureSheet)&&!opts.captureSheet&&!opts.guard)opts.backOnly=true;if(panel.open&&stack.at(-1)?.opts?.guard){let a=stack.at(-1);a.dirty=!!a.opts.guard();a.preserve=[...panel.children].filter(n=>n.id!=='toast');a.scroll=panel.scrollTop;a.focus=document.activeElement}if(!stack.length){returnFocus=document.activeElement;rememberFocus=returnFocus?.innerText||returnFocus?.getAttribute('aria-label')||''}visit(s);stack.push({s,h,fn,opts});draw()}
 function draw(){let n=$('#toast');if(n&&n.parentElement!==document.body)document.body.append(n);
  if(!stack.length){closeAll();return}
  let {s,h,fn,opts}=stack.at(-1)
@@ -2332,18 +2332,20 @@ async function bringFromPhone(){
 }
 function connectionsFile(){
  // The rows live here and nowhere else. They are emptied when this screen closes.
- let rows=[],skipped=0,q='',saved=new Set(),frame=null,closed=false,reading=0
+ let rows=[],skipped=0,q='',saved=new Set(),frame=null,closed=false,reading=0,bare=false // bare: no row has a company or a role (LinkedIn's file since 20 December 2026)
+ if(__DEV__)window.__cwConnRows=()=>rows.length // for the tests: how many rows this screen still holds
  const known=r=>{let n=norm(r.name);return db.people.some(p=>norm(p.name)===n||r.email&&[p.email,...(p.emails||[]).map(x=>x.value)].some(x=>x&&String(x).toLowerCase()===r.email))}
+ // A row always opens as a draft. The sensitive-details rule runs when the draft is saved, where the member can change
+ // the words; on the list there is nothing to change, so checking here left some people impossible to bring in.
  function pick(r){
-  if(!writing([r.name,r.org,r.role].join(' ')))return
   personEdit('',()=>{saved.add(r)},{name:r.name,org:r.org,role:r.role,email:r.email,emails:r.email?[{value:r.email,main:true}]:[],entrySource:'Connections file',back:frame,
    brought:'From your connections file. Check the draft before saving.'})
  }
  function list(){
   let box=$('#cwConnList');if(!box)return
   let {shown,total}=searchConnections(rows,q,50)
-  box.innerHTML=shown.map(r=>wrap(tile('UserRound')+title(r.name,[r.role,r.org].filter(Boolean).join(' · ')||'No company or role in the file')+(saved.has(r)?tag('Saved','good','Check'):known(r)?tag('May already be in your network','warm'):'')+ic('ChevronRight'),()=>pick(r),'rowbtn menu')).join('')||para(q?'No one in the file matches that.':'No one to show.')
-  let more=$('#cwConnMore');more.hidden=total<=shown.length;more.textContent=total>shown.length?'And '+(total-shown.length).toLocaleString('en')+' more. Type a name, company or role to narrow it down.':''
+  box.innerHTML=shown.map(r=>wrap(tile('UserRound')+title(r.name,[r.role,r.org].filter(Boolean).join(' · ')||(bare?'':'No company or role in the file'))+(saved.has(r)?tag('Saved','good','Check'):known(r)?tag('May already be in your network','warm'):'')+ic('ChevronRight'),()=>pick(r),'rowbtn menu')).join('')||para(q?'No one in the file matches that.':'No one to show.')
+  let more=$('#cwConnMore');more.hidden=total<=shown.length;more.textContent=total>shown.length?'And '+(total-shown.length).toLocaleString('en')+' more. Type a name'+(bare?'':', company or role')+' to narrow it down.':''
  }
  async function chosen(input){
   let f=input.files?.[0];input.value='' // the page keeps no hold on the file itself
@@ -2352,23 +2354,23 @@ function connectionsFile(){
   try{
    if(f.size>MAX_FILE_BYTES)throw Error('This file is over 5 MB, which is larger than a connections file. Choose the Connections file from your LinkedIn download.')
    let why=looksBinary(new Uint8Array(await f.slice(0,4096).arrayBuffer()))
-   if(why)throw Error(why==='empty'?'This file is empty.':'This file is '+why+', not a connections file. Choose the Connections file (a .csv) from your LinkedIn download.')
+   if(why)throw Error(why==='empty'?'This file is empty.':/\.zip$/i.test(f.name)&&why.includes('zip')?'This is the ZIP that LinkedIn sends. Open the ZIP and choose the file called Connections.csv inside it.':'This file is '+why+', not a connections file. Choose the Connections file (a .csv) from your LinkedIn download.')
    let got=readConnections(await f.text())
    if(closed||mine!==reading)return
    if(!got.rows.length)throw Error('No named people were found in this file.')
-   rows=got.rows;skipped=got.skipped;q='';saved=new Set();if(stack.at(-1)===frame)draw()
+   rows=got.rows;skipped=got.skipped;bare=!rows.some(r=>r.org||r.role);q='';saved=new Set();if(stack.at(-1)===frame)draw()
   }catch(e){if(!closed&&mine===reading)problem(e?.message||'The file could not be read.')}
  }
  modal('S23','Your connections file',()=>{
   const pickFile=`<input type="file" name="cwConnFile" id="cwConnFile" accept=".csv,text/csv,text/plain" hidden>`
   if(!rows.length)return hint('Choose the Connections file from your LinkedIn data download. It is read on this phone so that you can search it. It is never sent to CueWho, and it is dropped when you close this screen.','','ShieldCheck')+
-   para('LinkedIn gives you this file when you ask for a copy of your data and tick Connections. One person at a time is brought in, and only after you have checked the draft.','meta')+pickFile+actionsRow(btn('Cancel',back),cta('Choose file',()=>val('cwConnFile').click(),'FolderOpen'))
+   para('LinkedIn sends this file when you ask for a copy of your data. It arrives as a ZIP: open the ZIP and choose Connections.csv. One person at a time is brought in, and only after you have checked the draft.','meta')+pickFile+actionsRow(btn('Cancel',back),cta('Choose file',()=>val('cwConnFile').click(),'FolderOpen'))
   let n=rows.length
-  return `<p class="ink" id="cwConnCount" role="status">${esc(n.toLocaleString('en')+(n===1?' person':' people')+' in this file.'+(skipped?' '+skipped.toLocaleString('en')+(skipped===1?' row had no name and was left out.':' rows had no name and were left out.'):''))}</p>`+
-   input('cq','Find someone',q,'placeholder="Name, company or role" autocomplete="off" autocapitalize="none" class="search"')+
+  return `<p class="ink" id="cwConnCount" role="status">${esc(n.toLocaleString('en')+(n===1?' person':' people')+' in this file.'+(skipped?' '+skipped.toLocaleString('en')+(skipped===1?' row had no name and was left out.':' rows had no name and were left out.'):'')+(bare?' This file holds names only, so you can search by name.':''))}</p>`+
+   input('cq','Find someone',q,'placeholder="'+(bare?'Name':'Name, company or role')+'" autocomplete="off" autocapitalize="none" class="search"')+
    '<div id="cwConnList" class="cw-stack"></div><p class="meta" id="cwConnMore" role="status" hidden></p>'+
-   para('A name and a job title are not evidence that someone can help. Add a note after you bring them in.','meta')+pickFile+actionsRow(btn('Choose another file',()=>val('cwConnFile').click(),'FolderOpen'),cta('Done',back,'Check'))
- },{nested:true,cleanup(){closed=true;rows=[];saved.clear();q='';skipped=0},after(){
+   para((bare?'A name is':'A name and a job title are')+' not evidence that someone can help. Add a note after you bring them in.','meta')+pickFile+actionsRow(btn('Choose another file',()=>val('cwConnFile').click(),'FolderOpen'),cta('Done',back,'Check'))
+ },{nested:true,holds:()=>rows.length>0,cleanup(){closed=true;rows=[];saved.clear();q='';skipped=0},after(){
   frame=stack.at(-1)
   val('cwConnFile').onchange=e=>chosen(e.target)
   let find=val('cq');if(find){find.oninput=()=>{q=find.value;list()};list()}
@@ -3342,6 +3344,10 @@ return {home(){if(verifySession()&&area!=='gate'&&area!=='opening')nav('discover
  if(area==='gate'||area==='opening')return toast('Open practice or a test account to capture a card.')
  capture()
 },closeAll,open:()=>panel.open,enterLive,enter,lock,
+ // What a reload would lose: 'typing' (a form holds unsaved changes), 'file' (a connections file is loaded), or ''.
+ // A form's own check reads the form on screen, so it is asked only of the form on top; one that is covered was asked
+ // as it was covered (dirty).
+ unsaved:()=>stack.at(-1)?.opts.guard?.()||stack.slice(0,-1).some(f=>f.dirty)?'typing':stack.some(f=>f.opts.holds?.())?'file':'',
  opening(){area='opening';paint()},gate(){if(area==='opening'){area='gate';paint()}}}
 
 

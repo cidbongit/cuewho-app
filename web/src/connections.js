@@ -17,10 +17,21 @@ export function looksBinary(b) {
   if (starts(b, 0xff, 0xd8, 0xff) || starts(b, 0x89, 0x50, 0x4e, 0x47) || starts(b, 0x47, 0x49, 0x46, 0x38)) return 'a picture'
   // Text as CueWho reads it (UTF-8) never holds a zero byte. A file saved as UTF-16 has one in every other place.
   for (let i = 0, n = Math.min(b.length, 4096); i < n; i++) if (b[i] === 0) return 'not plain text'
+  // Text that is a page, a drawing or a formatted document, not a table: told by how it opens (after any byte-order
+  // mark and blank space). A connections file opens with a word. Nothing from a file is ever shown as a page anyway.
+  let i = starts(b, 0xef, 0xbb, 0xbf) ? 3 : 0
+  while (i < b.length && (b[i] === 0x20 || b[i] === 0x09 || b[i] === 0x0a || b[i] === 0x0d)) i++
+  const open = String.fromCharCode(...b.slice(i, i + 5))
+  if (open[0] === '<') return 'a web page'
+  if (open === '{\\rtf' || open.startsWith('%!')) return 'a formatted document'
   return ''
 }
 
-const tidy = s => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim()
+// Plain text on one line. Marks that are not seen but hide, reorder or pad letters are taken out: direction
+// overrides and isolates, zero-width spaces, soft hyphens, a stray byte-order mark; and more than four accents on one
+// letter. (The two joiners some scripts and emoji need, U+200C and U+200D, are left.)
+const tidy = s => String(s ?? '').replace(/[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '').replace(/(\p{M}{4})\p{M}+/gu, '$1')
+  .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim()
 const fold = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 /** The file's lines as lists of values. A value in quotes may hold commas, line ends and doubled quotes. */
@@ -86,7 +97,14 @@ import { cardPhone } from './card.js'
 export function contactDraft(c) {
   const list = v => Array.isArray(v) ? v.filter(x => typeof x === 'string') : []
   const tels = [], mails = [], left = { phones: 0, emails: 0 }
-  for (const raw of list(c?.tel)) { const v = cardPhone(tidy(raw)).replace(/[^\d+]/g, ''); if (v && !tels.includes(v)) tels.push(v) }
+  for (const raw of list(c?.tel)) {
+    // An extension, a pause or a tone code after the number is not part of it: cut there, so it is never run
+    // together into a longer, wrong number. Something with no digit in it is not a number, and is counted as left out.
+    const text = tidy(raw), from = text.search(/\d/), cut = from < 0 ? -1 : text.slice(from).search(/[x;,pw#*]|ext/i)
+    const digits = cardPhone(cut < 0 ? text : text.slice(0, from + cut)).replace(/[^\d+]/g, ''), v = (digits[0] === '+' ? '+' : '') + digits.replace(/\+/g, '')
+    if (!/\d/.test(v)) { if (text) left.phones++; continue }
+    if (!tels.includes(v)) tels.push(v)
+  }
   for (const raw of list(c?.email)) { const v = tidy(raw).toLowerCase(); if (!v) continue; if (!PLAIN_EMAIL.test(v) || v.length > 160) left.emails++; else if (!mails.includes(v)) mails.push(v) }
   left.phones += Math.max(0, tels.length - 6); left.emails += Math.max(0, mails.length - 4)
   const phones = tels.slice(0, 6).map((value, i) => ({ value, label: 'mobile', whatsapp: false, main: i === 0 }))

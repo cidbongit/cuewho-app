@@ -273,6 +273,9 @@ html:has(#personalLayer){scroll-padding-top:calc(var(--headH) + 10px)}
 #newVersion[hidden]{display:none}
 /* On an open form the bar sits at the foot of the form, clear of its title and its Close button. */
 dialog #newVersion{top:auto;bottom:calc(14px + env(safe-area-inset-bottom));max-width:min(calc(100% - 24px),546px)}dialog:not(.centered) #newVersion{left:auto;right:min(50%,285px);transform:translateX(50%)}
+/* On a form the bar sits at the foot, so the form keeps room for it: its last row (Save, Cancel) ends above the bar. */
+dialog:has(>#newVersion:not([hidden])) .inside{padding-bottom:calc(max(36px,env(safe-area-inset-bottom)) + 92px)}dialog:has(>#newVersion:not([hidden])) .inside:has(.fold)>.actions{bottom:92px}
+#newVersion.asking{flex-wrap:wrap;justify-content:flex-end;row-gap:8px}#newVersion.asking span{flex:1 1 100%}
 #newVersion button{flex:none;min-height:38px;padding:0 14px;border:0;border-radius:10px;background:#fff;color:#211b38;font:inherit;font-weight:600;cursor:pointer}
 #newVersion button:focus-visible{outline:2px solid #b9a8ff;outline-offset:2px}
 @media (max-width:900px){#newVersion{top:auto;bottom:calc(142px + env(safe-area-inset-bottom))}}
