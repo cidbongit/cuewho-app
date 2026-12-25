@@ -18,9 +18,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # A fixed version, not "latest": finding out what "latest" is means asking GitHub, and on 25 Dec 2026 that
+      # question was refused ("rate limit exceeded") and the run failed before deploying anything. 3.8.0 has been the
+      # stable release since 22 Dec 2026, before this workflow's first run, so it is the version every deploy so far
+      # used. Raise it on purpose, with a deploy straight after to prove it. Version 4 drops --project-ref (below).
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.8.0
       # supabase/config.toml already sets verify_jwt = false for this function; the flag says it again in plain sight.
       # --yes: the CLI asks for confirmation and a workflow run cannot answer (first run, 23 Dec 2026, stopped there and changed nothing).
       - run: supabase functions deploy api --project-ref qfzptzointccxkdfodcs --no-verify-jwt --yes
