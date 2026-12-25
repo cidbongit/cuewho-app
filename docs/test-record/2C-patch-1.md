@@ -65,4 +65,9 @@ Files: `web/src/version.js`, `main.js`, `personal.js`, `styles.css`.
 Approved by Felix at 07:34 on 25 December 2026 ("yes"). One step: the site.
 
 - **Site.** `cuewho_test_site_2C_patch1_20261225_0734.zip` (sha256 `440a17f7331c2b04…`, 3,829,253 bytes), seven files.
-  Merged into `main`. Waiting for Felix to upload it.
+  Merged into `main` (`f291933`); the copy in Felix's "Web App" folder has the same sha256. Felix uploaded it and
+  reported done at 07:37. Checked in the built-in browser straight after: the published `index.html` is the built
+  one (`72ec6ec80cf9a8d3…`, 9,529 bytes), the same at `/` and at `/index.html`, and names
+  `app.956e31758347b4a5.js` and `styles.c3a088d2a783e1c7.css`; the script (911,026 bytes), the styles (543,910
+  bytes) and the three reader files are each served whole, with the hashes of the files in the zip. The script
+  holds both fixes. The `.htaccess` headers are in place and the opening page draws. Nothing was checked signed in.
